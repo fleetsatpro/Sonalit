@@ -272,3 +272,8 @@ The API project's branch-scoped preview environment has only a branch-specific p
 ## Additional realtime retry/readiness hardening
 
 All three NATS consumers now request a 5-second delayed negative acknowledgement on processing or Centrifugo publish failure. The NATS JavaScript client documents the `nak(millis)` argument as a delay in milliseconds. The gateway readiness check now performs a bounded NATS protocol flush (1 second) rather than checking only whether the local connection object is closed; a reconnecting but unreachable connection must not be reported healthy.
+
+
+### RLS execution probe
+
+A first SQL probe changed `role` within the same statement that counted rows; because the statement can be planned under the original connection role, its row counts were discarded as invalid evidence. A corrected read-only PL/pgSQL probe switches to `sonalit_app` first and executes each table query dynamically afterward. Under a deliberately nonexistent tenant UUID, it returned zero rows for `users`, `convoys`, `cds_bookings`, `cds_trips` and `guardian_devices`. Under the existing tenant UUID, it returned the expected counts (6, 3, 4, 10 and 2 respectively). This supports the RLS policies' tenant isolation for these core tables. A blank tenant setting causes the legacy permissive policy's UUID cast to error; the application-level `query()` helper separately rejects a missing tenant scope before issuing tenant queries. Do not bypass that helper or set an empty tenant context.
