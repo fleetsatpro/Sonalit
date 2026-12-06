@@ -111,6 +111,7 @@ app.use(rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
+  skip: (req) => process.env.SONALIT_QUEUE_PROVIDER === "cloudflare" && req.path === "/internal/queue/process",
   message: { error: "Too many requests" },
 }));
 
@@ -138,6 +139,34 @@ app.use(express.json({
 }));
 app.use(responseEnvelope);
 app.use(express.urlencoded({ extended: true }));
+
+// Authenticated internal queue ingress. This route is mounted before CSRF and
+// user-session middleware because only the Cloudflare Queue consumer may call it.
+app.post("/internal/queue/process", async (req, res) => {
+  const configured = String(process.env.SONALIT_QUEUE_INGEST_SECRET || "");
+  const supplied = String(req.headers["x-sonalit-internal-key"] || "");
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(configured);
+  if (!configured || !a.length || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: "internal_queue_auth_required" });
+  }
+  if (process.env.SONALIT_QUEUE_PROVIDER !== "cloudflare") {
+    return res.status(404).json({ error: "queue_transport_not_enabled" });
+  }
+  const { queue, job } = req.body || {};
+  if (typeof queue !== "string" || !job || typeof job.name !== "string") {
+    return res.status(400).json({ error: "invalid_queue_job" });
+  }
+  try {
+    const { processQueueJob } = require("./workers/cloudflareQueueProcessor");
+    await processQueueJob(queue, job);
+    return res.status(204).end();
+  } catch (error) {
+    logger.error({ queue, jobId: job.id, jobName: job.name, err: error }, "Cloudflare queue job processing failed");
+    return res.status(500).json({ error: "queue_job_processing_failed" });
+  }
+});
+
 app.use(csrf);
 app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", { stream: { write: m => logger.info(m.trim()) } }));
 
@@ -152,21 +181,33 @@ app.use((req, res, next) => {
 // ─── Health & metrics ─────────────────────────────────────────────────────────
 app.get("/health", async (req, res) => {
   try {
-    const [db, redis] = await Promise.all([dbHealth(), redisHealth()]);
+    const cloudflareQueues = process.env.SONALIT_QUEUE_PROVIDER === "cloudflare"
+      && Boolean(process.env.SONALIT_QUEUE_INGEST_URL)
+      && Boolean(process.env.SONALIT_QUEUE_INGEST_SECRET);
+    const [db, redis] = await Promise.all([
+      dbHealth(),
+      cloudflareQueues ? Promise.resolve("replaced_by_cloudflare_queues") : redisHealth(),
+    ]);
     let partitions_ok = true;
     try {
       const ph = await dbQuery(`SELECT partitions_ok FROM partition_health WHERE partitions_ok = false LIMIT 1`);
       if (ph.rows.length) partitions_ok = false;
     } catch (_) {}
     const mem = process.memoryUsage();
-    if (!db || !redis) {
-      return res.status(503).json({ status: "error", database: db ? "ok" : "error", redis });
+    if (!db || (!cloudflareQueues && !redis)) {
+      return res.status(503).json({
+        status: "error",
+        database: db ? "ok" : "error",
+        redis: cloudflareQueues ? "replaced_by_cloudflare_queues" : redis,
+        background_jobs: cloudflareQueues ? "configured" : "disabled",
+      });
     }
     const status = partitions_ok ? "ok" : "degraded";
-    res.status(200).json({
+    return res.status(status === "ok" ? 200 : 503).json({
       status,
       database: db ? "ok" : "error",
-      redis,
+      redis: cloudflareQueues ? "replaced_by_cloudflare_queues" : redis,
+      background_jobs: cloudflareQueues ? "configured" : (redis ? "bullmq" : "disabled"),
       partitions_ok,
       uptime_seconds: Math.floor(process.uptime()),
       version: "2.1.0-enterprise",
@@ -214,15 +255,16 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
     try {
       const { getQueues } = require("./config/queue");
       const queues = getQueues();
-      for (const [name, q] of Object.entries(queues)) {
-        if (!q) continue;
-        const dead = await q.getFailedCount();
-        queueLines.push(
-          `# HELP bullmq_dead_jobs Dead jobs in ${name} queue`, `# TYPE bullmq_dead_jobs gauge`,
-          `bullmq_dead_jobs{queue="${name}"} ${dead}`
-        );
-      }
-    } catch (_) {}
+      if (process.env.SONALIT_QUEUE_PROVIDER !== "cloudflare") {
+        for (const [name, q] of Object.entries(queues)) {
+          if (!q) continue;
+          const dead = await q.getFailedCount();
+          queueLines.push(
+            `# HELP bullmq_dead_jobs Dead jobs in ${name} queue`, `# TYPE bullmq_dead_jobs gauge`,
+            `bullmq_dead_jobs{queue="${name}"} ${dead}`
+          );
+        }
+      }    } catch (_) {}
     const lines = [
       "# HELP process_uptime_seconds Process uptime", "# TYPE process_uptime_seconds counter", "process_uptime_seconds " + uptime,
       "# HELP process_heap_used_bytes V8 heap used", "# TYPE process_heap_used_bytes gauge", "process_heap_used_bytes " + mem.heapUsed,
