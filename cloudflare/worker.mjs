@@ -272,7 +272,7 @@ async function handleR2Internal(request, env) {
       key,
       method: isUpload ? "PUT" : "GET",
       exp: Date.now() + ttl * 1000,
-      contentType: String(body.mimeType || "application/octet-stream"),
+      contentType: String(body.mimeType || ""),
       metadata,
       ifNoneMatch: body.ifNoneMatch === true,
       fileName: Array.from(String(body.fileName || "evidence")).map((char) => {
@@ -290,7 +290,8 @@ async function handleR2Internal(request, env) {
     const token = await signR2Payload(payload, secret);
     const base = env.WORKER_BASE_URL || new URL(request.url).origin;
     const capabilityUrl = base + (isUpload ? "/__r2/upload/" : "/__r2/download/") + token;
-    const requiredHeaders = isUpload ? { "Content-Type": payload.contentType } : undefined;
+    const requiredHeaders = isUpload ? {} : undefined;
+    if (isUpload && payload.contentType) requiredHeaders["Content-Type"] = payload.contentType;
     if (isUpload && payload.ifNoneMatch) requiredHeaders["If-None-Match"] = "*";
     if (isUpload && bucketName === "sjm") {
       for (const [name, value] of Object.entries(payload.metadata)) requiredHeaders["x-amz-meta-" + name] = value;
@@ -383,7 +384,7 @@ async function handleR2Public(request, env, operation, token) {
 
   if (operation === "upload") {
     const contentType = request.headers.get("content-type") || "";
-    if (contentType.toLowerCase() !== payload.contentType.toLowerCase()) {
+    if (payload.contentType && contentType.toLowerCase() !== payload.contentType.toLowerCase()) {
       return new Response("Content-Type does not match upload capability", { status: 400, headers: r2CorsHeaders(request.headers.get("origin")) });
     }
     if (payload.ifNoneMatch && request.headers.get("if-none-match") !== "*") {
@@ -398,7 +399,7 @@ async function handleR2Public(request, env, operation, token) {
     }
     const object = await bucket.put(payload.key, request.body, {
       onlyIf: request.headers,
-      httpMetadata: { contentType: payload.contentType, cacheControl: payload.bucket === "sjm" ? "private, no-store" : "public, max-age=31536000, immutable" },
+      httpMetadata: { contentType: payload.contentType || contentType || "application/octet-stream", cacheControl: payload.bucket === "sjm" ? "private, no-store" : "public, max-age=31536000, immutable" },
       customMetadata: payload.metadata || {},
     });
     if (!object) return new Response("Object already exists or precondition failed", { status: 412, headers: r2CorsHeaders(request.headers.get("origin")) });
