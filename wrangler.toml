@@ -148,7 +148,7 @@ binding = "SJM_EVIDENCE"
 bucket_name = "sonalit-sjm-private-evidence"
 
 [triggers]
-crons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/10 * * * *", "*/15 * * * *", "*/30 * * * *"]
+crons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"]
 
 [observability]
 enabled = true

@@ -58,9 +58,9 @@ async function ensureApp(env) {
       NODE_ENV: "production",
       PORT: String(API_PORT),
       DATABASE_URL: env.DATABASE_URL,
-      PG_POOL_MAX: "3",
-      PG_IDLE_TIMEOUT_MS: "5000",
-      PG_CONNECTION_TIMEOUT_MS: "10000",
+      PG_POOL_MAX: "1",
+      PG_IDLE_TIMEOUT_MS: "30000",
+      PG_CONNECTION_TIMEOUT_MS: "20000",
       JWT_SECRET: jwtSecret,
       METRICS_TOKEN: metricsToken,
       CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
@@ -445,20 +445,22 @@ async function scheduled(event, env, ctx) {
   if (event.cron === "*/2 * * * *") {
     tasks.push(send(env.DEVICE_QUEUE, "device:heartbeat_check"));
     tasks.push(send(env.DEVICE_QUEUE, "guardian:dms-monitor"));
+    if (new Date(event.scheduledTime).getUTCMinutes() % 10 === 0) {
+      tasks.push(send(env.DEVICE_QUEUE, "guardian:command-expiry"));
+    }
   }
-  if (event.cron === "*/10 * * * *") tasks.push(send(env.DEVICE_QUEUE, "guardian:command-expiry"));
   if (event.cron === "*/15 * * * *") {
     tasks.push(send(env.CONVOY_REPORT_QUEUE, "scheduledRecount"));
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:publication-recovery"));
+    tasks.push(send(env.NOTIFICATION_QUEUE, "client-pulse:run"));
   }
   if (event.cron === "*/30 * * * *") tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:cycle"));
   if (event.cron === "* * * * *") {
     tasks.push(send(env.DEVICE_QUEUE, "guardian:panic-escalation"));
-    tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:spatial"));
-    tasks.push(send(env.NOTIFICATION_QUEUE, "client-pulse:run"));
   }
   if (event.cron === "*/5 * * * *") {
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:publication-boundary"));
+    tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:spatial"));
   }
   ctx.waitUntil(Promise.allSettled(tasks).then((results) => {
     for (const result of results) if (result.status === "rejected") console.error("Sonalit scheduled task failed", result.reason);
