@@ -42,7 +42,7 @@ async function startEventsConsumer(js: JetStreamClient): Promise<void> {
         msg.ack();
       } catch (err) {
         log.warn({ err }, 'Events fan-out error');
-        msg.nak();
+        msg.nak(5_000);
       }
     }
   })();
@@ -60,7 +60,7 @@ async function startConvoyConsumer(js: JetStreamClient): Promise<void> {
         msg.ack();
       } catch (err) {
         log.warn({ err }, 'Convoy fan-out error');
-        msg.nak();
+        msg.nak(5_000);
       }
     }
   })();
