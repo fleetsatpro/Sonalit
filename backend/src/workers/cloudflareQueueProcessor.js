@@ -31,32 +31,37 @@ async function processDeviceJob(job) {
   }
 
   if (job.name === 'device:heartbeat_check') {
-    const { rows } = await globalQuery(
-      `SELECT gd.id, gd.org_id FROM guardian_devices gd
-       WHERE gd.telemetry_at < NOW() - INTERVAL '10 minutes'
-         AND gd.deleted_at IS NULL AND gd.status = 'active'`
+    const orgs = await globalQuery(
+      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
     );
-    for (const device of rows) {
-      if (!device.org_id) continue;
-      await withOrg(device.org_id, async () => {
-        const rule = await query(
-          `SELECT id FROM alert_rules WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true LIMIT 1`,
-          [device.org_id]
-        );
-        if (!rule.rows.length) return;
-        const recent = await query(
-          `SELECT id FROM device_commands WHERE device_id = $1 AND command = 'trigger_siren'
-           AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
-          [device.id]
-        );
-        if (recent.rows.length) return;
-        await query(
-          `INSERT INTO device_commands (org_id, device_id, command, status, expires_at)
-           VALUES ($1, $2, 'trigger_siren', 'pending', NOW() + INTERVAL '1 hour')`,
-          [device.org_id, device.id]
-        );
-        logger.info(`heartbeat_check: trigger_siren issued for offline device ${device.id} org=${device.org_id}`);
-      });
+    for (const { org_id: orgId } of orgs.rows) {
+      const devices = await withOrg(orgId, () => query(
+        `SELECT gd.id, gd.org_id FROM guardian_devices gd
+         WHERE gd.org_id = $1 AND gd.telemetry_at < NOW() - INTERVAL '10 minutes'
+           AND gd.deleted_at IS NULL AND gd.status = 'active'`,
+        [orgId]
+      ));
+      for (const device of devices.rows) {
+        await withOrg(orgId, async () => {
+          const rule = await query(
+            `SELECT id FROM alert_rules WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true LIMIT 1`,
+            [orgId]
+          );
+          if (!rule.rows.length) return;
+          const recent = await query(
+            `SELECT id FROM device_commands WHERE org_id = $1 AND device_id = $2 AND command = 'trigger_siren'
+             AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
+            [orgId, device.id]
+          );
+          if (recent.rows.length) return;
+          await query(
+            `INSERT INTO device_commands (org_id, device_id, command, status, expires_at)
+             VALUES ($1, $2, 'trigger_siren', 'pending', NOW() + INTERVAL '1 hour')`,
+            [orgId, device.id]
+          );
+          logger.info(`heartbeat_check: trigger_siren issued for offline device ${device.id} org=${orgId}`);
+        });
+      }
     }
     return;
   }
