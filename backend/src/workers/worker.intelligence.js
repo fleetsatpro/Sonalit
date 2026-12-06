@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.CLOUDFLARE_WORKERS !== 'true') require('dotenv').config();
 const { runNewsMesh } = require('../utils/intelligenceNewsMesh');
 const { runCollectionFabric } = require('../utils/collectionFabric');
 const { runRegionalIncidentSweep } = require('../utils/regionalIncidentFabric');

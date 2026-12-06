@@ -8,7 +8,9 @@
  * Job names on convoyArchive queue:
  *   generateArchive — builds full-convoy archive PDF on convoy completion
  */
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+if (process.env.CLOUDFLARE_WORKERS !== 'true') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const path = require('path');
 const fs = require('fs');
 const { Worker } = require('bullmq');

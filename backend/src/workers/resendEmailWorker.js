@@ -1,4 +1,6 @@
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+if (process.env.CLOUDFLARE_WORKERS !== 'true') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const { Worker } = require('bullmq');
 const { pool, query, globalQuery } = require('../config/database');
 const logger = require('../utils/logger');

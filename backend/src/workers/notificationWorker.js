@@ -1,4 +1,6 @@
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+if (process.env.CLOUDFLARE_WORKERS !== 'true') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const { query, globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
