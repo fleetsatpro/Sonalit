@@ -11,9 +11,9 @@ export async function publishToCentrifugo(channel: string, data: unknown): Promi
     signal: AbortSignal.timeout(5_000),
   });
 
-  let payload: { error?: { code?: number; message?: string } } | null = null;
+  let payload: { result?: Record<string, unknown>; error?: { code?: number; message?: string } } | null = null;
   try {
-    payload = await res.json() as { error?: { code?: number; message?: string } };
+    payload = await res.json() as { result?: Record<string, unknown>; error?: { code?: number; message?: string } };
   } catch {
     // A successful HTTP response must still have a valid Centrifugo response body.
   }
