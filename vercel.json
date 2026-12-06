@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
-  "installCommand": "pnpm install --filter fleetops-backend --filter . --prod --frozen-lockfile --ignore-scripts",
+  "installCommand": "pnpm install --filter fleetops-backend --filter . --prod --no-frozen-lockfile --ignore-scripts",
   "buildCommand": "true",
   "regions": [
     "lhr1"
@@ -9,6 +9,78 @@
   "functions": {
     "server.cjs": {
       "includeFiles": "backend/src/**/*"
+    },
+    "api/queues/gps.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-gps",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/alert.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-alert",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/notification.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-notification",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/email.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-email",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/convoy-report.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-convoy-report",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/convoy-archive.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-convoy-archive",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/device.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-device",
+          "retryAfterSeconds": 60
+        }
+      ]
+    },
+    "api/queues/knox.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sonalit-knox",
+          "retryAfterSeconds": 60
+        }
+      ]
     }
   },
   "rewrites": [
