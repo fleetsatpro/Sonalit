@@ -826,7 +826,7 @@ async function runIntelligenceAgents(options={}){
  const includePublications=Boolean(options.includePublications);
  const forceDailyPublications=Boolean(options.forceDailyPublications);
  const now=options.now instanceof Date?options.now:new Date();
- const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+ const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids()');
  const output=[];
  for(const {org_id} of orgs){
    try{
