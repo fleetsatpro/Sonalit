@@ -264,4 +264,4 @@ function startAlertWorker() {
   return worker;
 }
 
-module.exports = { startAlertWorker };
+module.exports = { startAlertWorker, processAlert };
