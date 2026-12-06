@@ -32,7 +32,7 @@ function getRedisConnection() {
 async function withConvoyOrg(convoyId, fn) {
   if (!convoyId) throw new Error('convoy_id is required');
   const owner = await globalQuery(
-    'SELECT org_id FROM convoys WHERE id = $1 AND deleted_at IS NULL',
+    'SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id',
     [convoyId],
   );
   const orgId = owner.rows[0]?.org_id;
@@ -375,7 +375,7 @@ async function handleGenerateArchive({ convoy_id }) {
 
 async function handleScheduledRecount() {
   const orgs = await globalQuery(
-    `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
+    `SELECT org_id FROM public.sonalit_list_active_org_ids()`
   );
   let total = 0;
   for (const { org_id: orgId } of orgs.rows) {
