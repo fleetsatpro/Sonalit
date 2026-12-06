@@ -25,9 +25,9 @@ const rlsOrgOption = process.env.INTEL_ORG_ID
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || 'postgresql://invalid:invalid@localhost/invalid',
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  max: Math.max(1, Number(process.env.PG_POOL_MAX || 20)),
+  idleTimeoutMillis: Math.max(1000, Number(process.env.PG_IDLE_TIMEOUT_MS || 30000)),
+  connectionTimeoutMillis: Math.max(1000, Number(process.env.PG_CONNECTION_TIMEOUT_MS || 5000)),
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
   options: [statementTimeout, rlsOrgOption].filter(Boolean).join(' '),
 });
