@@ -156,3 +156,8 @@ storage = "sqlite"
 
 [observability]
 enabled = true
+
+[alias]
+bullmq = "./cloudflare/stubs/bullmq.js"
+ioredis = "./cloudflare/stubs/ioredis.js"
+sharp = "./cloudflare/stubs/sharp.js"
