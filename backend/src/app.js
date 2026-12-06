@@ -226,7 +226,15 @@ app.post("/internal/queue/process", async (req, res) => {
 });
 
 app.use(csrf);
-app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", { stream: { write: m => logger.info(m.trim()) } }));
+app.use(morgan((tokens, req, res) => [
+  tokens.method(req, res),
+  tokens.url(req, res),
+  tokens.status(req, res),
+  tokens.res(req, res, "content-length") || "-",
+  "-",
+  tokens["response-time"](req, res),
+  "ms reqId=" + (req.get("x-request-id") || "-"),
+].join(" "), { stream: { write: m => logger.info(m.trim()) } }));
 
 // During a Railway zero-downtime replacement, the new deployment boots before
 // it is routed. It may answer the platform health probe, but it must not expose
