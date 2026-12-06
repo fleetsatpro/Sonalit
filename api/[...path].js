@@ -5,7 +5,7 @@ process.env.SONALIT_STANDBY = 'true';
 process.env.DISABLE_REDIS = 'true';
 
 require('express');
-const { app } = require('../../backend/src/app');
+const { app } = require('../backend/src/app');
 
 module.exports = (req, res) => {
   const requestPath = req.url || '/';
