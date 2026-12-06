@@ -15,6 +15,14 @@ const QUEUE_BINDINGS = {
   intelligence: "INTELLIGENCE_QUEUE",
 };
 
+function secretStore(env) {
+  return env.SECRETS.getByName("sonalit");
+}
+
+async function getSecret(env, name) {
+  return secretStore(env).getSecret(name);
+}
+
 class ContainerProxy extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -30,8 +38,8 @@ class ContainerProxy extends DurableObject {
 
   get port() { throw new Error("Container port not configured"); }
   get instance() { return "lite"; }
+  async getContainerEnvironment() { return {}; }
   get entrypoint() { return undefined; }
-  get containerEnvironment() { return {}; }
 
   async fetch(request) {
     this.starting ??= this.startAndWaitForPort().finally(() => {
@@ -54,7 +62,7 @@ class ContainerProxy extends DurableObject {
         image: container.images.base,
         instance: this.instance,
         enableInternet: true,
-        env: this.containerEnvironment,
+        env: await this.getContainerEnvironment(),
       };
       if (this.entrypoint) options.entrypoint = this.entrypoint;
       container.start(options);
@@ -92,26 +100,35 @@ class ContainerProxy extends DurableObject {
   }
 }
 
-function apiEnvironment(env) {
+async function apiEnvironment(env) {
   const base = env.WORKER_BASE_URL || "";
+  const [jwt, queueSecret, centrifugoApiKey, centrifugoTokenSecret, metricsToken, r2ProxySecret] = await Promise.all([
+    getSecret(env, "JWT_SECRET"),
+    getSecret(env, "QUEUE_INGEST_SECRET"),
+    getSecret(env, "CENTRIFUGO_API_KEY"),
+    getSecret(env, "CENTRIFUGO_TOKEN_HMAC_SECRET"),
+    getSecret(env, "METRICS_TOKEN"),
+    getSecret(env, "R2_PROXY_SECRET"),
+  ]);
   return {
     NODE_ENV: "production",
     PORT: String(API_PORT),
     NODE_OPTIONS: "-r ./src/utils/productionRiskIntelligencePatches.cjs",
     DATABASE_URL: env.DATABASE_URL || "",
-    JWT_SECRET: env.JWT_SECRET || "",
+    JWT_SECRET: jwt,
+    METRICS_TOKEN: metricsToken,
     CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com",
     FRONTEND_URL: env.FRONTEND_URL || "https://sonalit.com",
     SONALIT_STANDBY: env.SONALIT_STANDBY || "true",
     SONALIT_QUEUE_PROVIDER: "cloudflare",
     SONALIT_QUEUE_INGEST_URL: base ? base + "/__internal/queue" : "",
-    SONALIT_QUEUE_INGEST_SECRET: env.QUEUE_INGEST_SECRET || "",
+    SONALIT_QUEUE_INGEST_SECRET: queueSecret,
     DISABLE_REDIS: "true",
     ENABLE_INPROCESS_WORKERS: "false",
     CENTRIFUGO_API_URL: base,
     CENTRIFUGO_URL: base,
-    CENTRIFUGO_API_KEY: env.CENTRIFUGO_API_KEY || "",
-    CENTRIFUGO_TOKEN_HMAC_SECRET: env.CENTRIFUGO_TOKEN_HMAC_SECRET || "",
+    CENTRIFUGO_API_KEY: centrifugoApiKey,
+    CENTRIFUGO_TOKEN_HMAC_SECRET: centrifugoTokenSecret,
     RESEND_API_KEY: env.RESEND_API_KEY || "",
     RESEND_FROM_EMAIL: env.RESEND_FROM_EMAIL || "",
     RESEND_REPLY_TO: env.RESEND_REPLY_TO || "",
@@ -120,6 +137,8 @@ function apiEnvironment(env) {
     R2_ACCESS_KEY: env.R2_ACCESS_KEY || "",
     R2_SECRET_KEY: env.R2_SECRET_KEY || "",
     R2_PUBLIC_URL: env.R2_PUBLIC_URL || "",
+    R2_PROXY_URL: base ? base + "/__internal/r2" : "",
+    R2_PROXY_SECRET: r2ProxySecret,
     INTEL_ALLOW_FREE_OPEN_WEIGHT: env.INTEL_ALLOW_FREE_OPEN_WEIGHT || "true",
     INTEL_COLLECTION_INTERVAL_MINUTES: env.INTEL_COLLECTION_INTERVAL_MINUTES || "30",
     INTEL_PUBLICATION_DATA_CLASSIFICATION: env.INTEL_PUBLICATION_DATA_CLASSIFICATION || "public",
@@ -133,19 +152,39 @@ function apiEnvironment(env) {
 export class SonalitApiContainer extends ContainerProxy {
   get port() { return API_PORT; }
   get instance() { return "basic"; }
-  get containerEnvironment() { return apiEnvironment(this.env); }
+  async getContainerEnvironment() { return apiEnvironment(this.env); }
 }
 
 export class SonalitCentrifugoContainer extends ContainerProxy {
   get port() { return CENTRIFUGO_PORT; }
   get instance() { return "lite"; }
-  get containerEnvironment() {
+  async getContainerEnvironment() {
+    const [apiKey, tokenSecret] = await Promise.all([
+      getSecret(this.env, "CENTRIFUGO_API_KEY"),
+      getSecret(this.env, "CENTRIFUGO_TOKEN_HMAC_SECRET"),
+    ]);
     return {
-      CENTRIFUGO_HTTP_API_KEY: this.env.CENTRIFUGO_API_KEY || "",
-      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: this.env.CENTRIFUGO_TOKEN_HMAC_SECRET || "",
+      CENTRIFUGO_HTTP_API_KEY: apiKey,
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: tokenSecret,
       CENTRIFUGO_ALLOWED_ORIGINS: this.env.CENTRIFUGO_ALLOWED_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       PORT: String(CENTRIFUGO_PORT),
     };
+  }
+}
+
+export class SonalitSecrets extends DurableObject {
+  async getSecret(name) {
+    if (typeof name !== "string" || !/^[A-Z0-9_]{1,64}$/.test(name)) {
+      throw new Error("Invalid Sonalit secret name");
+    }
+    let value = await this.ctx.storage.get(name);
+    if (!value) {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      await this.ctx.storage.put(name, value);
+    }
+    return value;
   }
 }
 
@@ -157,7 +196,8 @@ function constantTimeEqual(left, right) {
 }
 
 async function enqueue(request, env, topic) {
-  if (!constantTimeEqual(request.headers.get("x-sonalit-internal-key"), env.QUEUE_INGEST_SECRET)) {
+  const secret = await getSecret(env, "QUEUE_INGEST_SECRET");
+  if (!constantTimeEqual(request.headers.get("x-sonalit-internal-key"), secret)) {
     return new Response("Unauthorized", { status: 401 });
   }
   const bindingName = QUEUE_BINDINGS[topic];
@@ -186,11 +226,12 @@ async function enqueue(request, env, topic) {
 
 async function processBatch(batch, env) {
   const api = env.API_CONTAINER.getByName("primary");
+  const secret = await getSecret(env, "QUEUE_INGEST_SECRET");
   for (const message of batch.messages) {
     try {
       const response = await api.fetch(new Request("http://container/internal/queue/process", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-sonalit-internal-key": env.QUEUE_INGEST_SECRET || "" },
+        headers: { "content-type": "application/json", "x-sonalit-internal-key": secret },
         body: JSON.stringify({ queue: batch.queue, job: message.body }),
       }));
       if (response.ok) {
@@ -235,7 +276,10 @@ async function scheduled(event, env, ctx) {
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:publication-boundary"));
     tasks.push(env.API_CONTAINER.getByName("primary").fetch(new Request("http://container/health")));
   }
-  ctx.waitUntil(Promise.allSettled(tasks));
+  const settled = Promise.allSettled(tasks).then((results) => {
+    for (const result of results) if (result.status === "rejected") console.error("Sonalit scheduled task failed", result.reason);
+  });
+  ctx.waitUntil(settled);
 }
 
 export default {
@@ -247,6 +291,15 @@ export default {
     }
 
     if (url.pathname === "/health") {
+      if (!env.DATABASE_URL) {
+        return Response.json({
+          status: "degraded",
+          database: "unconfigured",
+          background_jobs: "configured",
+          realtime: "not_checked",
+          reason: "DATABASE_URL secret is required before the API can start",
+        }, { status: 503, headers: { "cache-control": "no-store" } });
+      }
       const [apiResponse, realtimeResponse] = await Promise.all([
         env.API_CONTAINER.getByName("primary").fetch(new Request("http://container/health")),
         env.CENTRIFUGO_CONTAINER.getByName("primary").fetch(new Request("http://container/health")),
@@ -266,6 +319,9 @@ export default {
       }, { status: status === "ok" ? 200 : 503, headers: { "cache-control": "no-store" } });
     }
 
+    if (!env.DATABASE_URL && url.pathname !== "/connection/websocket") {
+      return Response.json({ error: "database_not_configured" }, { status: 503 });
+    }
     const realtimePath = url.pathname === "/connection/websocket"
       || url.pathname === "/api/publish"
       || url.pathname === "/api/history_remove"
