@@ -1,0 +1,64 @@
+name: Cloudflare Staging Validation
+
+on:
+  push:
+    branches:
+      - feat/cloudflare-container-runtime-20261206
+    paths:
+      - 'backend/**'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'patches/**'
+      - '.github/workflows/cloudflare-staging-validate.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'patches/**'
+      - '.github/workflows/cloudflare-staging-validate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-staging-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.28.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Verify patched iconv-lite resolution
+        run: |
+          node -e "const p=require('./node_modules/.pnpm/node_modules/iconv-lite/package.json'); console.log('iconv-lite',p.version); if(p.version!=='0.7.2') process.exit(1)"
+          test -f patches/iconv-lite@0.7.2.patch
+      - name: Bundle Worker without deploying
+        run: pnpm dlx wrangler@4 deploy --dry-run --outdir .wrangler/staging-validation --config wrangler.toml
+      - name: Reject broken stream shim in Worker bundle
+        run: |
+          if grep -R -n -E 'require_streams\(\)|iconv-lite@0\.4\.24' .wrangler/staging-validation; then
+            echo 'Incompatible iconv-lite stream shim found in Worker bundle'
+            exit 1
+          fi
+      - name: JavaScript syntax checks
+        run: |
+          node --check cloudflare/worker.mjs
+          node --check backend/src/routes/guardian.js
