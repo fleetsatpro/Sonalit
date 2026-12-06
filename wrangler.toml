@@ -157,6 +157,9 @@ storage = "sqlite"
 [observability]
 enabled = true
 
+[build]
+command = "corepack enable && pnpm install --filter ./backend... --frozen-lockfile --ignore-scripts"
+
 [alias]
 bullmq = "./cloudflare/stubs/bullmq.js"
 ioredis = "./cloudflare/stubs/ioredis.js"
