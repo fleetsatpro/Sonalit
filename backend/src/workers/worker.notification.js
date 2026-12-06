@@ -68,10 +68,7 @@ async function runScheduledClientPulse(now = new Date(), { recovery = false } = 
 
   try {
     const orgs = await globalQuery(`
-      SELECT DISTINCT org_id
-      FROM users
-      WHERE org_id IS NOT NULL
-        AND deleted_at IS NULL
+      SELECT org_id FROM public.sonalit_list_active_org_ids()
     `);
 
     let queued = 0, skipped = 0, failed = 0;
