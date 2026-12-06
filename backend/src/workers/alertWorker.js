@@ -200,7 +200,7 @@ async function processAlert(job) {
   }
   if (convoy_id) {
     const convoyCheck = await globalQuery(
-      'SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id',
+      "SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id",
       [convoy_id],
     );
     const convoyOrg = convoyCheck.rows[0]?.org_id;
