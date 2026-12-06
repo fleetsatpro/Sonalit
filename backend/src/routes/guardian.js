@@ -462,28 +462,38 @@ async function ensureTables() {
 }
 
 async function ensureGuardianTenantControlSecurity() {
-  const tables = [
-    'guardian_audit_log',
-    'enrollment_codes',
-    'convoy_codes',
-    'guardian_command_nonces',
-    'device_command_events',
-  ];
-  for (const table of tables) {
-    await globalQuery('ALTER TABLE public.' + table + ' ENABLE ROW LEVEL SECURITY');
-    if (table !== 'enrollment_codes' && table !== 'convoy_codes') {
-      await globalQuery('ALTER TABLE public.' + table + ' FORCE ROW LEVEL SECURITY');
-    }
-    await globalQuery('DROP POLICY IF EXISTS guardian_tenant_isolation ON public.' + table);
-    await globalQuery(
-      "CREATE POLICY guardian_tenant_isolation ON public." + table +
-      " USING (org_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid)" +
-      " WITH CHECK (org_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid)"
-    );
-    await globalQuery('GRANT SELECT, INSERT, UPDATE, DELETE ON public.' + table + ' TO sonalit_app');
-  }
-  await globalQuery('GRANT USAGE, SELECT ON SEQUENCE public.guardian_audit_log_id_seq TO sonalit_app');
-  await globalQuery('GRANT USAGE, SELECT ON SEQUENCE public.device_command_events_id_seq TO sonalit_app');
+  // Serialize the complete RLS/policy repair in one transaction. Vercel can
+  // cold-start several instances at once; separate DROP/CREATE calls raced
+  // and caused duplicate-policy errors during concurrent initialization.
+  await globalQuery(`
+    DO $guardian_security$
+    DECLARE
+      table_name TEXT;
+    BEGIN
+      PERFORM pg_advisory_xact_lock(684921735);
+      FOREACH table_name IN ARRAY ARRAY[
+        'guardian_audit_log',
+        'enrollment_codes',
+        'convoy_codes',
+        'guardian_command_nonces',
+        'device_command_events'
+      ] LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+        IF table_name NOT IN ('enrollment_codes', 'convoy_codes') THEN
+          EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', table_name);
+        END IF;
+        EXECUTE format('DROP POLICY IF EXISTS guardian_tenant_isolation ON public.%I', table_name);
+        EXECUTE format(
+          'CREATE POLICY guardian_tenant_isolation ON public.%I USING (org_id = NULLIF(current_setting(''app.current_org_id'', true), '''')::uuid) WITH CHECK (org_id = NULLIF(current_setting(''app.current_org_id'', true), '''')::uuid)',
+          table_name
+        );
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO sonalit_app', table_name);
+      END LOOP;
+      GRANT USAGE, SELECT ON SEQUENCE public.guardian_audit_log_id_seq TO sonalit_app;
+      GRANT USAGE, SELECT ON SEQUENCE public.device_command_events_id_seq TO sonalit_app;
+    END
+    $guardian_security$;
+  `);
 }
 
 // ─── Audit Log Helper ─────────────────────────────────────────────────────────
