@@ -112,22 +112,12 @@ const commandLimiter = rateLimit({
 // (by device link or badge/name). Additive: used to backfill enrollment responses so
 // the agent can subscribe to the correct realtime channel (org#<org_id>).
 async function resolveOrgOfficer(deviceId, badgeName) {
-  let orgId = null;
-  let officerId = null;
-  try {
-    const devRow = await globalQuery(`SELECT org_id FROM guardian_devices WHERE id = $1`, [deviceId]);
-    orgId = devRow.rows[0]?.org_id ?? null;
-    const offRow = await globalQuery(
-      `SELECT id FROM field_officers
-       WHERE (device_id = $1 OR badge_number = $2)
-       ORDER BY (device_id = $1) DESC LIMIT 1`,
-      [deviceId, badgeName || null]
-    );
-    officerId = offRow.rows[0]?.id ?? null;
-  } catch (e) {
-    logger.warn(`resolveOrgOfficer failed for ${deviceId}: ${e.message}`);
-  }
-  return { orgId, officerId };
+  const result = await globalQuery(
+    `SELECT id, org_id FROM public.sonalit_resolve_org_officer($1::uuid, $2::text)`,
+    [deviceId || null, badgeName || null]
+  );
+  const row = result.rows?.[0] || null;
+  return { orgId: row?.org_id || null, officerId: row?.id || null };
 }
 
 // ─── Table Initialisation ────────────────────────────────────────────────────
