@@ -177,16 +177,20 @@ app.get("/health", async (req, res) => {
       if (ph.rows.length) partitions_ok = false;
     } catch (_) {}
     const mem = process.memoryUsage();
-    if (!db || !redis) {
-      return res.status(503).json({ status: "error", database: db ? "ok" : "error", redis });
+    if (!db) {
+      return res.status(503).json({ status: "error", database: "error", redis });
     }
-    const redisDisabled = redis === "disabled";
-    const status = partitions_ok && !redisDisabled ? "ok" : "degraded";
+    // Redis disabled is an intentional API-only failover mode; Redis
+    // unreachable is an infrastructure failure. Neither may be reported as
+    // a fully healthy platform because BullMQ background processing is absent.
+    const redisReady = redis === "ok";
+    const status = partitions_ok && redisReady ? "ok" : "degraded";
+    const backgroundJobs = redisReady ? "available" : redis === "disabled" ? "disabled" : "unavailable";
     res.status(200).json({
       status,
-      database: db ? "ok" : "error",
+      database: "ok",
       redis,
-      background_jobs: redisDisabled ? "disabled" : "available",
+      background_jobs: backgroundJobs,
       realtime: process.env.GENERATE_OPENAPI === "1" ? "unavailable" : "available",
       partitions_ok,
       uptime_seconds: Math.floor(process.uptime()),
