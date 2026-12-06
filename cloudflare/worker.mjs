@@ -273,7 +273,7 @@ async function handleR2Internal(request, env) {
       exp: Date.now() + ttl * 1000,
       contentType: String(body.mimeType || "application/octet-stream"),
       metadata,
-      ifNoneMatch: body.ifNoneMatch !== false,
+      ifNoneMatch: body.ifNoneMatch === true,
       fileName: Array.from(String(body.fileName || "evidence")).map((char) => {
         const code = char.charCodeAt(0);
         return char === "/" || char === "\\" || char === '"' || code < 32 || code === 127 ? "_" : char;
