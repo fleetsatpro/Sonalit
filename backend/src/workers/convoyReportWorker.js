@@ -374,18 +374,26 @@ async function handleGenerateArchive({ convoy_id }) {
 }
 
 async function handleScheduledRecount() {
-  const active = await globalQuery(
-    `SELECT DISTINCT cdr.convoy_id, cdr.report_date, c.org_id
-     FROM convoy_daily_reports cdr
-     JOIN convoys c ON c.id = cdr.convoy_id
-     WHERE c.status = 'active' AND cdr.status IN ('pending','partial')
-       AND cdr.report_date >= CURRENT_DATE - INTERVAL '3 days'
-       AND c.org_id IS NOT NULL`,
+  const orgs = await globalQuery(
+    `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
   );
-  logger.info(`[convoyReport] scheduledRecount: ${active.rows.length} reports to recheck`);
-  await Promise.allSettled(active.rows.map(r =>
-    withOrg(r.org_id, () => recountPhotos(r.convoy_id, String(r.report_date).slice(0, 10)))
-  ));
+  let total = 0;
+  for (const { org_id: orgId } of orgs.rows) {
+    const active = await withOrg(orgId, () => query(
+      `SELECT DISTINCT cdr.convoy_id, cdr.report_date, c.org_id
+       FROM convoy_daily_reports cdr
+       JOIN convoys c ON c.id = cdr.convoy_id
+       WHERE c.org_id = $1 AND c.status = 'active'
+         AND cdr.status IN ('pending','partial')
+         AND cdr.report_date >= CURRENT_DATE - INTERVAL '3 days'`,
+      [orgId]
+    ));
+    total += active.rows.length;
+    await Promise.allSettled(active.rows.map(r =>
+      withOrg(orgId, () => recountPhotos(r.convoy_id, String(r.report_date).slice(0, 10)))
+    ));
+  }
+  logger.info(`[convoyReport] scheduledRecount: ${total} reports to recheck across ${orgs.rows.length} tenants`);
 }
 
 // ─── Worker Startup ───────────────────────────────────────────────────────────
