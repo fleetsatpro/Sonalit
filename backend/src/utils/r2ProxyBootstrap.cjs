@@ -56,7 +56,7 @@ async function proxySend(command, bucket) {
       headers['x-amz-meta-' + metadataKey.toLowerCase()] = String(metadataValue);
     }
     const init = { method: 'PUT', headers, body: input.Body ?? new Uint8Array() };
-    if (input.Body && typeof input.Body.pipe === 'function') init.duplex = 'half';
+    if (input.Body && (typeof input.Body.pipe === 'function' || typeof input.Body.getReader === 'function')) init.duplex = 'half';
     const response = await fetch(objectUrl(bucket, key), init);
     if (!response.ok) await readError(response, 'PutObject');
     return { ETag: response.headers.get('etag') || undefined };
@@ -144,7 +144,7 @@ presigner.getSignedUrl = async function sonalitR2ProxySignedUrl(client, command,
     body: JSON.stringify({
       bucket,
       key: input.Key,
-      mimeType: input.ContentType || input.ResponseContentType || 'application/octet-stream',
+      mimeType: input.ContentType || input.ResponseContentType || '',
       fileName: input.ResponseContentDisposition || 'evidence',
       metadata: input.Metadata || {},
       ifNoneMatch: input.IfNoneMatch === '*',
