@@ -2,7 +2,7 @@ import './otel.js';
 import Fastify from 'fastify';
 import { StringCodec, type JetStreamClient } from 'nats';
 import { config } from './config.js';
-import { connectNats, getJs, getNc, closeNats, AckPolicy, DeliverPolicy } from './nats.js';
+import { connectNats, getJs, getNc, closeNats, isNatsReady, AckPolicy, DeliverPolicy } from './nats.js';
 import pino from 'pino';
 
 const log = pino({ level: config.LOG_LEVEL });
@@ -18,8 +18,17 @@ async function publishToCentrifugo(channel: string, data: unknown): Promise<void
     body: JSON.stringify({ channel, data }),
     signal: AbortSignal.timeout(5_000),
   });
-  if (!res.ok) {
-    log.warn({ channel, status: res.status }, 'Centrifugo publish non-OK');
+  let payload: { error?: { code?: number; message?: string } } | null = null;
+  try {
+    payload = await res.json() as { error?: { code?: number; message?: string } };
+  } catch {
+    // A successful HTTP response must still have a valid Centrifugo response body.
+  }
+  if (!res.ok || !payload || payload.error) {
+    const detail = payload?.error
+      ? `Centrifugo error ${payload.error.code ?? 'unknown'}: ${payload.error.message ?? 'unknown error'}`
+      : 'invalid or missing Centrifugo response';
+    throw new Error(`Publish to channel ${channel} failed (HTTP ${res.status}): ${detail}`);
   }
 }
 
@@ -83,17 +92,25 @@ async function startConvoyConsumer(js: JetStreamClient): Promise<void> {
 async function ensureConsumers(js: JetStreamClient): Promise<void> {
   const jsm = await getNc().jetstreamManager();
 
-  const durable = (stream: string, name: string, filterSubject?: string) =>
-    jsm.consumers.add(stream, {
+  const ensureDurable = async (stream: string, name: string, filterSubject: string): Promise<void> => {
+    try {
+      await jsm.consumers.info(stream, name);
+      return;
+    } catch {
+      // Create only when the durable is absent. If creation fails, fail startup
+      // rather than masking permissions, connectivity, or configuration errors.
+    }
+    await jsm.consumers.add(stream, {
       durable_name: name,
       ack_policy: AckPolicy.Explicit,
       deliver_policy: DeliverPolicy.New,
-      ...(filterSubject ? { filter_subject: filterSubject } : {}),
-    }).catch(() => { /* already exists */ });
+      filter_subject: filterSubject,
+    });
+  };
 
-  await durable('TELEMETRY', 'realtime-telemetry', 'telemetry.gps.>');
-  await durable('EVENTS', 'realtime-events', 'events.>');
-  await durable('CONVOY', 'realtime-convoy', 'convoy.updated.*');
+  await ensureDurable('TELEMETRY', 'realtime-telemetry', 'telemetry.gps.>');
+  await ensureDurable('EVENTS', 'realtime-events', 'events.>');
+  await ensureDurable('CONVOY', 'realtime-convoy', 'convoy.updated.*');
 
   await startTelemetryConsumer(js);
   await startEventsConsumer(js);
@@ -108,7 +125,11 @@ async function start(): Promise<void> {
   const app = Fastify({ logger: { level: config.LOG_LEVEL } });
 
   app.get('/healthz', async (_req, reply) => {
-    return reply.send({ status: 'ok', service: 'realtime-gateway-svc' });
+    const natsReady = await isNatsReady();
+    if (!natsReady) {
+      return reply.code(503).send({ status: 'degraded', service: 'realtime-gateway-svc', dependencies: { nats: 'unavailable' } });
+    }
+    return reply.send({ status: 'ok', service: 'realtime-gateway-svc', dependencies: { nats: 'connected' } });
   });
 
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
