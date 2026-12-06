@@ -44,6 +44,10 @@ class_name = "SonalitApiContainer"
 name = "CENTRIFUGO_CONTAINER"
 class_name = "SonalitCentrifugoContainer"
 
+[[durable_objects.bindings]]
+name = "SECRETS"
+class_name = "SonalitSecrets"
+
 [exports.SonalitApiContainer]
 type = "durable-object"
 storage = "sqlite"
@@ -161,3 +165,7 @@ bucket_name = "sonalit-sjm-private-evidence"
 
 [triggers]
 crons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"]
+
+[exports.SonalitSecrets]
+type = "durable-object"
+storage = "sqlite"
