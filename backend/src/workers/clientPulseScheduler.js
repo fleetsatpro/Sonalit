@@ -47,8 +47,7 @@ async function runScheduledClientPulseUnsafe(now = new Date(), { recovery = fals
 
   logger.info(`CDS Client Pulse ${recovery ? 'recovery' : 'scheduled'} dispatch starting: slot=${slotKey} snapshot=${snapshotAt.toISOString()}`);
   const orgs = await globalQuery(`
-    SELECT DISTINCT org_id FROM users
-    WHERE org_id IS NOT NULL AND deleted_at IS NULL
+    SELECT org_id FROM public.sonalit_list_active_org_ids()
   `);
 
   let queued = 0, skipped = 0, failed = 0;
