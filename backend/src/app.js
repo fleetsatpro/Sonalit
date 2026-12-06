@@ -758,7 +758,7 @@ try {
   cron.schedule("*/15 * * * *", async () => {
     try {
       const { rows } = await dbQuery(
-        `SELECT org_id FROM public.sonalit_list_active_cds_org_ids()`
+        `SELECT org_id FROM public.sonalit_list_active_cds_org_ids() LIMIT 50`
       );
       for (const { org_id } of rows) {
         await runIntelligenceScan(dbQuery, org_id);
