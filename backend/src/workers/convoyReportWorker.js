@@ -32,7 +32,7 @@ function getRedisConnection() {
 async function withConvoyOrg(convoyId, fn) {
   if (!convoyId) throw new Error('convoy_id is required');
   const owner = await globalQuery(
-    'SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id',
+    "SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id",
     [convoyId],
   );
   const orgId = owner.rows[0]?.org_id;
