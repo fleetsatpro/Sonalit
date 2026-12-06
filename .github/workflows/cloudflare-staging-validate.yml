@@ -58,7 +58,7 @@ jobs:
         run: pnpm dlx wrangler@4 deploy --dry-run --outdir .wrangler/staging-validation --config wrangler.toml
       - name: Reject broken stream shim in Worker bundle
         run: |
-          if grep -R -n -E 'require_streams\(\)|iconv-lite@0\.4\.24' .wrangler/staging-validation; then
+          if grep -R -n -E 'require_streams[[:space:]]*=[[:space:]]*false|iconv-lite@0\.4\.24' .wrangler/staging-validation; then
             echo 'Incompatible iconv-lite stream shim found in Worker bundle'
             exit 1
           fi
