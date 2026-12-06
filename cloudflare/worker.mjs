@@ -435,6 +435,10 @@ async function processBatch(batch, env) {
 }
 
 async function scheduled(event, env, ctx) {
+  if (String(env.SONALIT_STANDBY || "").toLowerCase() === "true") {
+    console.info("[Sonalit] Standby mode: scheduled jobs intentionally paused");
+    return;
+  }
   if (!env.DATABASE_URL) {
     console.warn("Sonalit scheduled jobs remain paused until DATABASE_URL is configured");
     return;
