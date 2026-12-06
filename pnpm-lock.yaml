@@ -11,6 +11,7 @@ overrides:
   ws: 8.21.0
   protobufjs: 7.6.1
   body-parser: 1.20.9
+  iconv-lite: 0.7.2
   brace-expansion: 2.1.6
   'minimatch@10.2.5>brace-expansion': 5.0.12
   socket.io-parser: 4.2.7
@@ -18,6 +19,11 @@ overrides:
   engine.io: 6.6.10
   '@grpc/grpc-js': 1.14.5
   '@fastify/busboy': 3.2.1
+
+patchedDependencies:
+  iconv-lite@0.7.2:
+    hash: 4109963f4e408b5cd6a31d4719eaede186491877d1cce95d31af03d42d695b5a
+    path: patches/iconv-lite@0.7.2.patch
 
 importers:
 
@@ -21371,7 +21377,7 @@ snapshots:
     dependencies:
       bytes: 3.1.2
       http-errors: 2.0.1
-      iconv-lite: 0.4.24
+      iconv-lite: 0.7.2
       unpipe: 1.0.0
 
   rbush@4.0.1:
