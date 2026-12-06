@@ -972,7 +972,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'org_token is required' });
     }
 
-    const expectedToken = process.env.GUARDIAN_ORG_TOKEN || 'fleet-guardian-2024';
+    const expectedToken = process.env.GUARDIAN_ORG_TOKEN;
     if (org_token !== expectedToken) {
       logger.warn(`Guardian enroll rejected: bad org_token from device "${name}"`);
       return res.status(403).json({ error: 'Invalid organisation token' });
