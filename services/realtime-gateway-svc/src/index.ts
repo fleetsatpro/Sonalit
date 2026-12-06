@@ -4,33 +4,10 @@ import { StringCodec, type JetStreamClient } from 'nats';
 import { config } from './config.js';
 import { connectNats, getJs, getNc, closeNats, isNatsReady, AckPolicy, DeliverPolicy } from './nats.js';
 import pino from 'pino';
+import { publishToCentrifugo } from './centrifugo.js';
 
 const log = pino({ level: config.LOG_LEVEL });
 const sc = StringCodec();
-
-async function publishToCentrifugo(channel: string, data: unknown): Promise<void> {
-  const res = await fetch(`${config.CENTRIFUGO_API_URL}/api/publish`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `apikey ${config.CENTRIFUGO_API_KEY}`,
-    },
-    body: JSON.stringify({ channel, data }),
-    signal: AbortSignal.timeout(5_000),
-  });
-  let payload: { error?: { code?: number; message?: string } } | null = null;
-  try {
-    payload = await res.json() as { error?: { code?: number; message?: string } };
-  } catch {
-    // A successful HTTP response must still have a valid Centrifugo response body.
-  }
-  if (!res.ok || !payload || payload.error) {
-    const detail = payload?.error
-      ? `Centrifugo error ${payload.error.code ?? 'unknown'}: ${payload.error.message ?? 'unknown error'}`
-      : 'invalid or missing Centrifugo response';
-    throw new Error(`Publish to channel ${channel} failed (HTTP ${res.status}): ${detail}`);
-  }
-}
 
 async function startTelemetryConsumer(js: JetStreamClient): Promise<void> {
   const consumer = await js.consumers.get('TELEMETRY', 'realtime-telemetry');
@@ -44,7 +21,7 @@ async function startTelemetryConsumer(js: JetStreamClient): Promise<void> {
         msg.ack();
       } catch (err) {
         log.warn({ err }, 'Telemetry fan-out error');
-        msg.nak();
+        msg.nak(5_000);
       }
     }
   })();
