@@ -6,7 +6,7 @@ workers_dev = true
 
 [vars]
 NODE_ENV = "production"
-PORT = "5000"
+PORT = "3000"
 SONALIT_STANDBY = "true"
 DISABLE_REDIS = "true"
 ENABLE_INPROCESS_WORKERS = "false"
@@ -24,37 +24,19 @@ INTEL_COLLECTION_INTERVAL_MINUTES = "30"
 INTEL_PUBLICATION_DATA_CLASSIFICATION = "public"
 CDS_CLIENT_PULSE_ENABLED = "true"
 
-[[containers]]
-class_name = "SonalitApiContainer"
-scheduling_policy = "durable_object"
-
-[containers.images.base]
-dockerfile = "./Dockerfile"
-
-[[containers]]
-class_name = "SonalitCentrifugoContainer"
-scheduling_policy = "durable_object"
-
-[containers.images.base]
-dockerfile = "./Dockerfile.centrifugo"
-
-[[durable_objects.bindings]]
-name = "API_CONTAINER"
-class_name = "SonalitApiContainer"
-
-[[durable_objects.bindings]]
-name = "CENTRIFUGO_CONTAINER"
-class_name = "SonalitCentrifugoContainer"
-
 [[durable_objects.bindings]]
 name = "SECRETS"
 class_name = "SonalitSecrets"
 
-[exports.SonalitApiContainer]
+[[durable_objects.bindings]]
+name = "REALTIME"
+class_name = "SonalitRealtime"
+
+[exports.SonalitSecrets]
 type = "durable-object"
 storage = "sqlite"
 
-[exports.SonalitCentrifugoContainer]
+[exports.SonalitRealtime]
 type = "durable-object"
 storage = "sqlite"
 
@@ -171,3 +153,6 @@ crons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * 
 [exports.SonalitSecrets]
 type = "durable-object"
 storage = "sqlite"
+
+[observability]
+enabled = true
