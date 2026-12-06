@@ -60,6 +60,12 @@ export class SonalitRealtime extends DurableObject {
     if (url.pathname === "/health") {
       return Response.json({ status: "ok", protocol: "centrifuge-json-v2" });
     }
+    const origin = request.headers.get("Origin");
+    const allowedOrigins = String(this.env.CENTRIFUGO_ALLOWED_ORIGINS || "")
+      .split(",").map((value) => value.trim()).filter(Boolean);
+    if (origin && allowedOrigins.length && !allowedOrigins.includes(origin)) {
+      return new Response("Origin not allowed", { status: 403 });
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
