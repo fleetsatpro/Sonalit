@@ -7,5 +7,8 @@ process.env.DISABLE_REDIS = "true";
 
 require("express");
 const { app } = require("./app");
+const { createQueues } = require("./config/queue");
+
+if (process.env.VERCEL === "1") createQueues();
 
 module.exports = app;
