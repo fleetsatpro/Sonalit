@@ -3,16 +3,18 @@
 const { deriveHealthStatus } = require('../src/utils/healthStatus');
 
 describe('deriveHealthStatus', () => {
-  test('reports full health only when database, Redis and partitions are healthy', () => {
+  test('reports full health only when database, Redis, partitions and realtime are healthy', () => {
     expect(deriveHealthStatus({
       databaseHealthy: true,
       redisStatus: 'ok',
       partitionsOk: true,
+      realtimeReady: true,
     })).toEqual({
       httpStatus: 200,
       status: 'ok',
       database: 'ok',
       backgroundJobs: 'available',
+      realtime: 'available',
     });
   });
 
@@ -21,11 +23,13 @@ describe('deriveHealthStatus', () => {
       databaseHealthy: true,
       redisStatus: 'disabled',
       partitionsOk: true,
+      realtimeReady: true,
     })).toEqual({
       httpStatus: 200,
       status: 'degraded',
       database: 'ok',
       backgroundJobs: 'disabled',
+      realtime: 'available',
     });
   });
 
@@ -34,11 +38,13 @@ describe('deriveHealthStatus', () => {
       databaseHealthy: true,
       redisStatus: 'unreachable',
       partitionsOk: true,
+      realtimeReady: true,
     })).toEqual({
       httpStatus: 200,
       status: 'degraded',
       database: 'ok',
       backgroundJobs: 'unavailable',
+      realtime: 'available',
     });
   });
 
@@ -47,11 +53,28 @@ describe('deriveHealthStatus', () => {
       databaseHealthy: true,
       redisStatus: 'ok',
       partitionsOk: false,
+      realtimeReady: true,
     })).toEqual({
       httpStatus: 200,
       status: 'degraded',
       database: 'ok',
       backgroundJobs: 'available',
+      realtime: 'available',
+    });
+  });
+
+  test('marks realtime unavailable when endpoint or credentials are absent', () => {
+    expect(deriveHealthStatus({
+      databaseHealthy: true,
+      redisStatus: 'ok',
+      partitionsOk: true,
+      realtimeReady: false,
+    })).toEqual({
+      httpStatus: 200,
+      status: 'degraded',
+      database: 'ok',
+      backgroundJobs: 'available',
+      realtime: 'unavailable',
     });
   });
 
@@ -60,11 +83,13 @@ describe('deriveHealthStatus', () => {
       databaseHealthy: false,
       redisStatus: 'ok',
       partitionsOk: true,
+      realtimeReady: true,
     })).toEqual({
       httpStatus: 503,
       status: 'error',
       database: 'error',
       backgroundJobs: 'unavailable',
+      realtime: 'available',
     });
   });
 });
