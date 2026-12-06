@@ -64,7 +64,7 @@ describe('deriveHealthStatus', () => {
       httpStatus: 503,
       status: 'error',
       database: 'error',
-      backgroundJobs: 'available',
+      backgroundJobs: 'unavailable',
     });
   });
 });
