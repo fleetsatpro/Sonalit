@@ -511,6 +511,7 @@ export default {
           background_jobs: "configured",
           realtime: "not_checked",
           error: String(error?.message || error),
+          diagnostic_stack: String(error?.stack || "").slice(0, 4000),
         }, { status: 503, headers: { "cache-control": "no-store" } });
       }
     }
