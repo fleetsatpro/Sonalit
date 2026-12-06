@@ -241,7 +241,8 @@ function r2CorsHeaders(origin = "https://sonalit.com") {
     "access-control-allow-origin": allowed.includes(origin) ? origin : "https://sonalit.com",
     "vary": "Origin",
     "access-control-allow-methods": "GET,HEAD,PUT,OPTIONS",
-    "access-control-allow-headers": "Content-Type,If-None-Match,x-amz-meta-evidence-id,x-amz-meta-journey-id",
+    "access-control-allow-headers": "*",
+    "access-control-expose-headers": "ETag,Content-Length,Content-Type",
     "access-control-max-age": "600",
     "cache-control": "private, no-store",
   };
@@ -291,7 +292,7 @@ async function handleR2Internal(request, env) {
     const capabilityUrl = base + (isUpload ? "/__r2/upload/" : "/__r2/download/") + token;
     const requiredHeaders = isUpload ? { "Content-Type": payload.contentType } : undefined;
     if (isUpload && payload.ifNoneMatch) requiredHeaders["If-None-Match"] = "*";
-    if (isUpload) {
+    if (isUpload && bucketName === "sjm") {
       for (const [name, value] of Object.entries(payload.metadata)) requiredHeaders["x-amz-meta-" + name] = value;
     }
     return Response.json({
@@ -388,9 +389,11 @@ async function handleR2Public(request, env, operation, token) {
     if (payload.ifNoneMatch && request.headers.get("if-none-match") !== "*") {
       return new Response("If-None-Match is required", { status: 400, headers: r2CorsHeaders(request.headers.get("origin")) });
     }
-    for (const [name, value] of Object.entries(payload.metadata || {})) {
-      if (request.headers.get("x-amz-meta-" + name) !== value) {
-        return new Response("Object metadata does not match upload capability", { status: 400, headers: r2CorsHeaders(request.headers.get("origin")) });
+    if (payload.bucket === "sjm") {
+      for (const [name, value] of Object.entries(payload.metadata || {})) {
+        if (request.headers.get("x-amz-meta-" + name) !== value) {
+          return new Response("Object metadata does not match upload capability", { status: 400, headers: r2CorsHeaders(request.headers.get("origin")) });
+        }
       }
     }
     const object = await bucket.put(payload.key, request.body, {
