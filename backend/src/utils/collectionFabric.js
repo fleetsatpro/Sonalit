@@ -114,7 +114,7 @@ async function runCollectionFabric({ orgIds } = {}) {
     locked = Boolean(lock.rows[0]?.acquired);
     if (!locked) return { skipped: true, reason: 'cluster_run_in_progress' };
     const orgs = scopedOrgIds === null
-      ? (await client.query(`SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`)).rows
+      ? (await client.query(`SELECT org_id FROM public.sonalit_list_active_org_ids()`)).rows
       : scopedOrgIds.map(org_id => ({ org_id }));
     const { fuseOrg } = require('./intelligenceFusionRuntime');
     const { enrichOrg } = require('./intelligenceAdvancedRuntime');
