@@ -219,7 +219,7 @@ async function handleR2Internal(request, env) {
     }
     if (!isUpload && bucketName === "convoy") {
       const base = env.R2_PUBLIC_URL || "https://convoyreports.sonalit.com";
-      return Response.json({ url: base.replace(/\\/+$/, "") + "/" + key, expires_at: null });
+      return Response.json({ url: base.replace(/\/+$/, "") + "/" + key, expires_at: null });
     }
     const token = await signR2Payload(payload, secret);
     const base = env.WORKER_BASE_URL || new URL(request.url).origin;
