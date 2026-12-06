@@ -344,10 +344,58 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
 });
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-["auth", "vehicles", "convoys", "alerts", "messages", "analytics", "geofences", "devices",
-  "incidents", "rules", "gps", "sensors", "ai", "apikeys", "reports", "documents", "webhooks", "guardian", "realtime", "admin",
-  "fuel", "shifts", "traffic", "spatial", "satellites", "cctv"]
-  .forEach(r => app.use("/api/v1/" + r, require("./routes/" + r)));
+try { app.use("/api/v1/auth", require("./routes/auth")); }
+catch (e) { logger.warn("Route failed: auth — " + e.message); }
+try { app.use("/api/v1/vehicles", require("./routes/vehicles")); }
+catch (e) { logger.warn("Route failed: vehicles — " + e.message); }
+try { app.use("/api/v1/convoys", require("./routes/convoys")); }
+catch (e) { logger.warn("Route failed: convoys — " + e.message); }
+try { app.use("/api/v1/alerts", require("./routes/alerts")); }
+catch (e) { logger.warn("Route failed: alerts — " + e.message); }
+try { app.use("/api/v1/messages", require("./routes/messages")); }
+catch (e) { logger.warn("Route failed: messages — " + e.message); }
+try { app.use("/api/v1/analytics", require("./routes/analytics")); }
+catch (e) { logger.warn("Route failed: analytics — " + e.message); }
+try { app.use("/api/v1/geofences", require("./routes/geofences")); }
+catch (e) { logger.warn("Route failed: geofences — " + e.message); }
+try { app.use("/api/v1/devices", require("./routes/devices")); }
+catch (e) { logger.warn("Route failed: devices — " + e.message); }
+try { app.use("/api/v1/incidents", require("./routes/incidents")); }
+catch (e) { logger.warn("Route failed: incidents — " + e.message); }
+try { app.use("/api/v1/rules", require("./routes/rules")); }
+catch (e) { logger.warn("Route failed: rules — " + e.message); }
+try { app.use("/api/v1/gps", require("./routes/gps")); }
+catch (e) { logger.warn("Route failed: gps — " + e.message); }
+try { app.use("/api/v1/sensors", require("./routes/sensors")); }
+catch (e) { logger.warn("Route failed: sensors — " + e.message); }
+try { app.use("/api/v1/ai", require("./routes/ai")); }
+catch (e) { logger.warn("Route failed: ai — " + e.message); }
+try { app.use("/api/v1/apikeys", require("./routes/apikeys")); }
+catch (e) { logger.warn("Route failed: apikeys — " + e.message); }
+try { app.use("/api/v1/reports", require("./routes/reports")); }
+catch (e) { logger.warn("Route failed: reports — " + e.message); }
+try { app.use("/api/v1/documents", require("./routes/documents")); }
+catch (e) { logger.warn("Route failed: documents — " + e.message); }
+try { app.use("/api/v1/webhooks", require("./routes/webhooks")); }
+catch (e) { logger.warn("Route failed: webhooks — " + e.message); }
+try { app.use("/api/v1/guardian", require("./routes/guardian")); }
+catch (e) { logger.warn("Route failed: guardian — " + e.message); }
+try { app.use("/api/v1/realtime", require("./routes/realtime")); }
+catch (e) { logger.warn("Route failed: realtime — " + e.message); }
+try { app.use("/api/v1/admin", require("./routes/admin")); }
+catch (e) { logger.warn("Route failed: admin — " + e.message); }
+try { app.use("/api/v1/fuel", require("./routes/fuel")); }
+catch (e) { logger.warn("Route failed: fuel — " + e.message); }
+try { app.use("/api/v1/shifts", require("./routes/shifts")); }
+catch (e) { logger.warn("Route failed: shifts — " + e.message); }
+try { app.use("/api/v1/traffic", require("./routes/traffic")); }
+catch (e) { logger.warn("Route failed: traffic — " + e.message); }
+try { app.use("/api/v1/spatial", require("./routes/spatial")); }
+catch (e) { logger.warn("Route failed: spatial — " + e.message); }
+try { app.use("/api/v1/satellites", require("./routes/satellites")); }
+catch (e) { logger.warn("Route failed: satellites — " + e.message); }
+try { app.use("/api/v1/cctv", require("./routes/cctv")); }
+catch (e) { logger.warn("Route failed: cctv — " + e.message); }
 
 // Secure Journey Management: tenant-scoped itinerary, safety gates and reports.
 try { app.use("/api/v1/sjm", require("./routes/secureJourneyManagement")); logger.info("Route loaded: /api/v1/sjm"); }
@@ -382,10 +430,18 @@ catch (err) { logger.error("Failed to load route guardianDayPlan: " + err.messag
 try { app.use("/api/v1/gdpr", require("./routes/gdpr")); logger.info("Route loaded: /api/v1/gdpr"); }
 catch (e) { logger.warn("GDPR route failed: " + e.message); }
 
-["drivers", "shipments", "finance", "maintenance", "riskzones", "field-officers"].forEach(r => {
-  try { app.use("/api/v1/" + r, require("./routes/" + r)); logger.info("Route loaded: /api/v1/" + r); }
-  catch (e) { logger.warn("Route not found: " + r + " — " + e.message); }
-});
+try { app.use("/api/v1/drivers", require("./routes/drivers")); logger.info("Route loaded: /api/v1/drivers"); }
+catch (e) { logger.warn("Route failed: drivers — " + e.message); }
+try { app.use("/api/v1/shipments", require("./routes/shipments")); logger.info("Route loaded: /api/v1/shipments"); }
+catch (e) { logger.warn("Route failed: shipments — " + e.message); }
+try { app.use("/api/v1/finance", require("./routes/finance")); logger.info("Route loaded: /api/v1/finance"); }
+catch (e) { logger.warn("Route failed: finance — " + e.message); }
+try { app.use("/api/v1/maintenance", require("./routes/maintenance")); logger.info("Route loaded: /api/v1/maintenance"); }
+catch (e) { logger.warn("Route failed: maintenance — " + e.message); }
+try { app.use("/api/v1/riskzones", require("./routes/riskzones")); logger.info("Route loaded: /api/v1/riskzones"); }
+catch (e) { logger.warn("Route failed: riskzones — " + e.message); }
+try { app.use("/api/v1/field-officers", require("./routes/field-officers")); logger.info("Route loaded: /api/v1/field-officers"); }
+catch (e) { logger.warn("Route failed: field-officers — " + e.message); }
 
 try { app.use("/api/v1/guardian", require("./routes/guardian-ops")); logger.info("Route loaded: guardian-ops"); }
 catch (e) { logger.warn("guardian-ops route failed: " + e.message); }
