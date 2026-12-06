@@ -96,6 +96,8 @@ async function ensureApp(env) {
       CENTRIFUGO_ALLOWED_ORIGINS: env.CENTRIFUGO_ALLOWED_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       TELEGRAM_ENABLE_MTPROTO: "false",
       SONALIT_REALTIME_PROVIDER: "cloudflare",
+      SONALIT_RUNTIME_PROVIDER: "cloudflare-workers",
+      CLOUDFLARE_WORKERS: "true",
       RUNTIME_PROVIDER: "cloudflare-workers",
     });
 
