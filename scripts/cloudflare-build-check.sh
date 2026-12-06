@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-corepack enable
-pnpm install --filter ./backend... --frozen-lockfile --ignore-scripts
-
 node --check cloudflare/worker.mjs
 node --check cloudflare/realtime.mjs
 node --check backend/src/app.js
