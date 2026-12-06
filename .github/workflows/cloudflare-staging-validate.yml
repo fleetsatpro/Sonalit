@@ -58,6 +58,10 @@ jobs:
             echo 'Incompatible iconv-lite stream shim found in Worker bundle'
             exit 1
           fi
+      - name: JavaScript syntax checks
+        run: |
+          node --check cloudflare/worker.mjs
+          node --check backend/src/routes/guardian.js
       - name: Deploy validated staging Worker
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206'
         env:
@@ -69,7 +73,3 @@ jobs:
             exit 0
           fi
           pnpm dlx wrangler@4 deploy --config wrangler.toml
-      - name: JavaScript syntax checks
-        run: |
-          node --check cloudflare/worker.mjs
-          node --check backend/src/routes/guardian.js
