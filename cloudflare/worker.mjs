@@ -139,6 +139,8 @@ async function apiEnvironment(env) {
     R2_PUBLIC_URL: env.R2_PUBLIC_URL || "",
     R2_PROXY_URL: base ? base + "/__internal/r2" : "",
     R2_PROXY_SECRET: r2ProxySecret,
+    SJM_R2_ACCOUNT_ID: env.R2_ACCOUNT_ID || "",
+    SJM_R2_BUCKET: env.SJM_R2_BUCKET || "sonalit-sjm-private-evidence",
     INTEL_ALLOW_FREE_OPEN_WEIGHT: env.INTEL_ALLOW_FREE_OPEN_WEIGHT || "true",
     INTEL_COLLECTION_INTERVAL_MINUTES: env.INTEL_COLLECTION_INTERVAL_MINUTES || "30",
     INTEL_PUBLICATION_DATA_CLASSIFICATION: env.INTEL_PUBLICATION_DATA_CLASSIFICATION || "public",
@@ -193,6 +195,155 @@ function constantTimeEqual(left, right) {
   let diff = 0;
   for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
   return diff === 0;
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function base64UrlDecode(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+async function signR2Payload(payload, secret) {
+  const encoded = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded)));
+  return encoded + "." + base64UrlEncode(signature);
+}
+
+async function verifyR2Token(token, secret) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 2) return null;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify("HMAC", key, base64UrlDecode(parts[1]), new TextEncoder().encode(parts[0]));
+  if (!valid) return null;
+  let payload;
+  try { payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0]))); } catch { return null; }
+  if (!payload || !Number.isFinite(payload.exp) || payload.exp < Date.now()) return null;
+  if (payload.bucket !== "sjm" || typeof payload.key !== "string" || !payload.key || payload.key.startsWith("/") || payload.key.split("/").includes("..")) return null;
+  return payload;
+}
+
+function getR2Bucket(env, name) {
+  if (name === "sjm") return env.SJM_EVIDENCE;
+  if (name === "convoy") return env.CONVOY_PHOTOS;
+  return null;
+}
+
+function r2CorsHeaders() {
+  return {
+    "access-control-allow-origin": "https://sonalit.com",
+    "access-control-allow-methods": "GET,HEAD,PUT,OPTIONS",
+    "access-control-allow-headers": "Content-Type,If-None-Match,x-amz-meta-evidence-id,x-amz-meta-journey-id",
+    "access-control-max-age": "600",
+    "cache-control": "private, no-store",
+  };
+}
+
+async function handleR2Internal(request, env) {
+  const secret = await getSecret(env, "R2_PROXY_SECRET");
+  if (!constantTimeEqual(request.headers.get("x-sonalit-internal-key"), secret)) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  const url = new URL(request.url);
+  const path = url.pathname.slice("/__internal/r2".length);
+  if (path === "/presign-upload" || path === "/presign-download") {
+    if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+    const body = await request.json();
+    const bucket = body.bucket || "sjm";
+    if (bucket !== "sjm") return Response.json({ error: "bucket_not_allowed" }, { status: 403 });
+    const key = String(body.key || "");
+    if (!key || key.length > 1024 || key.startsWith("/") || key.split("/").includes("..")) return Response.json({ error: "invalid_object_key" }, { status: 400 });
+    const isUpload = path === "/presign-upload";
+    const ttl = Math.min(Math.max(Number(body.ttlSeconds || (isUpload ? 300 : 120)), 30), 600);
+    const payload = {
+      bucket: "sjm",
+      key,
+      method: isUpload ? "PUT" : "GET",
+      exp: Date.now() + ttl * 1000,
+      contentType: String(body.mimeType || "application/octet-stream"),
+      evidenceId: String(body.evidenceId || ""),
+      journeyId: String(body.journeyId || ""),
+      fileName: String(body.fileName || "evidence").replace(/[\\r\\n"\\/\\x00-\\x1f\\x7f]/g, "_").slice(0, 160) || "evidence",
+    };
+    if (isUpload && (!payload.evidenceId || !payload.journeyId)) return Response.json({ error: "evidence_identity_required" }, { status: 400 });
+    const token = await signR2Payload(payload, secret);
+    const base = env.WORKER_BASE_URL || new URL(request.url).origin;
+    const uploadUrl = base + (isUpload ? "/__r2/upload/" : "/__r2/download/") + token;
+    return Response.json({
+      url: uploadUrl,
+      expires_at: new Date(payload.exp).toISOString(),
+      required_headers: isUpload ? {
+        "Content-Type": payload.contentType,
+        "If-None-Match": "*",
+        "x-amz-meta-evidence-id": payload.evidenceId,
+        "x-amz-meta-journey-id": payload.journeyId,
+      } : undefined,
+    });
+  }
+
+  if (path === "/sjm/object" && ["HEAD", "GET", "DELETE"].includes(request.method)) {
+    const key = url.searchParams.get("key") || "";
+    if (!key || key.length > 1024 || key.startsWith("/") || key.split("/").includes("..")) return new Response("Invalid key", { status: 400 });
+    const bucket = getR2Bucket(env, "sjm");
+    if (request.method === "DELETE") {
+      await bucket.delete(key);
+      return new Response(null, { status: 204, headers: r2CorsHeaders() });
+    }
+    const object = request.method === "HEAD" ? await bucket.head(key) : await bucket.get(key);
+    if (!object) return new Response(null, { status: 404, headers: r2CorsHeaders() });
+    const headers = new Headers(r2CorsHeaders());
+    headers.set("content-length", String(object.size));
+    headers.set("content-type", object.httpMetadata?.contentType || "application/octet-stream");
+    headers.set("etag", object.httpEtag);
+    if (object.customMetadata?.["evidence-id"]) headers.set("x-r2-meta-evidence-id", object.customMetadata["evidence-id"]);
+    if (object.customMetadata?.["journey-id"]) headers.set("x-r2-meta-journey-id", object.customMetadata["journey-id"]);
+    return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+  }
+  return new Response("Not Found", { status: 404 });
+}
+
+async function handleR2Public(request, env, operation, token) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: r2CorsHeaders() });
+  const secret = await getSecret(env, "R2_PROXY_SECRET");
+  const payload = await verifyR2Token(token, secret);
+  if (!payload || payload.method !== (operation === "upload" ? "PUT" : "GET")) return new Response("Invalid or expired upload capability", { status: 403, headers: r2CorsHeaders() });
+  const bucket = getR2Bucket(env, payload.bucket);
+  if (!bucket) return new Response("Bucket unavailable", { status: 503, headers: r2CorsHeaders() });
+
+  if (operation === "upload") {
+    const contentType = request.headers.get("content-type") || "";
+    if (contentType.toLowerCase() !== payload.contentType.toLowerCase()
+      || request.headers.get("if-none-match") !== "*"
+      || request.headers.get("x-amz-meta-evidence-id") !== payload.evidenceId
+      || request.headers.get("x-amz-meta-journey-id") !== payload.journeyId) {
+      return new Response("Required evidence upload headers do not match", { status: 400, headers: r2CorsHeaders() });
+    }
+    const object = await bucket.put(payload.key, request.body, {
+      onlyIf: request.headers,
+      httpMetadata: { contentType: payload.contentType, cacheControl: "private, no-store" },
+      customMetadata: { "evidence-id": payload.evidenceId, "journey-id": payload.journeyId },
+    });
+    if (!object) return new Response("Object already exists or precondition failed", { status: 412, headers: r2CorsHeaders() });
+    const headers = new Headers(r2CorsHeaders());
+    headers.set("etag", object.httpEtag);
+    headers.set("content-length", String(object.size));
+    return new Response(null, { status: 201, headers });
+  }
+
+  const object = await bucket.get(payload.key);
+  if (!object) return new Response("Evidence not found", { status: 404, headers: r2CorsHeaders() });
+  const headers = new Headers(r2CorsHeaders());
+  headers.set("content-type", payload.contentType || object.httpMetadata?.contentType || "application/octet-stream");
+  headers.set("content-disposition", 'attachment; filename="' + payload.fileName + '"');
+  headers.set("content-length", String(object.size));
+  headers.set("etag", object.httpEtag);
+  return new Response(object.body, { status: 200, headers });
 }
 
 async function enqueue(request, env, topic) {
@@ -285,6 +436,9 @@ async function scheduled(event, env, ctx) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/__internal/r2/")) return handleR2Internal(request, env);
+    if (url.pathname.startsWith("/__r2/upload/")) return handleR2Public(request, env, "upload", url.pathname.slice("/__r2/upload/".length));
+    if (url.pathname.startsWith("/__r2/download/")) return handleR2Public(request, env, "download", url.pathname.slice("/__r2/download/".length));
     if (url.pathname.startsWith("/__internal/queue/")) {
       const topic = url.pathname.slice("/__internal/queue/".length).split("/")[0];
       return enqueue(request, env, topic);
