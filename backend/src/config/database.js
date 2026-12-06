@@ -18,10 +18,12 @@ if (!process.env.DATABASE_URL) {
 // context before they can see tenant rows. HTTP requests use withOrg()/req.db;
 // the intelligence worker supplies INTEL_ORG_ID and therefore gets the same
 // fail-closed isolation without leaking a session-level tenant between users.
-const statementTimeout = '-c statement_timeout=30000';
+const statementTimeout = process.env.VERCEL === '1' ? null : '-c statement_timeout=30000';
 const rlsOrgOption = process.env.INTEL_ORG_ID
   ? `-c app.current_org_id=${process.env.INTEL_ORG_ID}`
   : null;
+
+const startupOptions = [statementTimeout, rlsOrgOption].filter(Boolean).join(' ');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || 'postgresql://invalid:invalid@localhost/invalid',
@@ -29,7 +31,8 @@ const pool = new Pool({
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-  options: [statementTimeout, rlsOrgOption].filter(Boolean).join(' '),
+  ...(startupOptions ? { options: startupOptions } : {}),
+  ...(process.env.VERCEL === '1' ? { query_timeout: 9000 } : {}),
 });
 
 pool.on('error', (err) => {
