@@ -11,7 +11,7 @@ const { FROM, REPLY_TO, queueAlertEmail } = require('../services/email/email.ser
 function redisConnection() { const url = new URL(process.env.REDIS_URL || 'redis://127.0.0.1:6379'); return { host: url.hostname, port: Number(url.port) || 6379, password: url.password || process.env.REDIS_PASSWORD || undefined }; }
 async function processEmail(job) {
   const id = job.data?.emailNotificationId; if (!id) throw new Error('email.send job missing emailNotificationId');
-  const owner = await globalQuery('SELECT org_id FROM email_notifications WHERE id = $1', [id]);
+  const owner = await globalQuery('SELECT public.sonalit_resolve_org_id('email_notification', $1) AS org_id', [id]);
   const orgId = owner.rows[0]?.org_id;
   if (!orgId) throw new Error('email notification missing tenant scope');
   return withOrg(orgId, async () => {
