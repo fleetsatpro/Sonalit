@@ -511,7 +511,7 @@ export default {
         return Response.json({
           ...api,
           status: healthy ? "ok" : "degraded",
-          background_jobs: queueBindingsReady ? "configured" : "unavailable",
+          background_jobs: !queueBindingsReady ? "unavailable" : (String(env.SONALIT_STANDBY || "").toLowerCase() === "true" ? "configured_standby" : "configured"),
           realtime: realtimeResponse.ok ? "ok" : "unavailable",
           timestamp: new Date().toISOString(),
         }, { status: healthy ? 200 : 503, headers: { "cache-control": "no-store" } });
