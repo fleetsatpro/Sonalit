@@ -4,7 +4,7 @@ process.env.GENERATE_OPENAPI = "1";
 process.env.SONALIT_STANDBY = "true";
 process.env.DISABLE_REDIS = "true";
 
-require("./backend/node_modules/express");
+require("express");
 const { app } = require("./backend/src/app");
 
 module.exports = app;
