@@ -64,10 +64,7 @@ function startGuardianWorkers() {
     if (job.name === 'knox:finalize_recording') {
       const { session_id } = job.data;
       const owner = await globalQuery(
-        `SELECT gd.org_id
-           FROM knox_remote_sessions k
-           JOIN guardian_devices gd ON gd.id = k.device_id
-          WHERE k.id = $1`,
+        `SELECT public.sonalit_resolve_org_id('knox_session', $1) AS org_id`,
         [session_id]
       );
       const orgId = owner.rows[0]?.org_id;
