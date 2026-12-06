@@ -40,8 +40,7 @@ async function evaluateSpatialEyeUnsafe(reason = 'scheduled') {
     const cursor = spatialCursor.orgId && spatialCursor.convoyId
       ? { orgId: spatialCursor.orgId, convoyId: spatialCursor.convoyId }
       : null;
-    const baseSql = "SELECT id, org_id FROM convoys " +
-      "WHERE org_id IS NOT NULL AND status = 'active' AND deleted_at IS NULL ";
+    const baseSql = "SELECT id, org_id FROM public.sonalit_active_convoys ";
     const page = cursor
       ? await globalQuery(
           baseSql +
@@ -175,7 +174,7 @@ async function runPublicationRecovery(reason='scheduled-recovery'){
   const guarded=await withAdvisoryLock('sonalit:intelligence:publication-recovery',async()=>{
     const started=Date.now();
     const now=new Date();
-    const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+    const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids()');
     const results=[];
     const pdfs=[];
     const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || 8)));
