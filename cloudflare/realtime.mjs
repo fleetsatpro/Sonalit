@@ -261,9 +261,15 @@ export class SonalitRealtime extends DurableObject {
         send(ws, commandError(id, 112, "unrecoverable position"));
         return;
       }
+      if (command.history?.reverse && since && Number(since.offset || 0) === 0) {
+        send(ws, commandError(id, 107, "bad request"));
+        return;
+      }
       let publications = since ? history.filter((item) => item.offset > Number(since.offset || 0)) : history;
       const limit = Number(command.history?.limit ?? 100);
-      if (limit >= 0) publications = publications.slice(-Math.min(limit || 100, 100));
+      if (limit === 0) publications = [];
+      else if (limit > 0) publications = publications.slice(-Math.min(limit, 100));
+      else publications = publications.slice(-100);
       if (command.history?.reverse) publications = [...publications].reverse();
       send(ws, { id, history: { publications, epoch: meta.epoch, offset: meta.offset } });
       return;
