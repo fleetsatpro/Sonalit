@@ -133,7 +133,7 @@ async function deviceAuth(req, res, next) {
     if (!token) return res.status(401).json({ error: 'Missing X-Device-Token header' });
 
     const result = await globalQuery(
-      `SELECT * FROM guardian_devices WHERE token = $1 AND deleted_at IS NULL`,
+      `SELECT * FROM public.sonalit_guardian_device_by_token($1)`,
       [token]
     );
     if (!result.rows.length) return res.status(401).json({ error: 'Invalid device token' });
@@ -158,7 +158,7 @@ async function optionalDeviceAuth(req, _res, next) {
       // This lookup runs before the tenant is known; use the same explicit
       // bootstrap path as deviceAuth, then bind all later queries to device.org_id.
       const result = await globalQuery(
-        `SELECT * FROM guardian_devices WHERE token = $1 AND deleted_at IS NULL`,
+        `SELECT * FROM public.sonalit_guardian_device_by_token($1)`,
         [token]
       );
       if (result.rows.length && !['revoked','suspended'].includes(result.rows[0].status)) {
