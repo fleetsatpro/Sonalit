@@ -22,7 +22,7 @@ overrides:
 
 patchedDependencies:
   iconv-lite@0.6.3:
-    hash: fade313431dab68cbf7aa61a11e69cc2b5c4931a7062fd606b2944c46c5ed99a
+    hash: 6142fe49003b9f303444c5496a991d37866d74b3bae858e51ae8e5fbe3975312
     path: patches/iconv-lite@0.6.3.patch
   iconv-lite@0.7.2:
     hash: d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137
@@ -17346,7 +17346,7 @@ snapshots:
   d3-dsv@3.0.1:
     dependencies:
       commander: 7.2.0
-      iconv-lite: 0.6.3(patch_hash=fade313431dab68cbf7aa61a11e69cc2b5c4931a7062fd606b2944c46c5ed99a)
+      iconv-lite: 0.6.3(patch_hash=6142fe49003b9f303444c5496a991d37866d74b3bae858e51ae8e5fbe3975312)
       rw: 1.3.3
 
   d3-ease@3.0.1: {}
@@ -19279,7 +19279,7 @@ snapshots:
     dependencies:
       safer-buffer: 2.1.2
 
-  iconv-lite@0.6.3(patch_hash=fade313431dab68cbf7aa61a11e69cc2b5c4931a7062fd606b2944c46c5ed99a):
+  iconv-lite@0.6.3(patch_hash=6142fe49003b9f303444c5496a991d37866d74b3bae858e51ae8e5fbe3975312):
     dependencies:
       safer-buffer: 2.1.2
 
