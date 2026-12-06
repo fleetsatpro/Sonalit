@@ -176,7 +176,12 @@ app.get("/health", async (req, res) => {
     try {
       const ph = await dbQuery(`SELECT partitions_ok FROM partition_health WHERE partitions_ok = false LIMIT 1`);
       if (ph.rows.length) partitions_ok = false;
-    } catch (_) {}
+    } catch (err) {
+      // A failed partition-health probe is unknown, not healthy. Fail closed so
+      // schema/permission/query failures cannot produce a false-green health check.
+      partitions_ok = false;
+      logger.warn({ err }, "Partition health probe failed; reporting degraded health");
+    }
     const mem = process.memoryUsage();
     const realtimeReady = Boolean(
       (process.env.CENTRIFUGO_API_URL || process.env.CENTRIFUGO_URL || process.env.RAILWAY_SERVICE_CENTRIFUGO_URL)
