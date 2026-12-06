@@ -378,6 +378,7 @@ async function enqueue(request, env, topic) {
 }
 
 async function handleCentrifugoApi(request, env, path) {
+  if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
   const apiKey = await getSecret(env, "CENTRIFUGO_API_KEY");
   if (!constantTimeEqual(request.headers.get("X-API-Key") || "", apiKey)) {
     return Response.json({ error: { code: 101, message: "unauthorized" } }, { status: 401 });
@@ -452,6 +453,7 @@ export default {
     if (url.pathname.startsWith("/__r2/upload/")) return handleR2Public(request, env, "upload", url.pathname.slice("/__r2/upload/".length));
     if (url.pathname.startsWith("/__r2/download/")) return handleR2Public(request, env, "download", url.pathname.slice("/__r2/download/".length));
     if (url.pathname.startsWith("/__internal/queue/")) {
+      if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
       const topic = url.pathname.slice("/__internal/queue/".length).split("/")[0];
       return enqueue(request, env, topic);
     }
