@@ -67,6 +67,11 @@ jobs:
           node --check cloudflare/worker.mjs
           node --check backend/src/routes/guardian.js
           node --check backend/src/routes/guardianCfo.js
+          node --check backend/src/app.js
+          node --check backend/src/workers/worker.guardian.js
+          node --check backend/src/utils/regionalIncidentFabric.js
+          node --check backend/src/utils/intelligenceNewsMesh.js
+          node --check backend/src/utils/collectionFabric.js
           node --check backend/src/workers/worker.intelligence.js
           node --check backend/src/workers/worker.notification.js
           node --check backend/src/utils/aggressiveIntelligenceAgents.js
