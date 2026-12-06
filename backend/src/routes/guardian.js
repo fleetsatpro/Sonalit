@@ -696,8 +696,7 @@ async function deviceAuth(req, res, next) {
     }
 
     const result = await globalQuery(
-      `SELECT * FROM guardian_devices
-       WHERE token = $1 AND deleted_at IS NULL`,
+      `SELECT * FROM public.sonalit_guardian_device_by_token($1)`,
       [token]
     );
 
