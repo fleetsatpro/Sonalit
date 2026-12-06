@@ -215,3 +215,36 @@ No PR merge or production cutover until:
 - Vercel Cron jobs update: https://vercel.com/changelog/cron-jobs-now-support-100-per-project-on-every-plan
 
 Last reviewed: 2026-12-06.
+
+
+## Follow-up inventory: shared Redis responsibilities and existing Cloudflare account
+
+A source search found Redis use outside BullMQ. These are migration blockers unless each is replaced deliberately:
+
+- `backend/src/utils/geofenceEngine.js`: Redis stores geofence inside/outside and dwell state with TTLs. A process-local cache is not equivalent across multiple instances. Move this state to a durable, tenant-keyed Postgres state table with atomic upsert/transition semantics, or a dedicated state store; test entry/exit/dwell behavior and dedupe.
+- `backend/src/services/sjmAirspaceFeed.js`: Redis is mandatory for a shared lease, lease renewal/release and shared airspace snapshot. Disabling Redis stops the shared feed. Replace the lease with a Postgres lease row using owner token, expiry and fencing generation; store the shared snapshot durably with a bounded TTL. Never replace this with a local timer/Map because multiple instances would poll simultaneously.
+- `backend/src/services/sjmAviationIntelligence.js`: shared cache, distributed lock and rolling/monthly rate-limit counters exist for FlyItaly ADS-B. The code already has a Postgres store fallback when Redis is absent, but that fallback must be load-tested for concurrent quota enforcement and atomic lock acquisition.
+- `backend/src/utils/aiProviderRadar.js` and `backend/src/utils/aiClient.js`: Redis hydrates shared AI provider health/circuit state and credential key-state. Without shared state, serverless instances may make inconsistent provider failover and quota decisions. Move to durable DB-backed state with TTL/lease semantics or a dedicated managed KV; never persist raw provider credentials or reversible key material.
+- `backend/src/utils/administrativeBoundaryResolver.js`: Redis is a shared geometry/location cache and public Nominatim rate limiter. The process-local fallback is not a globally coordinated rate limiter. Use a shared cache and an atomic DB/edge rate-limit mechanism; preserve provider terms and global request budgets.
+- `backend/src/workers/worker.risk.js`: a BullMQ risk-stats refresh worker uses Redis.
+- The app's Express rate limiters currently use their default in-memory store unless an external store is configured. With multiple Vercel instances this is not a global rate limit; security-sensitive auth endpoints need a shared atomic limiter, not a per-instance best-effort counter.
+
+### Existing Cloudflare account inventory (read-only API inspection)
+
+The linked Primary account returned:
+- Existing Worker scripts include `sonalitflare`, but it has no configured route in the returned script inventory. Its existence does not prove that it implements any Sonalit runtime service.
+- Existing R2 buckets include `sonalit-convoy-photos` and `sonalit-sjm-private-evidence`.
+- The account's Queues list returned empty.
+- The account's Durable Objects namespaces list returned empty.
+
+Therefore the Queues and Durable Objects architecture is not already provisioned. Provisioning would be a new infrastructure change; no queue, namespace, DNS route, or Worker deployment was created by this research. The existing `sonalitflare` script must be inspected and preserved, not overwritten.
+
+### Existing alternate realtime service in the repository
+
+`services/realtime-gateway-svc` already exists as a Node/Fastify process. It consumes NATS JetStream streams named `TELEMETRY`, `EVENTS`, and `CONVOY`, then publishes into Centrifugo. Its config requires `NATS_URL`, `CENTRIFUGO_API_URL`, `CENTRIFUGO_API_KEY`, and `JWT_SECRET`. It is not a Durable Objects implementation and does not remove the Centrifugo dependency. It is also a long-running process, so it cannot simply be moved into a Vercel Function.
+
+### Important correction to the initial migration sequence
+
+Do not migrate realtime and BullMQ at the same time. The existing client uses the Centrifuge protocol and obtains connection/subscription tokens from authenticated Express routes. The safer first milestone is to restore the existing Centrifugo-compatible service on a small persistent runtime (or keep Centrifugo on a separately reachable host) while leaving all frontend clients and SJM revocation semantics unchanged. In parallel, build the queue replacement and Redis-state migration. A Durable Objects WebSocket protocol migration should be a separate later project with its own client cohort rollout.
+
+This staged approach is lower risk than attempting to replace Redis, BullMQ, NATS, Centrifugo, and multiple long-lived workers in one cutover.
