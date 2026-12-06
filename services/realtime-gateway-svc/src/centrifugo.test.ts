@@ -24,7 +24,9 @@ describe('publishToCentrifugo', () => {
     await expect(publishToCentrifugo('org:tenant-a:telemetry', { fixId: 'fix-1' })).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0][0]).toBe('http://centrifugo.test/api/publish');
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('apikey test-api-key');
+    expect(fetchMock).toHaveBeenCalledWith('http://centrifugo.test/api/publish', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'apikey test-api-key' }),
+    }));
   });
 
   it('throws on non-2xx responses so the NATS consumer can retry', async () => {
@@ -41,6 +43,14 @@ describe('publishToCentrifugo', () => {
     ));
 
     await expect(publishToCentrifugo('org:tenant-a:events', {})).rejects.toThrow('unauthorized');
+  });
+
+  it('throws when a 2xx response omits the Centrifugo result object', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({}), { status: 200 }),
+    ));
+
+    await expect(publishToCentrifugo('org:tenant-a:events', {})).rejects.toThrow('invalid or missing');
   });
 
   it('throws when the response body is not valid JSON', async () => {
