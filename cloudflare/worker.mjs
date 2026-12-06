@@ -58,7 +58,7 @@ async function ensureApp(env) {
       NODE_ENV: "production",
       PORT: String(API_PORT),
       DATABASE_URL: env.DATABASE_URL,
-      PG_POOL_MAX: "1",
+      PG_POOL_MAX: "2",
       PG_IDLE_TIMEOUT_MS: "30000",
       PG_CONNECTION_TIMEOUT_MS: "20000",
       JWT_SECRET: jwtSecret,

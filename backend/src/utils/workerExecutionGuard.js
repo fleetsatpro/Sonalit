@@ -103,24 +103,50 @@ async function startAdvisoryLeader(key, {
 
 async function withAdvisoryLock(key, fn) {
   const client = await pool.connect();
+  const cloudflareRuntime = process.env.CLOUDFLARE_WORKERS === 'true';
   let locked = false;
+  let transactionOpen = false;
   try {
+    if (cloudflareRuntime) {
+      // Neon transaction-pooler connections cannot retain session advisory locks.
+      // A transaction-scoped lock stays pinned only for this transaction.
+      await client.query('BEGIN');
+      transactionOpen = true;
+      const result = await client.query(
+        "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired",
+        [key]
+      );
+      locked = Boolean(result.rows[0]?.acquired);
+      if (!locked) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
+        return { locked: false, value: undefined };
+      }
+      const value = await fn(client);
+      await client.query('COMMIT');
+      transactionOpen = false;
+      return { locked: true, value };
+    }
+
     const result = await client.query(
       "SELECT pg_try_advisory_lock(hashtext($1)) AS acquired",
       [key]
     );
     locked = Boolean(result.rows[0]?.acquired);
     if (!locked) return { locked: false, value: undefined };
-    return { locked: true, value: await fn() };
+    return { locked: true, value: await fn(client) };
   } finally {
-    try {
-      if (locked) {
+    if (transactionOpen) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+    }
+    if (locked && !cloudflareRuntime) {
+      try {
         await client.query(
           "SELECT pg_advisory_unlock(hashtext($1))",
           [key]
         );
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
     client.release();
   }
 }
