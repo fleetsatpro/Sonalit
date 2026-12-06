@@ -16740,7 +16740,7 @@ snapshots:
       depd: 2.0.0
       destroy: 1.2.0
       http-errors: 2.0.1
-      iconv-lite: 0.4.24
+      iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
       on-finished: 2.4.1
       qs: 6.15.2
       raw-body: 2.5.3
@@ -16757,7 +16757,7 @@ snapshots:
       depd: 2.0.0
       destroy: 1.2.0
       http-errors: 2.0.1
-      iconv-lite: 0.4.24
+      iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
       on-finished: 2.4.1
       qs: 6.15.2
       raw-body: 2.5.3
@@ -18437,7 +18437,7 @@ snapshots:
   external-editor@3.1.0:
     dependencies:
       chardet: 0.7.0
-      iconv-lite: 0.4.24
+      iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
       tmp: 0.0.33
 
   extract-zip@2.0.1(supports-color@8.1.1):
