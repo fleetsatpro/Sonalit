@@ -6,7 +6,7 @@ function deriveHealthStatus({ databaseHealthy, redisStatus, partitionsOk }) {
     httpStatus: databaseHealthy ? 200 : 503,
     status: !databaseHealthy ? 'error' : partitionsOk && redisReady ? 'ok' : 'degraded',
     database: databaseHealthy ? 'ok' : 'error',
-    backgroundJobs: redisReady ? 'available' : redisStatus === 'disabled' ? 'disabled' : 'unavailable',
+    backgroundJobs: !databaseHealthy ? 'unavailable' : redisReady ? 'available' : redisStatus === 'disabled' ? 'disabled' : 'unavailable',
   };
 }
 
