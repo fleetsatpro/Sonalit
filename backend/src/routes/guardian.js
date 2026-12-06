@@ -622,54 +622,60 @@ const MAX_ESCALATION_LEVEL = 3;
 
 async function runPanicEscalationJob() {
   try {
-    const due = await globalQuery(
-      `SELECT pe.id, pe.org_id, pe.device_id, pe.mode, pe.escalation_level, pe.created_at,
-              gd.name AS device_name
-       FROM panic_events pe
-       JOIN guardian_devices gd ON gd.id = pe.device_id
-       WHERE pe.resolved_at IS NULL
-         AND pe.acknowledged_at IS NULL
-         AND pe.org_id IS NOT NULL
-         AND pe.escalation_level < $1
-         AND pe.created_at < NOW() - ((pe.escalation_level + 1) * $2 || ' minutes')::INTERVAL
-       ORDER BY pe.created_at ASC
-       LIMIT 100`,
-      [MAX_ESCALATION_LEVEL, ESCALATION_MINUTES]
+    // Enumerate tenants globally, then perform panic reads/writes under each
+    // tenant context. This avoids cross-tenant scans and the global pool path
+    // that was timing out in the Cloudflare runtime.
+    const orgs = await globalQuery(
+      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
     );
+    for (const { org_id: orgId } of orgs.rows) {
+      const due = await runWithOrgContext(orgId, () => query(
+        `SELECT pe.id, pe.org_id, pe.device_id, pe.mode, pe.escalation_level, pe.created_at,
+                gd.name AS device_name
+         FROM panic_events pe
+         JOIN guardian_devices gd ON gd.id = pe.device_id
+         WHERE pe.org_id = $3
+           AND pe.resolved_at IS NULL
+           AND pe.acknowledged_at IS NULL
+           AND pe.escalation_level < $1
+           AND pe.created_at < NOW() - ((pe.escalation_level + 1) * $2 || ' minutes')::INTERVAL
+         ORDER BY pe.created_at ASC
+         LIMIT 100`,
+        [MAX_ESCALATION_LEVEL, ESCALATION_MINUTES, orgId]
+      ));
 
-    for (const row of due.rows) {
-      const nextLevel = row.escalation_level + 1;
-      await globalQuery(
-        `UPDATE panic_events SET escalation_level = $2, escalated_at = NOW() WHERE id = $1`,
-        [row.id, nextLevel]
-      );
+      for (const row of due.rows) {
+        const nextLevel = row.escalation_level + 1;
+        await runWithOrgContext(orgId, () => query(
+          `UPDATE panic_events SET escalation_level = $2, escalated_at = NOW()
+           WHERE id = $1 AND org_id = $3`,
+          [row.id, nextLevel, orgId]
+        ));
 
-      publish(`org#${row.org_id}`, {
-        type: 'panic_escalated',
-        panic_id: row.id,
-        device_id: row.device_id,
-        device_name: row.device_name,
-        mode: row.mode,
-        escalation_level: nextLevel,
-        escalated_at: new Date().toISOString(),
-      });
+        publish(`org#${row.org_id}`, {
+          type: 'panic_escalated',
+          panic_id: row.id,
+          device_id: row.device_id,
+          device_name: row.device_name,
+          mode: row.mode,
+          escalation_level: nextLevel,
+          escalated_at: new Date().toISOString(),
+        });
 
-      auditLog('system', null, 'panic_escalated', 'panic_event', row.id, { escalation_level: nextLevel }, null, row.org_id);
-      logger.warn(`PANIC escalated: id=${row.id} device=${row.device_name} level=${nextLevel}`);
+        auditLog('system', null, 'panic_escalated', 'panic_event', row.id, { escalation_level: nextLevel }, null, row.org_id);
+        logger.warn(`PANIC escalated: id=${row.id} device=${row.device_name} level=${nextLevel}`);
 
-      // Notify org admins/dispatchers with a phone number on file, fire-and-forget.
-      try {
-        const contacts = await globalQuery(
-          `SELECT phone FROM users WHERE org_id = $1 AND role IN ('admin', 'dispatcher') AND phone IS NOT NULL`,
-          [row.org_id]
-        );
-        const minutesOpen = Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000);
-        const text = `⚠️ PANIC unacknowledged ${minutesOpen}m — ${row.device_name} (${row.mode}). Escalation level ${nextLevel}. Open Panic Center now.`;
-        for (const c of contacts.rows) {
-          sendWhatsAppMessage(row.org_id, c.phone, text).catch(() => {});
+        try {
+          const contacts = await runWithOrgContext(orgId, () => query(
+            `SELECT phone FROM users WHERE org_id = $1 AND role IN ('admin', 'dispatcher') AND phone IS NOT NULL`,
+            [orgId]
+          ));
+          const minutesOpen = Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000);
+          const text = `⚠️ PANIC unacknowledged ${minutesOpen}m — ${row.device_name} (${row.mode}). Escalation level ${nextLevel}. Open Panic Center now.`;
+          for (const c of contacts.rows) sendWhatsAppMessage(orgId, c.phone, text).catch(() => {});
+        } catch (notifyErr) {
+          logger.error(`panic escalation notify error: ${notifyErr.message}`);
         }
-      } catch (notifyErr) {
-        logger.error(`panic escalation notify error: ${notifyErr.message}`);
       }
     }
   } catch (err) {
