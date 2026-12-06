@@ -515,22 +515,26 @@ function auditLog(actor_type, actor_id, action, target_type, target_id, payload,
 
 async function runCommandExpiryJob() {
   try {
-    const result = await globalQuery(
-      `UPDATE device_commands
-       SET status = 'expired'
-       WHERE status IN ('pending', 'sent') AND expires_at < NOW()`
+    const orgs = await globalQuery(
+      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
     );
-    if (result.rowCount > 0) {
-      logger.info(`Command expiry job: expired ${result.rowCount} commands`);
+    let expired = 0;
+    for (const { org_id: orgId } of orgs.rows) {
+      const result = await runWithOrgContext(orgId, () => query(
+        `UPDATE device_commands
+         SET status = 'expired'
+         WHERE org_id = $1 AND status IN ('pending', 'sent') AND expires_at < NOW()`,
+        [orgId]
+      ));
+      expired += result.rowCount || 0;
     }
+    if (expired > 0) logger.info(`Command expiry job: expired ${expired} commands across ${orgs.rows.length} tenants`);
   } catch (err) {
     logger.error(`Command expiry job error: ${err.message}`);
   }
 
-  // Purge replay-protection nonces past their 24h window. The
-  // cleanup_command_nonces() function (migration 002) was defined but never
-  // invoked, so guardian_command_nonces grew unbounded. Guarded separately so a
-  // failure here never blocks command expiry above.
+  // This function is SECURITY DEFINER in the validation schema and only removes
+  // replay-protection nonces older than their fixed 24h window.
   try {
     await globalQuery('SELECT cleanup_command_nonces()');
   } catch (err) {
