@@ -21,6 +21,9 @@ overrides:
   '@fastify/busboy': 3.2.1
 
 patchedDependencies:
+  iconv-lite@0.6.3:
+    hash: fade313431dab68cbf7aa61a11e69cc2b5c4931a7062fd606b2944c46c5ed99a
+    path: patches/iconv-lite@0.6.3.patch
   iconv-lite@0.7.2:
     hash: d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137
     path: patches/iconv-lite@0.7.2.patch
@@ -7685,7 +7688,7 @@ packages:
     resolution: {integrity: sha512-v3MXnZAcvnywkTUEZomIActle7RXXeedOR31wwl7VlyoXO4Qi9arvSenNQWne1TcRwhCL1HwLI21bEqdpj8/rA==}
     engines: {node: '>=0.10.0'}
 
-  iconv-lite@0.6.3:
+  iconv-lite@0.6.3(patch_hash=fade313431dab68cbf7aa61a11e69cc2b5c4931a7062fd606b2944c46c5ed99a):
     resolution: {integrity: sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw==}
     engines: {node: '>=0.10.0'}
 
@@ -19276,7 +19279,7 @@ snapshots:
     dependencies:
       safer-buffer: 2.1.2
 
-  iconv-lite@0.6.3:
+  iconv-lite@0.6.3(patch_hash=fade313431dab68cbf7aa61a11e69cc2b5c4931a7062fd606b2944c46c5ed99a):
     dependencies:
       safer-buffer: 2.1.2
 
