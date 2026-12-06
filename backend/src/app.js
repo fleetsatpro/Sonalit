@@ -717,7 +717,7 @@ try {
            WHERE id = $1 AND deleted_at IS NULL`,
           [id]
         );
-        await dbQuery(`DELETE FROM refresh_tokens WHERE user_id = $1`, [id]);
+        await dbQuery(`SELECT public.sonalit_revoke_user_refresh_tokens($1)`, [id]);
         logger.info(`GDPR purge: anonymised user ${id}`);
       }
       if (pending.rows.length) logger.info(`GDPR weekly purge: processed ${pending.rows.length} user(s)`);
