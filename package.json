@@ -56,5 +56,8 @@
       "@commitlint/config-conventional"
     ]
   },
-  "prettier": "@sonalit/prettier-config"
+  "prettier": "@sonalit/prettier-config",
+  "dependencies": {
+    "express": "^4.18.2"
+  }
 }
