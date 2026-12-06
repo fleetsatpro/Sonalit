@@ -82,7 +82,7 @@ async function processGPS(job) {
   // Resolve tenant ownership before any tenant-bearing operation. Queue payloads
   // are not authoritative for tenant selection.
   const ownership = await globalQuery(
-    'SELECT org_id FROM vehicles WHERE id = $1 AND deleted_at IS NULL',
+    'SELECT public.sonalit_resolve_org_id('vehicle', $1) AS org_id',
     [vehicle_id],
   );
   const orgId = ownership.rows[0]?.org_id;
