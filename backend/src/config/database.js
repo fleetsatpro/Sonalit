@@ -18,10 +18,13 @@ if (!process.env.DATABASE_URL) {
 // context before they can see tenant rows. HTTP requests use withOrg()/req.db;
 // the intelligence worker supplies INTEL_ORG_ID and therefore gets the same
 // fail-closed isolation without leaking a session-level tenant between users.
-const statementTimeout = '-c statement_timeout=30000';
+const isCloudflareRuntime = process.env.CLOUDFLARE_WORKERS === 'true'
+  || process.env.RUNTIME_PROVIDER === 'cloudflare-workers';
+const statementTimeout = isCloudflareRuntime ? null : '-c statement_timeout=30000';
 const rlsOrgOption = process.env.INTEL_ORG_ID
   ? `-c app.current_org_id=${process.env.INTEL_ORG_ID}`
   : null;
+const pgStartupOptions = [statementTimeout, rlsOrgOption].filter(Boolean).join(' ');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || 'postgresql://invalid:invalid@localhost/invalid',
@@ -29,7 +32,8 @@ const pool = new Pool({
   idleTimeoutMillis: Math.max(1000, Number(process.env.PG_IDLE_TIMEOUT_MS || 30000)),
   connectionTimeoutMillis: Math.max(1000, Number(process.env.PG_CONNECTION_TIMEOUT_MS || 5000)),
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-  options: [statementTimeout, rlsOrgOption].filter(Boolean).join(' '),
+  ...(pgStartupOptions ? { options: pgStartupOptions } : {}),
+  ...(isCloudflareRuntime ? { query_timeout: 30000 } : {}),
 });
 
 pool.on('error', (err) => {
