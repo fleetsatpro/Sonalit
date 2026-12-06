@@ -68,6 +68,24 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express();
+
+// Vercel rewrites /api/* to the root Express function and carries the original
+// path in __sonalit_path so the full API router remains mounted unchanged.
+if (process.env.VERCEL === "1") {
+  app.use((req, _res, next) => {
+    try {
+      const incoming = new URL(req.url || "/", "http://localhost");
+      const originalPath = incoming.searchParams.get("__sonalit_path");
+      if (originalPath) {
+        incoming.searchParams.delete("__sonalit_path");
+        const remainingQuery = incoming.searchParams.toString();
+        req.url = originalPath + (remainingQuery ? `?${remainingQuery}` : "");
+      }
+    } catch (_) {}
+    next();
+  });
+}
+
 const server = http.createServer(app);
 global._server = server;
 
