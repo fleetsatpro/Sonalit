@@ -59,6 +59,7 @@ const { healthCheck: redisHealth } = require("./config/redis");
 const requestId = require("./middleware/requestId");
 const csrf = require("./middleware/csrf");
 const { isFenceActive } = require("./utils/runtimeFenceBootstrap");
+const { deriveHealthStatus } = require("./utils/healthStatus");
 const isStandbyRuntime = String(process.env.SONALIT_STANDBY || "").toLowerCase() === "true";
 
 if (!process.env.DATABASE_URL) logger.warn("DATABASE_URL not set — set it in Railway so the database works");
@@ -177,20 +178,23 @@ app.get("/health", async (req, res) => {
       if (ph.rows.length) partitions_ok = false;
     } catch (_) {}
     const mem = process.memoryUsage();
-    if (!db) {
-      return res.status(503).json({ status: "error", database: "error", redis });
+    const health = deriveHealthStatus({
+      databaseHealthy: Boolean(db),
+      redisStatus: redis,
+      partitionsOk: partitions_ok,
+    });
+    if (health.httpStatus !== 200) {
+      return res.status(health.httpStatus).json({
+        status: health.status,
+        database: health.database,
+        redis,
+      });
     }
-    // Redis disabled is an intentional API-only failover mode; Redis
-    // unreachable is an infrastructure failure. Neither may be reported as
-    // a fully healthy platform because BullMQ background processing is absent.
-    const redisReady = redis === "ok";
-    const status = partitions_ok && redisReady ? "ok" : "degraded";
-    const backgroundJobs = redisReady ? "available" : redis === "disabled" ? "disabled" : "unavailable";
     res.status(200).json({
-      status,
-      database: "ok",
+      status: health.status,
+      database: health.database,
       redis,
-      background_jobs: backgroundJobs,
+      background_jobs: health.backgroundJobs,
       realtime: process.env.GENERATE_OPENAPI === "1" ? "unavailable" : "available",
       partitions_ok,
       uptime_seconds: Math.floor(process.uptime()),
