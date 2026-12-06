@@ -506,7 +506,7 @@ function auditLog(actor_type, actor_id, action, target_type, target_id, payload,
 async function runCommandExpiryJob() {
   try {
     const orgs = await globalQuery(
-      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
     let expired = 0;
     for (const { org_id: orgId } of orgs.rows) {
@@ -542,7 +542,7 @@ async function runCommandExpiryJob() {
 async function runDmsMonitorJob() {
   try {
     const orgs = await globalQuery(
-      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
     for (const { org_id: orgId } of orgs.rows) {
       const due = await runWithOrgContext(orgId, () => query(
@@ -614,7 +614,7 @@ async function runPanicEscalationJob() {
     // tenant context. This avoids cross-tenant scans and the global pool path
     // that was timing out in the Cloudflare runtime.
     const orgs = await globalQuery(
-      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
     for (const { org_id: orgId } of orgs.rows) {
       const due = await runWithOrgContext(orgId, () => query(
