@@ -547,66 +547,60 @@ async function runCommandExpiryJob() {
 // exactly when the officer most needs it and a device-side timer never could.
 async function runDmsMonitorJob() {
   try {
-    // Only devices that (a) have DMS on, (b) have actually checked in at least
-    // once since it was enabled (last_checkin_at NULL = no baseline, never
-    // fire blindly), (c) aren't temporarily suspended, and (d) are past their
-    // window. A NULL dms_timeout_minutes yields NULL here and is skipped.
-    const due = await globalQuery(
-      `SELECT id, org_id, name, last_lat, last_lng
-         FROM guardian_devices
-        WHERE dms_enabled = true
-          AND deleted_at IS NULL
-          AND panic_active = false
-          AND last_checkin_at IS NOT NULL
-          AND (dms_suspended_until IS NULL OR dms_suspended_until < NOW())
-          AND last_checkin_at < NOW() - (dms_timeout_minutes * INTERVAL '1 minute')`
+    const orgs = await globalQuery(
+      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
     );
+    for (const { org_id: orgId } of orgs.rows) {
+      const due = await runWithOrgContext(orgId, () => query(
+        `SELECT id, org_id, name, last_lat, last_lng
+           FROM guardian_devices
+          WHERE org_id = $1
+            AND dms_enabled = true
+            AND deleted_at IS NULL
+            AND panic_active = false
+            AND last_checkin_at IS NOT NULL
+            AND (dms_suspended_until IS NULL OR dms_suspended_until < NOW())
+            AND last_checkin_at < NOW() - (dms_timeout_minutes * INTERVAL '1 minute')`,
+        [orgId]
+      ));
 
-    for (const dev of due.rows) {
-      // Claim the device atomically: flip dms_enabled off (operator re-enables
-      // after resolving) and mark panic_active. The WHERE dms_enabled = true
-      // guard means only one monitor tick can win, so we never double-fire.
-      const claim = await globalQuery(
-        `UPDATE guardian_devices
-            SET dms_enabled = false, panic_active = true, updated_at = NOW()
-          WHERE id = $1 AND dms_enabled = true
-          RETURNING id`,
-        [dev.id]
-      );
-      if (!claim.rows.length) continue;
+      for (const dev of due.rows) {
+        if (!dev.org_id) { logger.error(`DMS timeout skipped: device=${dev.id} has no tenant scope`); continue; }
+        const claim = await runWithOrgContext(orgId, () => query(
+          `UPDATE guardian_devices
+              SET dms_enabled = false, panic_active = true, updated_at = NOW()
+            WHERE id = $1 AND org_id = $2 AND dms_enabled = true
+            RETURNING id`,
+          [dev.id, orgId]
+        ));
+        if (!claim.rows.length) continue;
 
-      const eventUuid = uuidv4();
-      const ins = await globalQuery(
-        `INSERT INTO panic_events (event_uuid, device_id, org_id, mode, lat, lng, message, created_at)
-         VALUES ($1, $2, $3, 'silent', $4, $5, $6, NOW())
-         RETURNING id, created_at`,
-        [eventUuid, dev.id, dev.org_id ?? null, dev.last_lat ?? null, dev.last_lng ?? null,
-         "Dead Man's Switch: missed check-in"]
-      );
-      const row = ins.rows[0];
-
-      // Same payload shape the POST /panic handler publishes, so the dashboard's
-      // existing 'panic' realtime handler renders it identically.
-      const payload = {
-        type: 'panic',
-        panic_id: row.id,
-        event_uuid: eventUuid,
-        device_id: dev.id,
-        device_name: dev.name,
-        mode: 'silent',
-        lat: dev.last_lat ?? null,
-        lng: dev.last_lng ?? null,
-        message: "Dead Man's Switch: missed check-in",
-        created_at: row.created_at,
-        triggered_at: row.created_at,
-      };
-      if (!dev.org_id) { logger.error(`DMS timeout skipped: device=${dev.id} has no tenant scope`); continue; }
-      publish(`org#${dev.org_id}`, payload);
-      logger.warn(`DMS timeout PANIC: device=${dev.id} name="${dev.name}" org=${dev.org_id ?? 'unknown'}`);
-      // Queue a burst too — a missed check-in is exactly when eyes on the scene
-      // matter most. No fcm_token on this partial row, so it rides the device's
-      // next heartbeat/poll claim (6h TTL covers a late reconnect).
-      autoBurstOnPanic(dev, dev.org_id ?? null).catch(e => logger.warn(`autoBurstOnPanic (DMS) error: ${e.message}`));
+        const eventUuid = uuidv4();
+        const ins = await runWithOrgContext(orgId, () => query(
+          `INSERT INTO panic_events (event_uuid, device_id, org_id, mode, lat, lng, message, created_at)
+           VALUES ($1, $2, $3, 'silent', $4, $5, $6, NOW())
+           RETURNING id, created_at`,
+          [eventUuid, dev.id, orgId, dev.last_lat ?? null, dev.last_lng ?? null,
+           "Dead Man's Switch: missed check-in"]
+        ));
+        const row = ins.rows[0];
+        const payload = {
+          type: 'panic',
+          panic_id: row.id,
+          event_uuid: eventUuid,
+          device_id: dev.id,
+          device_name: dev.name,
+          mode: 'silent',
+          lat: dev.last_lat ?? null,
+          lng: dev.last_lng ?? null,
+          message: "Dead Man's Switch: missed check-in",
+          created_at: row.created_at,
+          triggered_at: row.created_at,
+        };
+        publish(`org#${orgId}`, payload);
+        logger.warn(`DMS timeout PANIC: device=${dev.id} name="${dev.name}" org=${orgId}`);
+        autoBurstOnPanic(dev, orgId).catch(e => logger.warn(`autoBurstOnPanic (DMS) error: ${e.message}`));
+      }
     }
   } catch (err) {
     logger.error(`DMS monitor job error: ${err.message}`);
