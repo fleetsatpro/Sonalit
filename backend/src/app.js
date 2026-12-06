@@ -758,8 +758,7 @@ try {
   cron.schedule("*/15 * * * *", async () => {
     try {
       const { rows } = await dbQuery(
-        `SELECT DISTINCT org_id FROM cds_trips WHERE deleted_at IS NULL
-         UNION SELECT DISTINCT org_id FROM cds_bookings WHERE deleted_at IS NULL LIMIT 50`
+        `SELECT org_id FROM public.sonalit_list_active_cds_org_ids()`
       );
       for (const { org_id } of rows) {
         await runIntelligenceScan(dbQuery, org_id);
