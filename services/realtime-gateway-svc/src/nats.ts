@@ -79,7 +79,10 @@ export function getNc(): NatsConnection {
 
 export async function isNatsReady(): Promise<boolean> {
   try {
-    if (!nc) return false;
+    if (!nc || nc.isClosed()) return false;
+    // isClosed() does not detect a temporarily disconnected/reconnecting socket.
+    // A bounded protocol flush verifies that the server is reachable.
+    await nc.flush(1_000);
     return !nc.isClosed();
   } catch {
     return false;
