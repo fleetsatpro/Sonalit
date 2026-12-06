@@ -309,10 +309,11 @@ async function shutdown(signal) {
   process.exit(0);
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+if (require.main === module) {
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 
-(async () => {
+  (async () => {
   logger.info(`Intelligence worker online; collection cadence=${intervalMs / 60000}m; spatial cadence=${spatialIntervalMs / 1000}s; news mesh + synthesis agents enabled`);
   // Do not publish a startup readiness snapshot until persisted circuit state is hydrated.
   await startFabricHydration();
@@ -396,4 +397,8 @@ process.on('SIGINT', () => shutdown('SIGINT'));
     logger.error(`Intelligence advisory leader loop stopped unexpectedly: ${error.message}`);
     if (!stopping) void shutdown('LEADER_LOOP_FAILURE');
   });
-})();
+  })();
+}
+
+module.exports = { cycle, evaluateSpatialEye, runPublicationRecovery, runPublicationBoundary };
+;
