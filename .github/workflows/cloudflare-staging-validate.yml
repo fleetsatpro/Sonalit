@@ -66,6 +66,20 @@ jobs:
         run: |
           node --check cloudflare/worker.mjs
           node --check backend/src/routes/guardian.js
+          node --check backend/src/routes/guardianCfo.js
+          node --check backend/src/workers/worker.intelligence.js
+          node --check backend/src/workers/worker.notification.js
+          node --check backend/src/utils/aggressiveIntelligenceAgents.js
+          node --check backend/src/utils/intelligenceAgents.js
+          node --check backend/src/workers/gpsWorker.js
+          node --check backend/src/workers/alertWorker.js
+          node --check backend/src/workers/notificationWorker.js
+          node --check backend/src/workers/convoyReportWorker.js
+          node --check backend/src/workers/cloudflareQueueProcessor.js
+          node --check backend/src/workers/clientPulseScheduler.js
+          node --check backend/src/workers/resendEmailWorker.js
+      - name: Tenant isolation regression tests
+        run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js
       - name: Deploy validated staging Worker
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206'
         env:
