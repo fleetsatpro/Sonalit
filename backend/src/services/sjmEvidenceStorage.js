@@ -82,7 +82,7 @@ function createSjmEvidenceStorage({
         response = await fetch(env.R2_PROXY_URL.replace(/\/+$/, '') + '/presign-upload', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-sonalit-internal-key': env.R2_PROXY_SECRET },
-          body: JSON.stringify({ bucket: 'sjm', key, mimeType, evidenceId, journeyId, ttlSeconds: UPLOAD_TTL_SECONDS }),
+          body: JSON.stringify({ bucket: 'sjm', key, mimeType, evidenceId, journeyId, ifNoneMatch: true, ttlSeconds: UPLOAD_TTL_SECONDS }),
           signal: AbortSignal.timeout(10000),
         });
       } catch {
