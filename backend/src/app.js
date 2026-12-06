@@ -178,10 +178,16 @@ app.get("/health", async (req, res) => {
       if (ph.rows.length) partitions_ok = false;
     } catch (_) {}
     const mem = process.memoryUsage();
+    const realtimeReady = Boolean(
+      (process.env.CENTRIFUGO_API_URL || process.env.CENTRIFUGO_URL || process.env.RAILWAY_SERVICE_CENTRIFUGO_URL)
+      && process.env.CENTRIFUGO_API_KEY
+      && process.env.CENTRIFUGO_TOKEN_HMAC_SECRET
+    );
     const health = deriveHealthStatus({
       databaseHealthy: Boolean(db),
       redisStatus: redis,
       partitionsOk: partitions_ok,
+      realtimeReady,
     });
     if (health.httpStatus !== 200) {
       return res.status(health.httpStatus).json({
@@ -195,7 +201,7 @@ app.get("/health", async (req, res) => {
       database: health.database,
       redis,
       background_jobs: health.backgroundJobs,
-      realtime: process.env.GENERATE_OPENAPI === "1" ? "unavailable" : "available",
+      realtime: health.realtime,
       partitions_ok,
       uptime_seconds: Math.floor(process.uptime()),
       version: "2.1.0-enterprise",
