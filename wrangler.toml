@@ -150,10 +150,6 @@ bucket_name = "sonalit-sjm-private-evidence"
 [triggers]
 crons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"]
 
-[exports.SonalitSecrets]
-type = "durable-object"
-storage = "sqlite"
-
 [observability]
 enabled = true
 
