@@ -162,11 +162,14 @@ app.get("/health", async (req, res) => {
     if (!db || !redis) {
       return res.status(503).json({ status: "error", database: db ? "ok" : "error", redis });
     }
-    const status = partitions_ok ? "ok" : "degraded";
+    const redisDisabled = redis === "disabled";
+    const status = partitions_ok && !redisDisabled ? "ok" : "degraded";
     res.status(200).json({
       status,
       database: db ? "ok" : "error",
       redis,
+      background_jobs: redisDisabled ? "disabled" : "available",
+      realtime: process.env.GENERATE_OPENAPI === "1" ? "unavailable" : "available",
       partitions_ok,
       uptime_seconds: Math.floor(process.uptime()),
       version: "2.1.0-enterprise",
