@@ -200,7 +200,7 @@ function constantTimeEqual(left, right) {
 function base64UrlEncode(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
 }
 
 function base64UrlDecode(value) {
@@ -235,9 +235,11 @@ function getR2Bucket(env, name) {
   return null;
 }
 
-function r2CorsHeaders() {
+function r2CorsHeaders(origin = "https://sonalit.com") {
+  const allowed = ["https://sonalit.com", "https://www.sonalit.com", "https://get.sonalit.com"];
   return {
-    "access-control-allow-origin": "https://sonalit.com",
+    "access-control-allow-origin": allowed.includes(origin) ? origin : "https://sonalit.com",
+    "vary": "Origin",
     "access-control-allow-methods": "GET,HEAD,PUT,OPTIONS",
     "access-control-allow-headers": "Content-Type,If-None-Match,x-amz-meta-evidence-id,x-amz-meta-journey-id",
     "access-control-max-age": "600",
@@ -269,7 +271,10 @@ async function handleR2Internal(request, env) {
       contentType: String(body.mimeType || "application/octet-stream"),
       evidenceId: String(body.evidenceId || ""),
       journeyId: String(body.journeyId || ""),
-      fileName: String(body.fileName || "evidence").replace(/[\\r\\n"\\/\\x00-\\x1f\\x7f]/g, "_").slice(0, 160) || "evidence",
+      fileName: Array.from(String(body.fileName || "evidence")).map((char) => {
+        const code = char.charCodeAt(0);
+        return char === "/" || char === "\\" || char === '"' || code < 32 || code === 127 ? "_" : char;
+      }).join("").slice(0, 160) || "evidence",
     };
     if (isUpload && (!payload.evidenceId || !payload.journeyId)) return Response.json({ error: "evidence_identity_required" }, { status: 400 });
     const token = await signR2Payload(payload, secret);
@@ -293,11 +298,11 @@ async function handleR2Internal(request, env) {
     const bucket = getR2Bucket(env, "sjm");
     if (request.method === "DELETE") {
       await bucket.delete(key);
-      return new Response(null, { status: 204, headers: r2CorsHeaders() });
+      return new Response(null, { status: 204, headers: r2CorsHeaders(request.headers.get("origin")) });
     }
     const object = request.method === "HEAD" ? await bucket.head(key) : await bucket.get(key);
-    if (!object) return new Response(null, { status: 404, headers: r2CorsHeaders() });
-    const headers = new Headers(r2CorsHeaders());
+    if (!object) return new Response(null, { status: 404, headers: r2CorsHeaders(request.headers.get("origin")) });
+    const headers = new Headers(r2CorsHeaders(request.headers.get("origin")));
     headers.set("content-length", String(object.size));
     headers.set("content-type", object.httpMetadata?.contentType || "application/octet-stream");
     headers.set("etag", object.httpEtag);
