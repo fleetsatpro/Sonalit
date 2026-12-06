@@ -19,20 +19,24 @@ function secretStore(env) {
   return env.SECRETS.getByName("sonalit");
 }
 async function getSecret(env, name) {
+  const configured = env[name];
+  if (typeof configured === "string" && configured.length > 0) return configured;
   return secretStore(env).getSecret(name);
 }
 
 export class SonalitSecrets extends DurableObject {
   async getSecret(name) {
     if (typeof name !== "string" || !/^[A-Z0-9_]{1,64}$/.test(name)) throw new Error("Invalid Sonalit secret name");
-    let value = await this.ctx.storage.get(name);
-    if (!value) {
-      const bytes = new Uint8Array(32);
-      crypto.getRandomValues(bytes);
-      value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      await this.ctx.storage.put(name, value);
-    }
-    return value;
+    return this.ctx.storage.transaction(async (txn) => {
+      let value = await txn.get(name);
+      if (!value) {
+        const bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+        await txn.put(name, value);
+      }
+      return value;
+    });
   }
 }
 
@@ -59,7 +63,7 @@ async function ensureApp(env) {
       PG_CONNECTION_TIMEOUT_MS: "10000",
       JWT_SECRET: jwtSecret,
       METRICS_TOKEN: metricsToken,
-      CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com",
+      CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       FRONTEND_URL: env.FRONTEND_URL || "https://sonalit.com",
       SONALIT_STANDBY: env.SONALIT_STANDBY || "true",
       SONALIT_QUEUE_PROVIDER: "cloudflare",

@@ -83,17 +83,22 @@ export class SonalitRealtime extends DurableObject {
   }
 
   async getSigningSecret() {
+    if (typeof this.env.CENTRIFUGO_TOKEN_HMAC_SECRET === "string" && this.env.CENTRIFUGO_TOKEN_HMAC_SECRET) {
+      return this.env.CENTRIFUGO_TOKEN_HMAC_SECRET;
+    }
     return this.env.SECRETS.getByName("sonalit").getSecret("CENTRIFUGO_TOKEN_HMAC_SECRET");
   }
 
   async getChannelState(channel) {
-    let meta = await this.ctx.storage.get("meta:" + channel);
-    if (!meta) {
-      meta = { epoch: crypto.randomUUID(), offset: 0 };
-      await this.ctx.storage.put("meta:" + channel, meta);
-    }
-    const history = await this.ctx.storage.get("history:" + channel) || [];
-    return { meta, history };
+    return this.ctx.storage.transaction(async (txn) => {
+      let meta = await txn.get("meta:" + channel);
+      if (!meta) {
+        meta = { epoch: crypto.randomUUID(), offset: 0 };
+        await txn.put("meta:" + channel, meta);
+      }
+      const history = await txn.get("history:" + channel) || [];
+      return { meta, history };
+    });
   }
 
   async webSocketMessage(ws, message) {
@@ -314,15 +319,17 @@ export class SonalitRealtime extends DurableObject {
     if (typeof channel !== "string" || !channel || channel.length > 1024) throw new Error("Invalid realtime channel");
     const encoded = JSON.stringify(data ?? null);
     if (encoded.length > 65536) throw new Error("Realtime publication exceeds 64 KB");
-    const { meta, history } = await this.getChannelState(channel);
-    meta.offset += 1;
-    const publication = { data: data ?? null, offset: meta.offset, epoch: meta.epoch };
-    history.push(publication);
-    const retained = history.slice(-100);
-    await Promise.all([
-      this.ctx.storage.put("meta:" + channel, meta),
-      this.ctx.storage.put("history:" + channel, retained),
-    ]);
+    const publication = await this.ctx.storage.transaction(async (txn) => {
+      let meta = await txn.get("meta:" + channel);
+      if (!meta) meta = { epoch: crypto.randomUUID(), offset: 0 };
+      const history = await txn.get("history:" + channel) || [];
+      meta.offset += 1;
+      const nextPublication = { data: data ?? null, offset: meta.offset, epoch: meta.epoch };
+      history.push(nextPublication);
+      await txn.put("meta:" + channel, meta);
+      await txn.put("history:" + channel, history.slice(-100));
+      return nextPublication;
+    });
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = normalizeAttachment(ws);
       if (attachment.connected && attachment.channels.includes(channel)) {
@@ -335,11 +342,11 @@ export class SonalitRealtime extends DurableObject {
 
   async historyRemove(channel) {
     if (typeof channel !== "string" || !channel) throw new Error("Invalid realtime channel");
-    const meta = { epoch: crypto.randomUUID(), offset: 0 };
-    await Promise.all([
-      this.ctx.storage.put("meta:" + channel, meta),
-      this.ctx.storage.put("history:" + channel, []),
-    ]);
+    await this.ctx.storage.transaction(async (txn) => {
+      const meta = { epoch: crypto.randomUUID(), offset: 0 };
+      await txn.put("meta:" + channel, meta);
+      await txn.put("history:" + channel, []);
+    });
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = normalizeAttachment(ws);
       if (attachment.channels.includes(channel)) {
