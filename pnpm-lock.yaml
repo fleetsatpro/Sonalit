@@ -22,7 +22,7 @@ overrides:
 
 patchedDependencies:
   iconv-lite@0.7.2:
-    hash: 4109963f4e408b5cd6a31d4719eaede186491877d1cce95d31af03d42d695b5a
+    hash: HASHPLACEHOLDER
     path: patches/iconv-lite@0.7.2.patch
 
 importers:
