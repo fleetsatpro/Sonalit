@@ -22,6 +22,10 @@ overrides:
 importers:
 
   .:
+    dependencies:
+      express:
+        specifier: ^4.18.2
+        version: 4.22.2(supports-color@5.5.0)
     devDependencies:
       '@changesets/cli':
         specifier: ^2.27.10
