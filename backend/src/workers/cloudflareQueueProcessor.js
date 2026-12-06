@@ -32,7 +32,7 @@ async function processDeviceJob(job) {
 
   if (job.name === 'device:heartbeat_check') {
     const orgs = await globalQuery(
-      `SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
     for (const { org_id: orgId } of orgs.rows) {
       const devices = await withOrg(orgId, () => query(
@@ -73,10 +73,7 @@ async function processKnoxJob(job) {
   const { session_id } = job.data || {};
   if (!session_id) throw new Error('Knox finalize job missing session_id');
   const owner = await globalQuery(
-    `SELECT gd.org_id
-       FROM knox_remote_sessions k
-       JOIN guardian_devices gd ON gd.id = k.device_id
-      WHERE k.id = $1`,
+    `SELECT public.sonalit_resolve_org_id('knox_session', $1) AS org_id`,
     [session_id]
   );
   const orgId = owner.rows[0]?.org_id;
