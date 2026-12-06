@@ -442,13 +442,18 @@ async function scheduled(event, env, ctx) {
     enqueuedAt: new Date().toISOString(),
   }, { contentType: "json" });
 
-  if (event.cron === "*/2 * * * *") tasks.push(send(env.DEVICE_QUEUE, "device:heartbeat_check"));
+  if (event.cron === "*/2 * * * *") {
+    tasks.push(send(env.DEVICE_QUEUE, "device:heartbeat_check"));
+    tasks.push(send(env.DEVICE_QUEUE, "guardian:dms-monitor"));
+  }
+  if (event.cron === "*/10 * * * *") tasks.push(send(env.DEVICE_QUEUE, "guardian:command-expiry"));
   if (event.cron === "*/15 * * * *") {
     tasks.push(send(env.CONVOY_REPORT_QUEUE, "scheduledRecount"));
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:publication-recovery"));
   }
   if (event.cron === "*/30 * * * *") tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:cycle"));
   if (event.cron === "* * * * *") {
+    tasks.push(send(env.DEVICE_QUEUE, "guardian:panic-escalation"));
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:spatial"));
     tasks.push(send(env.NOTIFICATION_QUEUE, "client-pulse:run"));
   }

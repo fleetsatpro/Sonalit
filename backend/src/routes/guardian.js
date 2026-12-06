@@ -677,19 +677,20 @@ async function runPanicEscalationJob() {
   }
 }
 
-// Run immediately on module load
-ensureTables().then(() => {
-  // Start command expiry job after tables are ready
-  runCommandExpiryJob();
-  setInterval(runCommandExpiryJob, 10 * 60 * 1000); // every 10 minutes
-
-  // Start panic escalation job — checks every minute for unacknowledged panics
-  runPanicEscalationJob();
-  setInterval(runPanicEscalationJob, 60 * 1000);
-
-  runDmsMonitorJob();
-  setInterval(runDmsMonitorJob, 2 * 60 * 1000); // every 2 minutes
-});
+// Node hosts retain their legacy bootstrap. Cloudflare uses reviewed SQL migrations
+// for schema and queue-backed cron jobs; runtime roles must never perform DDL.
+if (process.env.CLOUDFLARE_WORKERS === 'true') {
+  logger.info('Guardian schema bootstrap and in-process timers skipped; Cloudflare Queues own scheduled maintenance');
+} else {
+  ensureTables().then(() => {
+    runCommandExpiryJob();
+    setInterval(runCommandExpiryJob, 10 * 60 * 1000);
+    runPanicEscalationJob();
+    setInterval(runPanicEscalationJob, 60 * 1000);
+    runDmsMonitorJob();
+    setInterval(runDmsMonitorJob, 2 * 60 * 1000);
+  });
+}
 
 // ─── Device Auth Middleware ───────────────────────────────────────────────────
 
@@ -3555,3 +3556,6 @@ router.post('/capture-event', deviceAuth, async (req, res, next) => {
 module.exports = router;
 module.exports.deviceAuth = deviceAuth;
 module.exports.processLocationBatch = processLocationBatch;
+module.exports.runCommandExpiryJob = runCommandExpiryJob;
+module.exports.runDmsMonitorJob = runDmsMonitorJob;
+module.exports.runPanicEscalationJob = runPanicEscalationJob;

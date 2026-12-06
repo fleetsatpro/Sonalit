@@ -13,6 +13,7 @@ const {
 const { runScheduledClientPulse } = require('./clientPulseScheduler');
 const { cycle, evaluateSpatialEye, runPublicationRecovery, runPublicationBoundary } = require('./worker.intelligence');
 const { query, globalQuery } = require('../config/database');
+const guardianJobs = require('../routes/guardian');
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
 
@@ -118,6 +119,9 @@ async function processQueueJob(queueName, message) {
       if (job.name === 'generateArchive') return handleGenerateArchive(job.data);
       throw new Error(`Unsupported convoy archive job: ${job.name}`);
     case 'sonalit-device':
+      if (job.name === 'guardian:command-expiry') return guardianJobs.runCommandExpiryJob();
+      if (job.name === 'guardian:dms-monitor') return guardianJobs.runDmsMonitorJob();
+      if (job.name === 'guardian:panic-escalation') return guardianJobs.runPanicEscalationJob();
       return processDeviceJob(job);
     case 'sonalit-knox':
       return processKnoxJob(job);
