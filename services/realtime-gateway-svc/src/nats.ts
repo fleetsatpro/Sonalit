@@ -82,8 +82,19 @@ export async function isNatsReady(): Promise<boolean> {
     if (!nc || nc.isClosed()) return false;
     // isClosed() does not detect a temporarily disconnected/reconnecting socket.
     // A bounded protocol flush verifies that the server is reachable.
-    await nc.flush(1_000);
-    return !nc.isClosed();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        nc.flush(),
+        new Promise<void>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('NATS readiness probe timed out')), 1_000);
+          timeout.unref?.();
+        }),
+      ]);
+      return !nc.isClosed() && !nc.isDraining();
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
   } catch {
     return false;
   }
