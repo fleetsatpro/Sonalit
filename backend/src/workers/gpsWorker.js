@@ -259,4 +259,4 @@ function startGPSWorker() {
   return worker;
 }
 
-module.exports = { startGPSWorker };
+module.exports = { startGPSWorker, processGPS };
