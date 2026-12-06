@@ -248,3 +248,14 @@ Therefore the Queues and Durable Objects architecture is not already provisioned
 Do not migrate realtime and BullMQ at the same time. The existing client uses the Centrifuge protocol and obtains connection/subscription tokens from authenticated Express routes. The safer first milestone is to restore the existing Centrifugo-compatible service on a small persistent runtime (or keep Centrifugo on a separately reachable host) while leaving all frontend clients and SJM revocation semantics unchanged. In parallel, build the queue replacement and Redis-state migration. A Durable Objects WebSocket protocol migration should be a separate later project with its own client cohort rollout.
 
 This staged approach is lower risk than attempting to replace Redis, BullMQ, NATS, Centrifugo, and multiple long-lived workers in one cutover.
+
+
+## Recovery-branch reliability findings (6 December 2026)
+
+The existing NATS-to-Centrifugo gateway had a message-loss defect: its publish helper logged non-2xx responses but returned normally, after which each consumer acknowledged the NATS message. It also did not inspect Centrifugo application-level errors returned in a 2xx response. The recovery branch extracts publishing into a tested helper that requires a valid Centrifugo `result` object and throws on HTTP, application, timeout, or malformed-response failures. Consumers now use delayed NATS negative acknowledgements (5 seconds) on downstream failure, allowing redelivery instead of immediate hot-loop retries.
+
+Durable-consumer startup previously swallowed every consumer-creation error as though the durable already existed. Startup now checks for the durable first and only attempts creation when the lookup fails; creation errors propagate and fail startup rather than masking permission, connectivity, or configuration problems.
+
+The gateway's `/healthz` now returns HTTP 503 with a degraded status when its NATS connection is closed. This is a dependency-aware health check, not a full end-to-end publish probe; Centrifugo delivery is verified through publish result handling and should be covered by deployment smoke tests.
+
+Unit tests cover successful publish, HTTP failure, application-level failure, malformed success payload and invalid JSON. The service previously used `--passWithNoTests` for unit tests; the new unit test file prevents that suite from being silently empty. Tests and typecheck still need to be executed in the repository's actual pnpm workspace before any merge or deployment.
