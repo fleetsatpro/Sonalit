@@ -58,7 +58,7 @@ async function ensureApp(env) {
     // secret but target the direct Neon endpoint; the small per-isolate pool below
     // keeps connection count bounded while avoiding the transaction pooler hop.
     const databaseUrl = new URL(env.DATABASE_URL);
-    databaseUrl.hostname = databaseUrl.hostname.replace(/-pooler(?=\\.)/i, "");
+    databaseUrl.hostname = databaseUrl.hostname.replace(/-pooler(?=\.)/i, "");
     Object.assign(process.env, {
       NODE_ENV: "production",
       PORT: String(API_PORT),
