@@ -54,10 +54,15 @@ async function ensureApp(env) {
       getSecret(env, "R2_PROXY_SECRET"),
     ]);
     const base = env.WORKER_BASE_URL || "https://sonalit-api-container-staging.griffinonyari.workers.dev";
+    // Neon pooler connections were timing out on Worker TCP reads. Reuse the same
+    // secret but target the direct Neon endpoint; the small per-isolate pool below
+    // keeps connection count bounded while avoiding the transaction pooler hop.
+    const databaseUrl = new URL(env.DATABASE_URL);
+    databaseUrl.hostname = databaseUrl.hostname.replace(/-pooler(?=\\.)/i, "");
     Object.assign(process.env, {
       NODE_ENV: "production",
       PORT: String(API_PORT),
-      DATABASE_URL: env.DATABASE_URL,
+      DATABASE_URL: databaseUrl.toString(),
       PG_POOL_MAX: "2",
       PG_IDLE_TIMEOUT_MS: "30000",
       PG_CONNECTION_TIMEOUT_MS: "20000",
