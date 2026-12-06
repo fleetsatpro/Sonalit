@@ -318,8 +318,8 @@ if (require.main === module) {
   await startFabricHydration();
   logger.info(`Intelligence AI provider readiness: ${JSON.stringify(providerCapabilities())}`);
   try {
-    const context = await globalQuery(`SELECT current_user, session_user, current_setting('app.current_org_id', true) AS rls_org, (SELECT count(*)::int FROM users WHERE deleted_at IS NULL) AS visible_users`);
-    logger.info(`Intelligence worker DB context: current_user=${context.rows[0]?.current_user} session_user=${context.rows[0]?.session_user} rls_org=${context.rows[0]?.rls_org || 'unset'} visible_users=${context.rows[0]?.visible_users ?? 0}`);
+    const context = await globalQuery(`SELECT current_user, session_user, current_setting('app.current_org_id', true) AS rls_org, (SELECT count(*)::int FROM public.sonalit_list_active_org_ids()) AS visible_orgs`);
+    logger.info(`Intelligence worker DB context: current_user=${context.rows[0]?.current_user} session_user=${context.rows[0]?.session_user} rls_org=${context.rows[0]?.rls_org || 'unset'} visible_orgs=${context.rows[0]?.visible_orgs ?? 0}`);
   } catch (error) {
     logger.warn(`Intelligence worker DB context probe failed: ${error.message}`);
   }
