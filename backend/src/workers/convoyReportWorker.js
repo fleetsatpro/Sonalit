@@ -414,7 +414,7 @@ function startConvoyReportWorker() {
   return [reportWorker, archiveWorker];
 }
 
-module.exports = { startConvoyReportWorker, recountPhotos, handleGenerateReport };
+module.exports = { startConvoyReportWorker, recountPhotos, handleCheckProgress, handleGenerateReport, handleGenerateArchive, handleScheduledRecount };
 
 // Run standalone
 if (require.main === module) {
