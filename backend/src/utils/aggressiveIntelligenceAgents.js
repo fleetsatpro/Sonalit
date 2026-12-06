@@ -234,7 +234,7 @@ async function sweepOrg(orgId) {
 }
 
 async function runAggressiveMesh() {
-  const {rows:orgs}=await globalQuery(`SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`);
+  const {rows:orgs}=await globalQuery(`SELECT org_id FROM public.sonalit_list_active_org_ids()`);
   const output=[];
   for(const {org_id} of orgs){ try{output.push({org_id,...await sweepOrg(org_id)});}catch(error){logger.warn(`Aggressive Intelligence Mesh org=${org_id} failed: ${error.message}`);output.push({org_id,status:'failed',error:error.message});} }
   return output;
