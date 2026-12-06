@@ -11,7 +11,7 @@ overrides:
   ws: 8.21.0
   protobufjs: 7.6.1
   body-parser: 1.20.9
-  iconv-lite: 0.7.2
+  iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
   brace-expansion: 2.1.6
   'minimatch@10.2.5>brace-expansion': 5.0.12
   socket.io-parser: 4.2.7
@@ -21,7 +21,7 @@ overrides:
   '@fastify/busboy': 3.2.1
 
 patchedDependencies:
-  iconv-lite@0.7.2:
+  iconv-lite@0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137):
     hash: d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137
     path: patches/iconv-lite@0.7.2.patch
 
@@ -7689,7 +7689,7 @@ packages:
     resolution: {integrity: sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw==}
     engines: {node: '>=0.10.0'}
 
-  iconv-lite@0.7.2:
+  iconv-lite@0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137):
     resolution: {integrity: sha512-im9DjEDQ55s9fL4EYzOAv0yMqmMBSZp6G0VvFyTMPKWxiSBHUj9NW/qqLmXUwXrrM7AvqSlTCfvqRb0cM8yYqw==}
     engines: {node: '>=0.10.0'}
 
@@ -13695,7 +13695,7 @@ snapshots:
   '@inquirer/external-editor@1.0.3(@types/node@24.12.4)':
     dependencies:
       chardet: 2.1.1
-      iconv-lite: 0.7.2
+      iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
     optionalDependencies:
       '@types/node': 24.12.4
 
@@ -19280,7 +19280,7 @@ snapshots:
     dependencies:
       safer-buffer: 2.1.2
 
-  iconv-lite@0.7.2:
+  iconv-lite@0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137):
     dependencies:
       safer-buffer: 2.1.2
 
@@ -21037,7 +21037,7 @@ snapshots:
     dependencies:
       '@foliojs-fork/linebreak': 1.1.2
       '@foliojs-fork/pdfkit': 0.15.3
-      iconv-lite: 0.7.2
+      iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
       xmldoc: 2.0.3
 
   pend@1.2.0: {}
@@ -21377,7 +21377,7 @@ snapshots:
     dependencies:
       bytes: 3.1.2
       http-errors: 2.0.1
-      iconv-lite: 0.7.2
+      iconv-lite: 0.7.2(patch_hash=d887020be823583bf095eb37142fb792ee2a82527092a0403400c052548f1137)
       unpipe: 1.0.0
 
   rbush@4.0.1:
