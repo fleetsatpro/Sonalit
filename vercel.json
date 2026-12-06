@@ -2,10 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
   "installCommand": "pnpm install --filter fleetops-backend --prod --frozen-lockfile --ignore-scripts",
+  "buildCommand": "true",
   "regions": ["lhr1"],
   "functions": {
     "server.cjs": {
-      "includeFiles": "backend/**/*"
+      "includeFiles": "backend/src/**/*"
     }
   }
 }
