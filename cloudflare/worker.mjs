@@ -424,6 +424,10 @@ async function processBatch(batch, env) {
 }
 
 async function scheduled(event, env, ctx) {
+  if (!env.DATABASE_URL) {
+    console.warn("Sonalit scheduled jobs remain paused until DATABASE_URL is configured");
+    return;
+  }
   const tasks = [];
   const send = (queue, name, data = {}) => queue.send({
     id: crypto.randomUUID(),
