@@ -3,13 +3,18 @@
   "framework": "express",
   "installCommand": "pnpm install --filter fleetops-backend --filter . --prod --frozen-lockfile --ignore-scripts",
   "buildCommand": "true",
-  "regions": ["lhr1"],
+  "regions": [
+    "lhr1"
+  ],
   "functions": {
     "server.cjs": {
       "includeFiles": "backend/src/**/*"
-    },
-    "api/[...path].js": {
-      "includeFiles": "backend/src/**/*"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/?__sonalit_path=/api/:path*"
+    }
+  ]
 }
