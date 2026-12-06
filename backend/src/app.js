@@ -122,23 +122,81 @@ const authRefreshLimiter = rateLimit({ windowMs: 900_000, max: 30, standardHeade
 app.use("/api/v1/auth/login", authLoginLimiter);
 app.use("/api/v1/auth/refresh", authRefreshLimiter);
 
-// CDS document extraction sends base64-encoded files — needs a higher limit
-// than the global 64KB. Mount this BEFORE the global parser so the body is
-// consumed at the larger limit; the global parser then skips the already-read stream.
-app.use("/api/v1/cds/bookings/extract", express.json({
-  limit: "20mb",
-  verify: (req, _res, buf) => { req.rawBody = buf; },
-}));
+// Cloudflare's Node compatibility layer currently trips iconv-lite's
+// CommonJS stream loader when Express lazily loads body-parser. Use a small
+// IncomingMessage event-based parser only on Workers; conventional Node hosts
+// retain Express/body-parser's full parser implementation.
+const isCloudflareRuntime = process.env.CLOUDFLARE_WORKERS === "true"
+  || process.env.RUNTIME_PROVIDER === "cloudflare-workers"
+  || process.env.SONALIT_RUNTIME_PROVIDER === "cloudflare-workers";
 
-// Body parser AFTER rate limit. Capture the raw body so HMAC webhook signature
-// checks (e.g. the WhatsApp webhook's X-Hub-Signature-256 verification) can hash
-// exactly what was received — express.json otherwise discards it.
-app.use(express.json({
-  limit: "64kb",
-  verify: (req, _res, buf) => { req.rawBody = buf; },
-}));
-app.use(responseEnvelope);
-app.use(express.urlencoded({ extended: true }));
+function cloudflareBodyParser(req, res, next) {
+  const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const isJson = contentType === "application/json" || contentType.endsWith("+json");
+  const isForm = contentType === "application/x-www-form-urlencoded";
+  if (!isJson && !isForm) return next();
+
+  const extractionPath = req.path === "/api/v1/cds/bookings/extract";
+  const limit = extractionPath ? 20 * 1024 * 1024 : 64 * 1024;
+  const chunks = [];
+  let total = 0;
+  let settled = false;
+  const fail = (error) => {
+    if (settled) return;
+    settled = true;
+    next(error);
+  };
+  req.on("data", (chunk) => {
+    if (settled) return;
+    const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += part.length;
+    if (total > limit) {
+      const error = new Error("request entity too large");
+      error.status = 413;
+      fail(error);
+      return;
+    }
+    chunks.push(part);
+  });
+  req.on("error", fail);
+  req.on("aborted", () => {
+    const error = new Error("request aborted");
+    error.status = 400;
+    fail(error);
+  });
+  req.on("end", () => {
+    if (settled) return;
+    settled = true;
+    const raw = Buffer.concat(chunks, total);
+    req.rawBody = raw;
+    try {
+      const source = raw.toString("utf8");
+      req.body = isJson ? (source.length ? JSON.parse(source) : {}) : Object.fromEntries(new URLSearchParams(source));
+      next();
+    } catch (error) {
+      error.status = 400;
+      next(error);
+    }
+  });
+}
+
+// CDS document extraction has a larger body allowance; the general API remains
+// capped at 64 KiB. Preserve raw bytes for webhook HMAC verification.
+if (isCloudflareRuntime) {
+  app.use(cloudflareBodyParser);
+  app.use(responseEnvelope);
+} else {
+  app.use("/api/v1/cds/bookings/extract", express.json({
+    limit: "20mb",
+    verify: (req, _res, buf) => { req.rawBody = buf; },
+  }));
+  app.use(express.json({
+    limit: "64kb",
+    verify: (req, _res, buf) => { req.rawBody = buf; },
+  }));
+  app.use(responseEnvelope);
+  app.use(express.urlencoded({ extended: true }));
+}
 
 // Authenticated internal queue ingress. This route is mounted before CSRF and
 // user-session middleware because only the Cloudflare Queue consumer may call it.
