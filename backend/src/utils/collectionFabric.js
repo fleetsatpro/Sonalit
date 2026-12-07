@@ -11,15 +11,14 @@ const TIMEOUT_MS=20000,MAX_ITEMS=50;
 let gdeltCooldownUntil=0,gdeltLastRequestAt=0;
 const GDELT_MIN_INTERVAL_MS=15000,GDELT_COOLDOWN_MS=10*60*1000;
 const isCloudflareRuntime=process.env.CLOUDFLARE_WORKERS==='true'||process.env.RUNTIME_PROVIDER==='cloudflare-workers'||process.env.SONALIT_RUNTIME_PROVIDER==='cloudflare-workers';
-const providerRotationCursors=new Map();
 function rotateProviders(items,limit,key){
   if(!Array.isArray(items)||!items.length||limit<=0)return[];
   const count=Math.min(items.length,limit);
   if(!isCloudflareRuntime)return items.slice(0,count);
-  const start=providerRotationCursors.get(key)||0;
-  const selected=Array.from({length:count},(_,offset)=>items[(start+offset)%items.length]);
-  providerRotationCursors.set(key,(start+count)%items.length);
-  return selected;
+  // Time-bucket rotation is durable across Cloudflare isolate restarts and retries.
+  const bucket=Math.floor(Date.now()/(30*60*1000));
+  const start=(bucket*count)%items.length;
+  return Array.from({length:count},(_,offset)=>items[(start+offset)%items.length]);
 }
 function sha256(v){return crypto.createHash('sha256').update(String(v||'')).digest('hex');}
 function clean(v,n=5000){return String(v||'').replace(/\s+/g,' ').trim().slice(0,n);}
@@ -142,7 +141,7 @@ module.exports={runCollectionFabric,collectForOrg,severityHint,buildQuery,fetchG
 // Regional Incident Fabric scheduler. The API process already imports this module
 // and runs runCollectionFabric, so this scheduler guarantees the regional sweep
 // is active in the deployed npm-start process without requiring a separate worker.
-if(!process.env.GENERATE_OPENAPI&&process.env.NODE_ENV!=='test'&&String(process.env.SONALIT_STANDBY||'').toLowerCase()!=='true'&&!global.__sonalitRegionalIncidentScheduler){
+if(!process.env.GENERATE_OPENAPI&&process.env.NODE_ENV!=='test'&&!isCloudflareRuntime&&String(process.env.SONALIT_STANDBY||'').toLowerCase()!=='true'&&!global.__sonalitRegionalIncidentScheduler){
   global.__sonalitRegionalIncidentScheduler=true;
   const regionalIntervalMs=Math.max(5,Number(process.env.INTEL_REGIONAL_INTERVAL_MINUTES||5))*60*1000;
   let regionalSweepRunning=false;
