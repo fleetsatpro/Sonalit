@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('crypto');
 const router = require('express').Router();
-const PDFDocument = require('pdfkit');
+const PDFDocument = require('../utils/pdfkit');
 const { authenticate, authorize } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/error');
 const { analyseRoute } = require('../utils/routeAnalyser');
