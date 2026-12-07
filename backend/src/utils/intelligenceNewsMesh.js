@@ -33,6 +33,7 @@ const NAMED_LOCAL_SOURCES={
   BI:['iwacu-burundi.org']
 };
 let cursor=0;
+const isCloudflareRuntime=process.env.CLOUDFLARE_WORKERS==='true'||process.env.RUNTIME_PROVIDER==='cloudflare-workers'||process.env.SONALIT_RUNTIME_PROVIDER==='cloudflare-workers';
 
 function sha(v){return crypto.createHash('sha256').update(String(v||'')).digest('hex');}
 function clean(v,n=6000){return plainText(v,n);}
@@ -51,11 +52,15 @@ async function persist(orgId,items){let inserted=0,duplicates=0;for(const item o
 async function ensureSource(orgId,label,endpoint,reliability=58){const {rows}=await query(`INSERT INTO intel_sources (org_id,name,source_type,provider,endpoint,reliability,metadata,last_seen_at) VALUES ($1,$2,'news','newsmesh',$3,$4,$5::jsonb,NOW()) ON CONFLICT (org_id,provider,endpoint) WHERE provider IS NOT NULL AND endpoint IS NOT NULL DO UPDATE SET name=EXCLUDED.name,reliability=EXCLUDED.reliability,metadata=EXCLUDED.metadata,last_seen_at=NOW(),updated_at=NOW() RETURNING id`,[orgId,label,endpoint,reliability,JSON.stringify({mesh:true})]);return rows[0]?.id||null;}
 
 async function collectForOrg(orgId){
-  const selected=COUNTRIES.slice(cursor%COUNTRIES.length,(cursor%COUNTRIES.length)+6);cursor=(cursor+6)%COUNTRIES.length;
+  const countryBatchSize=isCloudflareRuntime?2:6;
+  const selected=COUNTRIES.slice(cursor%COUNTRIES.length,(cursor%COUNTRIES.length)+countryBatchSize);
+  cursor=(cursor+countryBatchSize)%COUNTRIES.length;
   const tasks=[];
+  const familyLimit=isCloudflareRuntime?1:2;
+  const domainLimit=isCloudflareRuntime?1:2;
   for(const [code,name] of selected){
-    for(const family of QUERY_FAMILIES.slice(0,2))tasks.push({code,name,q:`${name} (${family})`,url:googleNewsUrl(`${name} ${family}`,code),cred:58});
-    for(const domain of (NAMED_LOCAL_SOURCES[code]||[]).slice(0,2))tasks.push({code,name,q:`site:${domain} ${name}`,url:googleSourceUrl(domain,code),cred:64});
+    for(const family of QUERY_FAMILIES.slice(0,familyLimit))tasks.push({code,name,q:`${name} (${family})`,url:googleNewsUrl(`${name} ${family}`,code),cred:58});
+    for(const domain of (NAMED_LOCAL_SOURCES[code]||[]).slice(0,domainLimit))tasks.push({code,name,q:`site:${domain} ${name}`,url:googleSourceUrl(domain,code),cred:64});
   }
   const results=[];
   const concurrency=5;let index=0;
