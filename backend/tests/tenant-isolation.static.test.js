@@ -368,4 +368,19 @@ describe('tenant isolation regression guards', () => {
     expect(standby).toContain('env.SONALIT_CRON_STANDBY ?? "true"');
   });
 
+  test('Guardian console issues tenant-scoped one-time codes and QR payload matches Android deep-link contract', () => {
+    const page = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/GuardianPage.jsx'), 'utf8');
+    const api = fs.readFileSync(path.join(__dirname, '../../frontend/src/services/api.js'), 'utf8');
+    const android = fs.readFileSync(path.join(__dirname, '../../guardian-agent-apk/src/com/fleetops/guardian/EnrollmentActivity.java'), 'utf8');
+    const manifest = fs.readFileSync(path.join(__dirname, '../../guardian-agent-apk/AndroidManifest.xml'), 'utf8');
+    expect(api).toContain("api.post('/guardian/enrollment-codes', d)");
+    expect(page).toContain('guardianAPI.enrollmentCodeCreate({ expires_in_minutes: 60 })');
+    expect(page).toContain('enrollment_code: enrollment.code');
+    expect(page).toContain('fleetops://enroll?');
+    expect(page).toContain('COPY QUICK-ENROLL CONFIG');
+    expect(android).toContain('getQueryParameter("enrollment_code")');
+    expect(android).toContain('applyEnrollmentDeepLink(getIntent())');
+    expect(manifest).toContain('android:scheme="fleetops" android:host="enroll"');
+  });
+
 });

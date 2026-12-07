@@ -3,6 +3,7 @@ package com.fleetops.guardian;
 import android.app.Activity;
 import android.app.admin.DevicePolicyManager;
 import android.content.*;
+import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.View;
@@ -46,6 +47,32 @@ public class EnrollmentActivity extends Activity {
         btnPaste.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { pasteFromClipboard(); }
         });
+        applyEnrollmentDeepLink(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyEnrollmentDeepLink(intent);
+    }
+
+    // Accept only the app's explicit fleetops://enroll provisioning URI.
+    private void applyEnrollmentDeepLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri uri = intent.getData();
+        if (!"fleetops".equalsIgnoreCase(uri.getScheme())
+                || !"enroll".equalsIgnoreCase(uri.getHost())) return;
+
+        String server = uri.getQueryParameter("server");
+        String token = uri.getQueryParameter("token");
+        String name = uri.getQueryParameter("name");
+        String code = uri.getQueryParameter("enrollment_code");
+        if (server != null && !server.trim().isEmpty()) etServerUrl.setText(server.trim());
+        if (token != null && !token.trim().isEmpty()) etOrgToken.setText(token.trim());
+        if (name != null && !name.trim().isEmpty()) etDeviceName.setText(name.trim());
+        if (code != null && !code.trim().isEmpty()) etEnrollmentCode.setText(code.trim());
+        status("Enrollment setup loaded — enter or paste the one-time code and tap Enroll", 0xFF00FF88);
     }
 
     // ── Clipboard quick-enroll ────────────────────────────────────────────────

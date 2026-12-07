@@ -189,6 +189,7 @@ export const guardianAPI = {
   resolvePanic:     (id)    => api.patch(`/guardian/panic/${id}/resolve`),
   reports:          (p)     => api.get('/guardian/reports', { params: p }),
   guardianConvoys:  ()      => api.get('/guardian/convoys'),
+  enrollmentCodeCreate: (d) => api.post('/guardian/enrollment-codes', d),
   convoyCodeCreate: (d)     => api.post('/guardian/convoy-codes', d),
   convoyCodeList:   ()      => api.get('/guardian/convoy-codes'),
   linkCfo: (deviceId, cfoUserId) => api.patch(`/guardian/devices/${deviceId}`, {
