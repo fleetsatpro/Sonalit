@@ -471,4 +471,24 @@ describe('tenant isolation regression guards', () => {
     expect(worker).toContain('SJM_REPORT_SCHEDULER_ORG_IDS: env.SJM_REPORT_SCHEDULER_ORG_IDS || ""');
   });
 
+
+  test('Cloudflare at-least-once scheduled jobs claim panic escalations before emitting side effects', () => {
+    const guardian = fs.readFileSync(path.join(__dirname, '../src/routes/guardian.js'), 'utf8');
+    const jobs = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareScheduledJobs.js'), 'utf8');
+    expect(guardian).toContain('AND escalation_level = $4');
+    expect(guardian).toContain('AND resolved_at IS NULL');
+    expect(guardian).toContain('AND acknowledged_at IS NULL');
+    expect(guardian).toContain('if (!claim.rows.length) continue;');
+    const sjm = jobs.slice(jobs.indexOf('async function runSjmDailyReports'), jobs.indexOf('async function runCdsIntelligenceScan'));
+    expect(sjm).toContain("if (!String(process.env.SJM_REPORT_SCHEDULER_ORG_IDS || '').trim())");
+    expect(sjm.indexOf('SJM_REPORT_SCHEDULER_ORG_IDS')).toBeLessThan(sjm.indexOf("require('../services/sjmDailyReportScheduler')"));
+  });
+
+  test('private intelligence PDF uploads set the signed content-type header through Fetch Headers', () => {
+    const pdf = fs.readFileSync(path.join(__dirname, '../src/services/intelligencePublicationPdf.js'), 'utf8');
+    expect(pdf).toContain("const headers=new Headers(capability.required_headers||{});");
+    expect(pdf).toContain("headers.set('content-type','application/pdf');");
+    expect(pdf).toContain("method:'PUT',headers,body:pdf");
+  });
+
 });
