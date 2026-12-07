@@ -140,8 +140,9 @@ requireMatch(
 );
 
 requireMatch(
-  'new Cloudflare Worker deployments keep scheduled workloads paused independently',
-  /SONALIT_CRON_STANDBY\s*=\s*"true"/.test(config)
+  'validated Worker config explicitly releases cron after queue and runtime validation',
+  /SONALIT_STANDBY_OVERRIDE\s*=\s*"false"/.test(config) &&
+    /SONALIT_CRON_STANDBY\s*=\s*"false"/.test(config)
 );
 
 requireMatch(
