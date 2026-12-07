@@ -595,8 +595,21 @@ describe('tenant isolation regression guards', () => {
     expect(mesh).toContain('const countryBatchSize=isCloudflareRuntime?2:6;');
     expect(mesh).toContain('const familyLimit=isCloudflareRuntime?1:2;');
     expect(mesh).toContain('const domainLimit=isCloudflareRuntime?1:2;');
+    expect(regional).toContain('Math.floor(Date.now()/(30*60*1000))');
+    expect(collection).toContain('Math.floor(Date.now()/(30*60*1000))');
+    expect(mesh).toContain('Math.floor(Date.now()/(30*60*1000))');
+    expect(collection).toContain("!isCloudflareRuntime&&String(process.env.SONALIT_STANDBY");
+
     const consumer = wrangler.slice(wrangler.indexOf('queue = "sonalit-intelligence"'));
     expect(consumer).toContain('max_batch_size = 1');
+  });
+
+
+  test('Cloudflare does not start a second regional sweep timer during module import', () => {
+    const collection = fs.readFileSync(path.join(__dirname, '../src/utils/collectionFabric.js'), 'utf8');
+    const timerGuard = collection.slice(collection.indexOf('// Regional Incident Fabric scheduler'));
+    expect(timerGuard).toContain("!isCloudflareRuntime");
+    expect(timerGuard).toContain("setInterval(()=>regionalSweep('scheduled')");
   });
 
 });
