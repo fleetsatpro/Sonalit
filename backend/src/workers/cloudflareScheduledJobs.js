@@ -129,6 +129,11 @@ async function runSyncRetention() {
 }
 
 async function runSjmDailyReports() {
+  // Do not load the SJM router/scheduler dependency tree until an explicit
+  // tenant allowlist exists. Empty means disabled, never discover tenants.
+  if (!String(process.env.SJM_REPORT_SCHEDULER_ORG_IDS || '').trim()) {
+    return { organisations: 0, generated: 0, skipped: 0, errors: 0, disabled: true };
+  }
   const { configuredOrgIds, runScheduledDailyReports } = require('../services/sjmDailyReportScheduler');
   const orgIds = configuredOrgIds();
   if (!orgIds.length) return { organisations: 0, generated: 0, skipped: 0, errors: 0, disabled: true };
