@@ -24,6 +24,10 @@ INTEL_COLLECTION_INTERVAL_MINUTES = "30"
 INTEL_PUBLICATION_DATA_CLASSIFICATION = "public"
 CDS_CLIENT_PULSE_ENABLED = "true"
 
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "f035b64f1b7e45b4b5522cb5e8767d1f"
+
 [[durable_objects.bindings]]
 name = "SECRETS"
 class_name = "SonalitSecrets"
