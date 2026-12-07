@@ -86,7 +86,7 @@ queue = "sonalit-intelligence"
 
 [[queues.consumers]]
 queue = "sonalit-gps"
-max_batch_size = 20
+max_batch_size = 10
 max_batch_timeout = 2
 max_retries = 5
 dead_letter_queue = "sonalit-gps-dlq"
