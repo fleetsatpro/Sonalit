@@ -266,6 +266,7 @@ async function handleR2Internal(request, env) {
       contentType: String(body.mimeType || ""),
       metadata,
       ifNoneMatch: body.ifNoneMatch === true,
+      download: body.download !== false,
       fileName: Array.from(String(body.fileName || "evidence")).map((char) => {
         const code = char.charCodeAt(0);
         return char === "/" || char === "\\" || char === '"' || code < 32 || code === 127 ? "_" : char;
@@ -404,7 +405,7 @@ async function handleR2Public(request, env, operation, token) {
   if (!object) return new Response("Evidence not found", { status: 404, headers: r2CorsHeaders(request.headers.get("origin")) });
   const headers = new Headers(r2CorsHeaders(request.headers.get("origin")));
   headers.set("content-type", payload.contentType || object.httpMetadata?.contentType || "application/octet-stream");
-  headers.set("content-disposition", 'attachment; filename="' + payload.fileName + '"');
+  headers.set("content-disposition", (payload.download === false ? "inline" : "attachment") + '; filename="' + payload.fileName + '"');
   headers.set("content-length", String(object.size));
   headers.set("etag", object.httpEtag);
   return new Response(object.body, { status: 200, headers });
