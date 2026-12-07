@@ -402,6 +402,8 @@ describe('tenant isolation regression guards', () => {
     expect(route).toContain('WHERE badge_number = $1 AND org_id = $2');
     expect(route).toContain('SET used_at = COALESCE(used_at, NOW()), used_device_id = $2');
     expect(route).toContain('A valid, unused organisation enrollment code is required for a new device');
+    expect(route).toContain('A valid one-time code is required to move Guardian enrollment to different hardware.');
+    expect(route).toContain('const linkedDevice = await globalQuery(');
     expect(migration).toContain('ADD COLUMN IF NOT EXISTS used_device_id text');
   });
 
