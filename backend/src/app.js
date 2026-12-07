@@ -771,7 +771,7 @@ try {
 // ─── Start server ─────────────────────────────────────────────────────────────
 // GENERATE_OPENAPI=1 skips server.listen so the script can introspect routes safely
 // NODE_ENV=test skips listen/queues/cron so integration tests don't collide on port 5000
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime) {
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
   const PORT = parseInt(process.env.PORT) || 5000;
   createQueues();
   server.listen(PORT, () => {
