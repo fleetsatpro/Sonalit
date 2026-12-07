@@ -338,8 +338,8 @@ describe('tenant isolation regression guards', () => {
     expect(migration).toContain('d.id = p_device_id AND d.deleted_at IS NULL');
     expect(migration).toContain('f.device_id = p_device_id AND f.org_id = v_org_id');
     expect(migration).toContain('RETURN QUERY SELECT v_id, v_org_id;');
-    expect(migration).toMatch(/REVOKE ALL ON FUNCTION public\\.sonalit_resolve_org_officer\\(uuid,text\\) FROM PUBLIC/i);
-    expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\\.sonalit_resolve_org_officer\\(uuid,text\\) TO sonalit_cf_runtime,sonalit_app/i);
+    expect(migration).toContain('REVOKE ALL ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) FROM PUBLIC;');
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) TO sonalit_cf_runtime,sonalit_app;');
   });
 
   test('legacy Guardian enrollment keeps the one-time tenant code mandatory and the shared token optional', () => {
