@@ -891,6 +891,10 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         return res.status(404).json({ error: 'Badge number not recognized. Check with your dispatcher and try again.' });
       }
       const orgId = officerRes.rows[0].org_id;
+      const requireEnrollmentCode = String(process.env.GUARDIAN_REQUIRE_ENROLLMENT_CODE || '').trim().toLowerCase() === 'true';
+      if (normalizedEnrollmentCode && !enrollmentCredential) {
+        return res.status(403).json({ error: 'Invalid or expired organisation enrollment code.' });
+      }
 
       const claimEnrollmentCodeForDevice = async () => {
         if (!enrollmentCredential || !orgId ||
@@ -954,6 +958,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         );
         const priorAndroidId = linkedDevice.rows[0]?.android_id;
         if (linkedDevice.rows[0] && priorAndroidId !== device_id &&
+            (requireEnrollmentCode || enrollmentCredential) &&
             !(await claimEnrollmentCodeForDevice())) {
           return res.status(403).json({ error: 'A valid one-time code is required to move Guardian enrollment to different hardware.' });
         }
@@ -982,8 +987,13 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         }
       }
 
-      // Fresh hardware needs an active one-time code scoped to the badge tenant.
-      if (!(await claimEnrollmentCodeForDevice())) {
+      // Codes are tenant-checked and device-bound whenever supplied. Mandatory
+      // enforcement is switched on only after the updated console and APK are
+      // both released; keep the old production console compatible until then.
+      if (enrollmentCredential && !(await claimEnrollmentCodeForDevice())) {
+        return res.status(403).json({ error: 'Enrollment code has expired or was consumed by another device.' });
+      }
+      if (requireEnrollmentCode && !enrollmentCredential) {
         return res.status(403).json({ error: 'A valid, unused organisation enrollment code is required for a new device.' });
       }
 
