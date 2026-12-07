@@ -159,7 +159,19 @@ jobs:
             exit 0
           fi
           git commit -m "chore: lock patched Guardian Convoy dependencies"
-          git push origin "HEAD:${BRANCH_NAME}"
+          # CI can run alongside other branch updates. Rebase this narrowly scoped
+          # lockfile commit onto the latest branch tip instead of losing it to a
+          # non-fast-forward race. Never force-push over another contributor's work.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "${BRANCH_NAME}"
+            git rebase FETCH_HEAD
+            if git push origin "HEAD:${BRANCH_NAME}"; then
+              exit 0
+            fi
+            echo "Branch moved during lockfile push (attempt ${attempt}); retrying after fetch/rebase."
+          done
+          echo "::error::Could not publish the validated Guardian Convoy lockfile after five safe rebase attempts."
+          exit 1
 
       # The web package owns unit and contract tests for offline queues, auth,
       # health indicators, and feature capability claims. Typecheck/build alone
