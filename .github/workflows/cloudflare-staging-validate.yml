@@ -1,6 +1,7 @@
 name: Cloudflare Staging Validation
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/cloudflare-container-runtime-20261206
@@ -12,6 +13,7 @@ on:
       - 'pnpm-workspace.yaml'
       - 'package.json'
       - 'patches/**'
+      - 'scripts/cloudflare-standby-check.mjs'
       - '.github/workflows/cloudflare-staging-validate.yml'
   pull_request:
     paths:
@@ -22,6 +24,7 @@ on:
       - 'pnpm-workspace.yaml'
       - 'package.json'
       - 'patches/**'
+      - 'scripts/cloudflare-standby-check.mjs'
       - '.github/workflows/cloudflare-staging-validate.yml'
 
 permissions:
@@ -103,22 +106,26 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206'
         run: |
           set -euo pipefail
-          response="$(curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 5 --max-time 35 https://sonalit-api-container-staging.griffinonyari.workers.dev/health)"
-          printf '%s' "$response" | node -e "
-            let body = '';
-            process.stdin.on('data', chunk => body += chunk);
+          response="$(curl --silent --show-error --retry 4 --retry-all-errors --retry-delay 5 --max-time 35 --write-out '\n%{http_code}' https://sonalit-api-container-staging.griffinonyari.workers.dev/health)"
+          http_code="$(printf '%s\n' "$response" | tail -n 1)"
+          body="$(printf '%s\n' "$response" | sed '$d')"
+          printf '%s' "$body" | HEALTH_HTTP_STATUS="$http_code" node -e '
+            let raw = '';
+            process.stdin.on('data', chunk => raw += chunk);
             process.stdin.on('end', () => {
-              const health = JSON.parse(body);
+              const health = JSON.parse(raw);
               console.log(JSON.stringify({
+                http_status: process.env.HEALTH_HTTP_STATUS,
                 status: health.status,
                 database: health.database,
                 redis: health.redis,
                 background_jobs: health.background_jobs,
-                partitions_ok: health.partitions_ok
+                partitions_ok: health.partitions_ok,
+                error: health.error
               }, null, 2));
-              if (health.status !== 'ok' ||
-                  health.database !== 'ok' ||
+              if (process.env.HEALTH_HTTP_STATUS !== '200' ||
+                  health.status !== 'ok' || health.database !== 'ok' ||
                   !['configured', 'configured_standby'].includes(health.background_jobs) ||
                   health.partitions_ok !== true) process.exit(1);
             });
-          "
+          '
