@@ -88,6 +88,25 @@ requireMatch(
 );
 
 requireMatch(
+  'Cloudflare PostgreSQL uses the bound Hyperdrive connection string, never direct Neon TCP',
+  worker.includes('const databaseUrl = env.HYPERDRIVE?.connectionString;') &&
+    worker.includes('DATABASE_URL: databaseUrl,') &&
+    !worker.includes('new URL(env.DATABASE_URL)')
+);
+
+requireMatch(
+  'Cloudflare database driver receives the Workers runtime indicators',
+  worker.includes('CLOUDFLARE_WORKERS: "true"') &&
+    worker.includes('RUNTIME_PROVIDER: "cloudflare-workers"')
+);
+
+requireMatch(
+  'Wrangler binds the named least-privilege Neon Hyperdrive configuration',
+  config.includes('binding = "HYPERDRIVE"') &&
+    config.includes('id = "f035b64f1b7e45b4b5522cb5e8767d1f"')
+);
+
+requireMatch(
   'Cloudflare runtime bypasses Node-only child-process fence bootstrap',
   runtimeFence.includes('const isCloudflareRuntime') &&
     runtimeFence.includes('isCloudflareRuntime || isStandby')
