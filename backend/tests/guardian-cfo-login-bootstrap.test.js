@@ -61,6 +61,7 @@ describe('Guardian CFO login tenant bootstrap', () => {
       'SELECT * FROM public.sonalit_guardian_device_by_token($1)',
       ['valid-device-token'],
     );
+    expect(db.globalQuery).toHaveBeenCalledTimes(1);
       expect.stringMatching(/SELECT \* FROM guardian_devices WHERE token = \$1/),
       expect.anything(),
     );
