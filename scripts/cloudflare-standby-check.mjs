@@ -55,6 +55,11 @@ const cronBlock = cronStart >= 0 && cronEnd > cronStart ? config.slice(cronStart
 const configuredCrons = [...cronBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 const expectedCrons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"];
 requireMatch(
+  'validated Cloudflare config keeps operational cron standby explicitly released',
+  /SONALIT_CRON_STANDBY = "false"/.test(config)
+);
+
+requireMatch(
   'wrangler config declares only the five cron triggers guarded by standby',
   configuredCrons.length === expectedCrons.length &&
     expectedCrons.every((cron) => configuredCrons.includes(cron))
