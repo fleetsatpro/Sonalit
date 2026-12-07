@@ -29,7 +29,7 @@ requireMatch('cron standby explicit true remains closed', isCronStandby({ SONALI
 requireMatch('cron standby opens only when explicitly false', isCronStandby({ SONALIT_CRON_STANDBY: 'false' }) === false);
 requireMatch('malformed cron standby fails closed', isCronStandby({ SONALIT_CRON_STANDBY: 'invalid' }) === true);
 
-const queueStart = worker.indexOf('async function processBatch(batch, env) {');
+const queueStart = worker.indexOf('async function processBatch(batch, env, context) {');
 const queueGuard = worker.indexOf('if (isStandby(env))', queueStart);
 const queueStandby = worker.indexOf('Standby mode: queue batch deferred', queueStart);
 const queueDbCheck = worker.indexOf('if (!env.DATABASE_URL)', queueStart);
@@ -157,8 +157,9 @@ for (const [key, value] of Object.entries(previousRuntimeEnv)) {
 }
 
 requireMatch(
-  'queue consumer entrypoint delegates to the guarded batch processor',
-  worker.includes("async queue(batch, env) {") && worker.includes("return processBatch(batch, env);")
+  'queue consumer entrypoint forwards its ExecutionContext to the guarded batch processor',
+  worker.includes("async queue(batch, env, context) {") &&
+    worker.includes("return processBatch(batch, env, context);")
 );
 
 for (const secretName of ['JWT_SECRET', 'CENTRIFUGO_API_KEY', 'CENTRIFUGO_TOKEN_HMAC_SECRET']) {
