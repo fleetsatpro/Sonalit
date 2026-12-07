@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { isStandby } from '../cloudflare/standby.mjs';
+import { isStandby, isCronStandby } from '../cloudflare/standby.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -24,6 +24,10 @@ requireMatch('legacy standby=false releases only when explicitly configured', is
 requireMatch('override=true always holds standby', isStandby({ SONALIT_STANDBY: 'false', SONALIT_STANDBY_OVERRIDE: 'true' }) === true);
 requireMatch('override=false releases the legacy standby binding', isStandby({ SONALIT_STANDBY: 'true', SONALIT_STANDBY_OVERRIDE: 'false' }) === false);
 requireMatch('malformed override fails closed', isStandby({ SONALIT_STANDBY: 'false', SONALIT_STANDBY_OVERRIDE: 'invalid' }) === true);
+requireMatch('cron standby defaults closed independently', isCronStandby({}) === true);
+requireMatch('cron standby explicit true remains closed', isCronStandby({ SONALIT_CRON_STANDBY: 'true' }) === true);
+requireMatch('cron standby opens only when explicitly false', isCronStandby({ SONALIT_CRON_STANDBY: 'false' }) === false);
+requireMatch('malformed cron standby fails closed', isCronStandby({ SONALIT_CRON_STANDBY: 'invalid' }) === true);
 
 const queueStart = worker.indexOf('async function processBatch(batch, env) {');
 const queueGuard = worker.indexOf('if (isStandby(env))', queueStart);
@@ -35,11 +39,11 @@ requireMatch(
 );
 
 const scheduledStart = worker.indexOf('async function scheduled(event, env, ctx) {');
-const scheduledGuard = worker.indexOf('if (isStandby(env))', scheduledStart);
-const scheduledStandby = worker.indexOf('Standby mode: scheduled jobs intentionally paused', scheduledStart);
+const scheduledGuard = worker.indexOf('if (isStandby(env) || isCronStandby(env))', scheduledStart);
+const scheduledStandby = worker.indexOf('scheduled jobs intentionally paused', scheduledStart);
 const scheduledDbCheck = worker.indexOf('if (!env.DATABASE_URL)', scheduledStart);
 requireMatch(
-  'cron handler resolves standby before enqueueing scheduled jobs',
+  'cron handler resolves queue standby and independent cron standby before enqueueing jobs',
   scheduledStart >= 0 && scheduledGuard > scheduledStart && scheduledStandby > scheduledGuard && scheduledDbCheck > scheduledStandby
 );
 
@@ -64,7 +68,7 @@ requireMatch(
 
 requireMatch(
   'Worker imports the tested fail-closed standby resolver',
-  worker.includes('import { isStandby } from "./standby.mjs";')
+  worker.includes('import { isStandby, isCronStandby } from "./standby.mjs";')
 );
 
 requireMatch(
@@ -104,6 +108,11 @@ requireMatch(
 requireMatch(
   'new Cloudflare Worker deployments remain in standby until explicit activation',
   /SONALIT_STANDBY\s*=\s*"true"/.test(config)
+);
+
+requireMatch(
+  'new Cloudflare Worker deployments keep scheduled workloads paused independently',
+  /SONALIT_CRON_STANDBY\s*=\s*"true"/.test(config)
 );
 
 requireMatch(
