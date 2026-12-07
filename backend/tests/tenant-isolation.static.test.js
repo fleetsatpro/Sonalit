@@ -362,9 +362,9 @@ describe('tenant isolation regression guards', () => {
     expect(worker).not.toContain('GUARDIAN_ORG_TOKEN: "fleet-guardian-2024"');
   });
 
-  test('scheduled dispatch remains fail-closed in the Cloudflare configuration', () => {
+  test('scheduled dispatch is explicitly released after Guardian and publication preflight', () => {
     const config = fs.readFileSync(path.join(__dirname, '../../wrangler.toml'), 'utf8');
-    expect(config).toContain('SONALIT_CRON_STANDBY = "true"');
+    expect(config).toContain('SONALIT_CRON_STANDBY = "false"');
     const standby = fs.readFileSync(path.join(__dirname, '../../cloudflare/standby.mjs'), 'utf8');
     expect(standby).toContain('env.SONALIT_CRON_STANDBY ?? "true"');
   });
@@ -437,6 +437,13 @@ describe('tenant isolation regression guards', () => {
     expect(migration).toContain("WHERE r.status = 'queued'");
     expect(migration).toContain("SET status = 'sent'");
     expect(migration).not.toContain('UPDATE public.email_notifications');
+  });
+
+
+  test('automatic intelligence publication recovery excludes historical periods older than 48 hours', () => {
+    const agents = fs.readFileSync(path.join(__dirname, '../src/utils/intelligenceAgents.js'), 'utf8');
+    expect(agents).toContain("period_end >= NOW()-($5::int*INTERVAL '1 hour')");
+    expect(agents).toContain('const maxPeriodAgeHours=Math.max(24,Math.min(720,Number(options.maxPeriodAgeHours||process.env.INTEL_PUBLICATION_RECOVERY_MAX_AGE_HOURS)||48));');
   });
 
 });

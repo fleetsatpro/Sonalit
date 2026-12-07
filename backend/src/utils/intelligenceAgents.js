@@ -693,6 +693,7 @@ function publicationEvidenceBasis(originalEvidenceContract, research, publicatio
 async function recoverStalledPublications(orgId,now=new Date(),options={}){
   const staleMinutes=Math.max(5,Math.min(180,Number(options.staleMinutes||process.env.INTEL_PUBLICATION_RECOVERY_STALE_MINUTES)||15));
   const limit=Math.max(1,Math.min(8,Number(options.limit||process.env.INTEL_PUBLICATION_RECOVERY_BATCH)||4));
+  const maxPeriodAgeHours=Math.max(24,Math.min(720,Number(options.maxPeriodAgeHours||process.env.INTEL_PUBLICATION_RECOVERY_MAX_AGE_HOURS)||48));
   const maxAttempts=Math.max(1,Math.min(8,Number(options.maxAttempts||process.env.INTEL_PUBLICATION_RECOVERY_MAX_ATTEMPTS)||3));
   const recoveryCooldownMinutes=Math.max(5,Math.min(1440,Number(options.cooldownMinutes||process.env.INTEL_PUBLICATION_RESEARCH_RETRY_MINUTES)||60));
   const nextAttemptAt=new Date(now.getTime()+recoveryCooldownMinutes*60*1000).toISOString();
@@ -702,6 +703,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
       WHERE org_id=$1
         AND status IN ('draft','review')
         AND period_end <= $2
+        AND period_end >= NOW()-($5::int*INTERVAL '1 hour')
         AND updated_at < NOW()-($3::int*INTERVAL '1 minute')
         AND CASE
           WHEN NULLIF(body->'deep_research'->>'next_attempt_at','') IS NULL THEN TRUE
@@ -724,7 +726,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
         END,
         updated_at ASC
       LIMIT $4`,
-    [orgId,now,staleMinutes,limit]
+    [orgId,now,staleMinutes,limit,maxPeriodAgeHours]
   ));
   if(!rows.length)return{processed:0,published:0,drafts:0,failed:0,results:[]};
   const results=[];
@@ -758,6 +760,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
             updated_at=NOW()
           WHERE id=$1 AND org_id=$2
             AND status IN ('draft','review')
+            AND period_end >= NOW()-($9::int*INTERVAL '1 hour')
             AND updated_at < NOW()-($6::int*INTERVAL '1 minute')
             AND CASE
               WHEN NULLIF(body->'deep_research'->>'recovery_attempts','') IS NULL THEN 0
@@ -766,7 +769,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
               ELSE 999999
             END = $7
           RETURNING id`,
-        [row.id,orgId,nextAttempt,maxAttempts,now.toISOString(),staleMinutes,storedAttempts,nextAttemptAt]
+        [row.id,orgId,nextAttempt,maxAttempts,now.toISOString(),staleMinutes,storedAttempts,nextAttemptAt,maxPeriodAgeHours]
       ));
       if(!claim.rows.length){
         results.push({id:String(row.id),country,type,status:'skipped',reason:'publication_changed_before_recovery_claim'});

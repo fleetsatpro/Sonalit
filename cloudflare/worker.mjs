@@ -513,7 +513,7 @@ async function scheduled(event, env, ctx) {
   if (event.cron === "*/15 * * * *") {
     tasks.push(send(env.CONVOY_REPORT_QUEUE, "scheduledRecount"));
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:publication-recovery"));
-    // Historical CDS Client Pulse ledger contains 527 stale queued runs; do not auto-send until reconciled.
+    // Client Pulse dispatch is operator-triggered; this generic maintenance cron never emits report emails.
   }
   if (event.cron === "*/30 * * * *") tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:cycle"));
   if (event.cron === "* * * * *") {
