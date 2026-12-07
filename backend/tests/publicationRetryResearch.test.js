@@ -41,7 +41,7 @@ describe('publication research retry wiring', () => {
     expect(recovery).toContain('withOrg(orgId,client=>client.query(');
     expect(recovery).toContain('Retry eligible held publications indefinitely with the persisted cooldown.');
     expect(recovery).not.toContain('END < $5');
-    expect(recovery).toMatch(/LIMIT \$4`,\s*\[orgId,now,staleMinutes,limit\]\s*\)\);/);
+    expect(recovery).toMatch(/LIMIT \$4`,\s*\[orgId,now,staleMinutes,limit,maxPeriodAgeHours\]\s*\)\);/);
     expect(recovery).not.toContain('await query(');
   });
 
@@ -61,7 +61,7 @@ describe('publication research retry wiring', () => {
     expect(recovery).toContain('periodAnchor:anchorNow');
     expect(recovery).toContain('Retry eligible held publications indefinitely with the persisted cooldown.');
     expect(recovery).not.toContain('END < $5');
-    expect(recovery).toMatch(/LIMIT \$4`,\s*\[orgId,now,staleMinutes,limit\]\s*\)\);/);
+    expect(recovery).toMatch(/LIMIT \$4`,\s*\[orgId,now,staleMinutes,limit,maxPeriodAgeHours\]\s*\)\);/);
     expect(recovery).toContain('await withOrg(orgId,client=>client.query(');
     expect(recovery).not.toContain('await query(');
   });
