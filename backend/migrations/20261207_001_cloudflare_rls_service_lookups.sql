@@ -113,4 +113,4 @@ GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_officer_badge(text,uuid) T
 GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device(text,text) TO sonalit_cf_runtime,sonalit_app;
 GRANT EXECUTE ON FUNCTION public.sonalit_claim_enrollment_code(text) TO sonalit_cf_runtime,sonalit_app;
 
-INSERT INTO public.schema_migrations(filename) VALUES ('20261207_001_cloudflare_rls_service_lookups.sql') ON CONFLICT(filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
