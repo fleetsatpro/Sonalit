@@ -95,6 +95,18 @@ requireMatch(
 );
 
 requireMatch(
+  'Cloudflare uses a bounded pg client pool and short idle retention for Hyperdrive',
+  worker.includes('PG_POOL_MAX: "2"') &&
+    worker.includes('PG_IDLE_TIMEOUT_MS: "1000"') &&
+    worker.includes('PG_CONNECTION_TIMEOUT_MS: "10000"')
+);
+
+requireMatch(
+  'new Cloudflare Worker deployments remain in standby until explicit activation',
+  /SONALIT_STANDBY\s*=\s*"true"/.test(config)
+);
+
+requireMatch(
   'Cloudflare database driver receives the Workers runtime indicators',
   worker.includes('CLOUDFLARE_WORKERS: "true"') &&
     worker.includes('RUNTIME_PROVIDER: "cloudflare-workers"')
