@@ -65,6 +65,7 @@ jobs:
       - name: JavaScript syntax checks
         run: |
           node --check cloudflare/worker.mjs
+          node --check scripts/cloudflare-standby-check.mjs
           node --check backend/src/routes/guardian.js
           node --check backend/src/routes/guardianCfo.js
           node --check backend/src/app.js
