@@ -122,6 +122,9 @@ jobs:
         env:
           NODE_OPTIONS: ""
         run: |
+          # Refresh only within the declared semver ranges; this lockfile currently
+          # resolves vulnerable transitive build tools (cross-spawn, glob, minimatch, tar).
+          npm audit fix --package-lock-only
           npm ci --include=dev
           npm audit --audit-level=moderate
           # Newer npm provenance attestations can outpace the npm CLI bundled
@@ -131,6 +134,15 @@ jobs:
           test "$(npm --version)" = "12.2.1"
           npm audit signatures
           npm run build
+
+      - name: Preserve patched Guardian Convoy lockfile
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: guardian-convoy-patched-lock
+          path: apps/guardian-convoy/package-lock.json
+          if-no-files-found: error
+          retention-days: 3
 
       # The web package owns unit and contract tests for offline queues, auth,
       # health indicators, and feature capability claims. Typecheck/build alone
