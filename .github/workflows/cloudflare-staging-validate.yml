@@ -182,6 +182,8 @@ jobs:
               }
               console.log(JSON.stringify({
                 http_status: process.env.API_HTTP_STATUS,
+                error: payload.error || null,
+                message: payload.message || null,
                 response_keys: Object.keys(payload)
               }, null, 2));
               // /auth/me is protected; 401 proves the request reached the API auth
@@ -191,7 +193,7 @@ jobs:
           '
 
       - name: Production login database lookup smoke test
-        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        if: always() && ((github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206'))
         run: |
           set -euo pipefail
           probe_login() {
@@ -220,7 +222,8 @@ jobs:
                 console.log(JSON.stringify({
                   probe: process.env.LOGIN_PROBE_LABEL,
                   http_status: process.env.LOGIN_HTTP_STATUS,
-                  error: payload.error || null
+                  error: payload.error || null,
+                  message: payload.message || null
                 }, null, 2));
                 if (process.env.LOGIN_HTTP_STATUS !== "401" ||
                     payload.error !== "Invalid credentials") process.exit(1);
