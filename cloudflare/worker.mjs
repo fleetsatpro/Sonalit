@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { isStandby, isCronStandby } from "./standby.mjs";
 import { handleAsNodeRequest } from "cloudflare:node";
+import { createSharedInitializer } from "./requestLifecycle.mjs";
 export { SonalitRealtime } from "./realtime.mjs";
 
 const API_PORT = 3000;
@@ -52,11 +53,12 @@ export class SonalitSecrets extends DurableObject {
   }
 }
 
-let appInitPromise = null;
-async function ensureApp(env) {
-  if (!env.DATABASE_URL) throw new Error("DATABASE_URL secret is not configured");
-  if (appInitPromise) return appInitPromise;
-  appInitPromise = (async () => {
+const ensureSharedApp = createSharedInitializer();
+function ensureApp(env, context) {
+  if (!env.DATABASE_URL) {
+    return Promise.reject(new Error("DATABASE_URL secret is not configured"));
+  }
+  return ensureSharedApp(async () => {
     // These three values are identity/control-plane credentials from the
     // existing deployment. Never replace them with new random keys: doing so
     // would invalidate sessions or break the realtime control plane.
@@ -173,11 +175,7 @@ async function ensureApp(env) {
       });
     }
     return true;
-  })().catch((error) => {
-    appInitPromise = null;
-    throw error;
-  });
-  return appInitPromise;
+  }, context);
 }
 
 function constantTimeEqual(left, right) {
@@ -452,7 +450,7 @@ async function handleCentrifugoApi(request, env, path) {
   return Response.json({ error: { code: 103, message: "unsupported realtime API method" } }, { status: 404 });
 }
 
-async function processBatch(batch, env) {
+async function processBatch(batch, env, context) {
   if (isStandby(env)) {
     for (const message of batch.messages) message.retry({ delaySeconds: 300 });
     console.info("[Sonalit] Standby mode: queue batch deferred", batch.queue, batch.messages.length);
@@ -463,7 +461,7 @@ async function processBatch(batch, env) {
     return;
   }
   const secret = await getSecret(env, "QUEUE_INGEST_SECRET");
-  await ensureApp(env);
+  await ensureApp(env, context);
   for (const message of batch.messages) {
     try {
       const response = await handleAsNodeRequest(API_PORT, new Request("http://sonalit.internal/internal/queue/process", {
@@ -557,7 +555,7 @@ export default {
         }, { status: 503, headers: { "cache-control": "no-store" } });
       }
       try {
-        await ensureApp(env);
+        await ensureApp(env, context);
         const apiResponse = await handleAsNodeRequest(API_PORT, new Request("http://sonalit.internal/health"));
         const api = await apiResponse.json().catch(() => ({}));
         const realtimeResponse = await env.REALTIME.getByName("global").fetch(new Request("https://realtime/health"));
@@ -585,7 +583,7 @@ export default {
     }
     if (!env.DATABASE_URL) return Response.json({ error: "database_not_configured" }, { status: 503 });
     try {
-      await ensureApp(env);
+      await ensureApp(env, context);
       return handleAsNodeRequest(API_PORT, request);
     } catch (error) {
       console.error("Sonalit API initialization failed", error);
@@ -593,8 +591,8 @@ export default {
     }
   },
 
-  async queue(batch, env) {
-    return processBatch(batch, env);
+  async queue(batch, env, context) {
+    return processBatch(batch, env, context);
   },
 
   scheduled,
