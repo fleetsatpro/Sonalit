@@ -58,20 +58,21 @@ class EnrollmentViewModel @Inject constructor(
      * backend's dedup path just reports current status), so poll it in the
      * background and flip to Enrolled the moment approval lands.
      */
-    fun enroll(deviceId: String, operatorCode: String, integrityToken: String) {
+    fun enroll(deviceId: String, operatorCode: String, enrollmentCode: String, integrityToken: String) {
         pollJob?.cancel()
         viewModelScope.launch {
             _state.value = EnrollUiState.Loading
-            attemptEnroll(deviceId, operatorCode, integrityToken)
+            attemptEnroll(deviceId, operatorCode, enrollmentCode, integrityToken)
         }
     }
 
-    private suspend fun attemptEnroll(deviceId: String, operatorCode: String, integrityToken: String) {
+    private suspend fun attemptEnroll(deviceId: String, operatorCode: String, enrollmentCode: String, integrityToken: String) {
         try {
             val response = api.enroll(EnrollRequest(
                 device_id = deviceId,
                 operator_code = operatorCode,
                 play_integrity_token = integrityToken,
+                enrollment_code = enrollmentCode,
                 platform = "android",
             ))
             // Persist credentials so subsequent requests can authenticate
@@ -83,7 +84,7 @@ class EnrollmentViewModel @Inject constructor(
                 "enrolled" -> _state.value = EnrollUiState.Enrolled(response.device_uuid)
                 else -> {
                     _state.value = EnrollUiState.PendingApproval(response.device_uuid)
-                    startPolling(deviceId, operatorCode, integrityToken)
+                    startPolling(deviceId, operatorCode, enrollmentCode, integrityToken)
                 }
             }
         } catch (e: Exception) {
@@ -91,7 +92,7 @@ class EnrollmentViewModel @Inject constructor(
         }
     }
 
-    private fun startPolling(deviceId: String, operatorCode: String, integrityToken: String) {
+    private fun startPolling(deviceId: String, operatorCode: String, enrollmentCode: String, integrityToken: String) {
         pollJob = viewModelScope.launch {
             while (true) {
                 delay(8_000)
@@ -105,6 +106,7 @@ class EnrollmentViewModel @Inject constructor(
                         device_id = deviceId,
                         operator_code = operatorCode,
                         play_integrity_token = integrityToken,
+                        enrollment_code = enrollmentCode,
                         platform = "android",
                     ))
                 }.onSuccess { response ->
