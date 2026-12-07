@@ -108,37 +108,46 @@ jobs:
         if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206') || github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          response="$(curl --silent --show-error --location --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: application/json" --header "Origin: https://sonalit.com" --retry 4 --retry-all-errors --retry-delay 5 --max-time 35 --write-out '\n%{http_code}' https://sonalit-api-container-staging.griffinonyari.workers.dev/health)"
-          http_code="$(printf '%s\n' "$response" | tail -n 1)"
-          body="$(printf '%s\n' "$response" | sed '$d')"
-          printf '%s' "$body" | HEALTH_HTTP_STATUS="$http_code" node -e '
-            let raw = "";
-            process.stdin.on("data", chunk => raw += chunk);
-            process.stdin.on("end", () => {
-              let health;
-              try {
-                health = JSON.parse(raw);
-              } catch (error) {
-                console.error("Health endpoint returned invalid JSON:", raw.slice(0, 1000));
-                process.exit(1);
-                return;
-              }
-              console.log(JSON.stringify({
-                http_status: process.env.HEALTH_HTTP_STATUS,
-                status: health.status,
-                database: health.database,
-                redis: health.redis,
-                realtime: health.realtime,
-                background_jobs: health.background_jobs,
-                partitions_ok: health.partitions_ok,
-                error: health.error
-              }, null, 2));
-              if (process.env.HEALTH_HTTP_STATUS !== "200" ||
-                  health.status !== "ok" || health.database !== "ok" || health.realtime !== "ok" ||
-                  !["configured", "configured_standby"].includes(health.background_jobs) ||
-                  health.partitions_ok !== true) process.exit(1);
-            });
-          '
+          health_ok=false
+          for attempt in 1 2 3 4; do
+            response_file="$(mktemp)"
+            http_code="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: application/json" --header "Origin: https://sonalit.com" --output "$response_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/health || true)"
+            body="$(cat "$response_file")"
+            rm -f "$response_file"
+            if printf '%s' "$body" | HEALTH_HTTP_STATUS="$http_code" node -e '
+              let raw = "";
+              process.stdin.on("data", chunk => raw += chunk);
+              process.stdin.on("end", () => {
+                let health;
+                try { health = JSON.parse(raw); }
+                catch {
+                  console.error("Health endpoint returned invalid JSON:", raw.slice(0, 1000));
+                  process.exit(1);
+                  return;
+                }
+                console.log(JSON.stringify({
+                  http_status: process.env.HEALTH_HTTP_STATUS,
+                  status: health.status,
+                  database: health.database,
+                  redis: health.redis,
+                  realtime: health.realtime,
+                  background_jobs: health.background_jobs,
+                  partitions_ok: health.partitions_ok,
+                  error: health.error
+                }, null, 2));
+                if (process.env.HEALTH_HTTP_STATUS !== "200" ||
+                    health.status !== "ok" || health.database !== "ok" || health.realtime !== "ok" ||
+                    !["configured", "configured_standby"].includes(health.background_jobs) ||
+                    health.partitions_ok !== true) process.exit(1);
+              });
+            '; then
+              health_ok=true
+              break
+            fi
+            echo "Health probe attempt $attempt did not reach ready state; retrying."
+            sleep $((attempt * 3))
+          done
+          test "$health_ok" = true
 
       - name: Production frontend API proxy smoke test
         if: github.event_name == 'pull_request'
