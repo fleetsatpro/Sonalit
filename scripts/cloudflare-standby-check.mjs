@@ -101,7 +101,7 @@ requireMatch(
 requireMatch(
   'Cloudflare adapter closes every Hyperdrive Client after a query or transaction',
   database.includes("await client.release()") &&
-    database.includes("await client.end()") &&
+    database.includes("client.end().catch") &&
     orgScopedDb.includes("await client.release();")
 );
 
