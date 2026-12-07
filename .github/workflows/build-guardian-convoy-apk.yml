@@ -42,10 +42,7 @@ jobs:
       - name: Install dependencies
         working-directory: apps/guardian-convoy
         run: |
-          # Keep the Android build aligned with the dependency audit/build lane.
-          # Refresh vulnerable transitive tools inside existing semver ranges
-          # before npm ci validates package.json against package-lock.json.
-          npm audit fix --package-lock-only
+          # Use the checked-in patched, audited lockfile as the source of truth.
           npm ci
 
       - name: Build web assets
