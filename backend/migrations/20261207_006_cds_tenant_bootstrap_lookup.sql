@@ -15,7 +15,4 @@ ALTER FUNCTION public.sonalit_list_active_cds_org_ids() OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_list_active_cds_org_ids() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_list_active_cds_org_ids() FROM sonalit_app;
 GRANT EXECUTE ON FUNCTION public.sonalit_list_active_cds_org_ids() TO sonalit_cf_runtime;
-
-INSERT INTO public.schema_migrations(filename)
-VALUES ('20261207_006_cds_tenant_bootstrap_lookup.sql')
-ON CONFLICT(filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
