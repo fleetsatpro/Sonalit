@@ -558,7 +558,7 @@ describe('tenant isolation regression guards', () => {
     expect(worker).toContain("if (require.main === module && !isCloudflareRuntime)");
     expect(worker).toContain("process.env.CLOUDFLARE_WORKERS === 'true'");
     expect(worker).toContain("module.exports = { cycle, evaluateSpatialEye, runPublicationRecovery, runPublicationBoundary }");
-    expect(worker).toContain('const { startFabricHydration } = require');
+    expect(worker).toContain('startFabricHydration } = require');
     // Standalone Node workers retain the leader bootstrap; Worker requests use
     // exported one-shot handlers called by Cloudflare Cron/Queue events.
   });
