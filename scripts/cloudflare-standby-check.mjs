@@ -67,6 +67,11 @@ requireMatch(
 );
 
 requireMatch(
+  'Cloudflare portal magic-link origin falls back to the trusted HTTPS frontend origin',
+  worker.includes('PORTAL_URL: env.PORTAL_URL || env.FRONTEND_URL || "https://sonalit.com"')
+);
+
+requireMatch(
   'Cloudflare backend environment is explicitly identified',
   worker.includes('SONALIT_RUNTIME_PLATFORM: "cloudflare"')
 );
