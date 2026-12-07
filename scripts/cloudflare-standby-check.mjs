@@ -162,6 +162,18 @@ requireMatch(
     worker.includes("return processBatch(batch, env, context);")
 );
 
+const fetchHandlerStart = worker.indexOf("async fetch(request, env, ctx) {");
+const fetchHandlerEnd = worker.indexOf("async queue(batch, env, context)", fetchHandlerStart);
+const fetchHandlerSource = fetchHandlerStart >= 0 && fetchHandlerEnd > fetchHandlerStart
+  ? worker.slice(fetchHandlerStart, fetchHandlerEnd)
+  : "";
+requireMatch(
+  'HTTP fetch handler forwards its actual ctx parameter into shared initialization',
+  fetchHandlerSource.includes("await ensureApp(env, ctx);") &&
+    (fetchHandlerSource.match(/await ensureApp\\(env, ctx\\);/g) || []).length === 2 &&
+    !fetchHandlerSource.includes("await ensureApp(env, context);")
+);
+
 for (const secretName of ['JWT_SECRET', 'CENTRIFUGO_API_KEY', 'CENTRIFUGO_TOKEN_HMAC_SECRET']) {
   requireMatch(
     `identity secret ${secretName} must be explicitly configured (not generated)`,
