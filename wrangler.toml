@@ -7,7 +7,7 @@ workers_dev = true
 [vars]
 NODE_ENV = "production"
 PORT = "3000"
-SONALIT_STANDBY = "false"
+SONALIT_STANDBY = "true"
 DISABLE_REDIS = "true"
 ENABLE_INPROCESS_WORKERS = "false"
 SONALIT_QUEUE_PROVIDER = "cloudflare"
