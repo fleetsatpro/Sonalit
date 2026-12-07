@@ -6,6 +6,11 @@ const require = createRequire(import.meta.url);
 
 const worker = fs.readFileSync(new URL('../cloudflare/worker.mjs', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+requireMatch(
+  'Worker outbound fetch is restricted to strictly public Internet destinations',
+  /global_fetch_strictly_public/.test(config)
+);
+
 const runtimeFence = fs.readFileSync(new URL('../backend/src/utils/runtimeFenceBootstrap.js', import.meta.url), 'utf8');
 const database = fs.readFileSync(new URL('../backend/src/config/database.js', import.meta.url), 'utf8');
 const orgScopedDb = fs.readFileSync(new URL('../backend/src/utils/orgScopedDb.js', import.meta.url), 'utf8');
