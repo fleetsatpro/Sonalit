@@ -81,9 +81,11 @@ async function ensureApp(env) {
       RUNTIME_PROVIDER: "cloudflare-workers",
       PORT: String(API_PORT),
       DATABASE_URL: databaseUrl,
+      // Keep only a small per-isolate client pool; Hyperdrive owns the shared
+      // regional/origin pool. Short idle retention avoids reusing stale Worker TCP sockets.
       PG_POOL_MAX: "2",
-      PG_IDLE_TIMEOUT_MS: "30000",
-      PG_CONNECTION_TIMEOUT_MS: "20000",
+      PG_IDLE_TIMEOUT_MS: "1000",
+      PG_CONNECTION_TIMEOUT_MS: "10000",
       JWT_SECRET: jwtSecret,
       METRICS_TOKEN: metricsToken,
       CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
