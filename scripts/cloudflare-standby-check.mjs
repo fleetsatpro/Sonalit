@@ -32,9 +32,13 @@ requireMatch(
   scheduledStart >= 0 && scheduledStandby > scheduledStart && scheduledDbCheck > scheduledStandby
 );
 
+const cronBlock = config.match(/crons\s*=\s*\[([\s\S]*?)\]/m)?.[1] || "";
+const configuredCrons = [...cronBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+const expectedCrons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"];
 requireMatch(
-  'standby staging config has no active cron trigger declaration',
-  !/^\s*crons\s*=\s*\[/m.test(config)
+  'wrangler config declares only the five safe operational cron triggers',
+  configuredCrons.length === expectedCrons.length &&
+    expectedCrons.every((cron) => configuredCrons.includes(cron))
 );
 
 const maintenanceCronStart = worker.indexOf('if (event.cron === "*/15 * * * *")');
