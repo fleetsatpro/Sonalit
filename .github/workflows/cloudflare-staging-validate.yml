@@ -94,7 +94,7 @@ jobs:
       - name: Tenant isolation regression tests
         run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js
       - name: Deploy validated staging Worker
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206') || github.event_name == 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: f045c058c56890d76c10f78f0edfe679
