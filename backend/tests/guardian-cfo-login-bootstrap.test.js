@@ -62,9 +62,6 @@ describe('Guardian CFO login tenant bootstrap', () => {
       ['valid-device-token'],
     );
     expect(db.globalQuery).toHaveBeenCalledTimes(1);
-      expect.stringMatching(/SELECT \* FROM guardian_devices WHERE token = \$1/),
-      expect.anything(),
-    );
     // The security-definer lookup resolves the tenant before RLS-scoped credential validation. Once it succeeds, the flow should reach credential validation:
     // invalid credentials are a 401, not a tenant_scope_required 500.
     expect(response.status).toBe(401);
