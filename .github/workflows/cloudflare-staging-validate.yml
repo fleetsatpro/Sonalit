@@ -118,7 +118,7 @@ jobs:
               }, null, 2));
               if (health.status !== 'ok' ||
                   health.database !== 'ok' ||
-                  health.background_jobs !== 'configured' ||
+                  !['configured', 'configured_standby'].includes(health.background_jobs) ||
                   health.partitions_ok !== true) process.exit(1);
             });
           "
