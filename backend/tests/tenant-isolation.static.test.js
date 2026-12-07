@@ -503,4 +503,42 @@ describe('tenant isolation regression guards', () => {
     expect(generation.indexOf('pg_try_advisory_xact_lock')).toBeLessThan(generation.indexOf('fetchReportData(convoy_id, report_date)'));
   });
 
+
+  test('Cloudflare system maintenance uses narrow owner helpers without granting runtime DDL or BYPASSRLS', () => {
+    const migration = fs.readFileSync(path.join(__dirname, '../migrations/20261207_014_cloudflare_system_maintenance_helpers.sql'), 'utf8');
+    const jobs = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareScheduledJobs.js'), 'utf8');
+    for (const name of [
+      'sonalit_cf_run_partition_roll',
+      'sonalit_cf_run_partition_archive',
+      'sonalit_cf_refresh_risk_zone_stats',
+    ]) {
+      expect(migration).toContain(`FUNCTION public.${name}()`);
+      expect(migration).toContain(`ALTER FUNCTION public.${name}() OWNER TO sonalit`);
+      expect(migration).toContain(`GRANT EXECUTE ON FUNCTION public.${name}() TO sonalit_cf_runtime`);
+      expect(migration).toContain(`REVOKE ALL ON FUNCTION public.${name}() FROM PUBLIC`);
+      expect(jobs).toContain(`public.${name}()`);
+    }
+    expect(migration).toContain("ARRAY['gps_logs', 'audit_logs', 'outbox']");
+    expect(migration).toContain('SECURITY DEFINER');
+    expect(jobs).not.toContain('ensure_future_partitions(');
+    expect(jobs).not.toContain('drop_old_partitions(');
+    expect(jobs).not.toContain('REFRESH MATERIALIZED VIEW');
+  });
+
+  test('Cloudflare GDPR, CFO and sync retention use explicit tenant contexts under FORCE RLS', () => {
+    const jobs = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareScheduledJobs.js'), 'utf8');
+    const cfo = jobs.slice(jobs.indexOf('async function runCfoEodFinalization'), jobs.indexOf('async function runRiskZoneStatsRefresh'));
+    const gdpr = jobs.slice(jobs.indexOf('async function runGdprPurge'), jobs.indexOf('async function runSyncRetention'));
+    const retention = jobs.slice(jobs.indexOf('async function runSyncRetention'), jobs.indexOf('async function runSjmDailyReports'));
+    expect(cfo).toContain('SELECT org_id FROM public.sonalit_list_active_org_ids()');
+    expect(cfo).toContain('withOrg(orgId');
+    expect(cfo).toContain('cdr.org_id = $1');
+    expect(gdpr).toContain('withOrg(orgId');
+    expect(gdpr).toContain('WHERE org_id = $1');
+    expect(gdpr).toContain('public.sonalit_revoke_user_refresh_tokens($1)');
+    expect(retention).toContain('withOrg(orgId');
+    expect(retention).toContain('target.org_id = $1');
+    expect(retention).not.toContain("require('../sync/retention')");
+  });
+
 });
