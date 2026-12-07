@@ -150,7 +150,7 @@ jobs:
           test "$health_ok" = true
 
       - name: Production frontend API proxy smoke test
-        if: github.event_name == 'pull_request'
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
         run: |
           response_file="$(mktemp)"
           http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://sonalit.com/api/v1/auth/me)"
@@ -178,7 +178,7 @@ jobs:
           '
 
       - name: Production login database lookup smoke test
-        if: github.event_name == 'pull_request'
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
         run: |
           set -euo pipefail
           probe_login() {
@@ -186,7 +186,7 @@ jobs:
             local url="$2"
             local response_file http_code body
             response_file="$(mktemp)"
-            http_code="$(curl --silent --show-error --max-time 30 --output "$response_file" --write-out "%{http_code}" \
+            http_code="$(curl --silent --show-error --location --retry 2 --retry-all-errors --retry-delay 2 --max-time 35 --output "$response_file" --write-out "%{http_code}" \
               --header "Content-Type: application/json" \
               --header "Origin: https://sonalit.com" \
               --data '{"email":"runtime-probe@invalid.example","password":"not-a-real-password"}' \
@@ -225,7 +225,7 @@ jobs:
           fi
 
       - name: Download hub content smoke test
-        if: github.event_name == 'pull_request'
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
