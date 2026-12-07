@@ -66,7 +66,4 @@ DROP POLICY IF EXISTS intel_source_cursors_tenant_scope ON public.intel_source_c
 CREATE POLICY intel_source_cursors_tenant_scope ON public.intel_source_cursors FOR ALL
 USING (EXISTS (SELECT 1 FROM public.intel_sources s WHERE s.id=intel_source_cursors.source_id))
 WITH CHECK (EXISTS (SELECT 1 FROM public.intel_sources s WHERE s.id=intel_source_cursors.source_id));
-
-INSERT INTO public.schema_migrations(filename)
-VALUES ('20261207_004_intelligence_link_table_rls.sql')
-ON CONFLICT(filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
