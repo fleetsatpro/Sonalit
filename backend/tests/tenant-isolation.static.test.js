@@ -377,7 +377,7 @@ describe('tenant isolation regression guards', () => {
     expect(api).toContain("api.post('/guardian/enrollment-codes', d)");
     expect(page).toContain('guardianAPI.enrollmentCodeCreate({ expires_in_minutes: 60 })');
     expect(page).toContain('enrollment_code: enrollment.code');
-    expect(page).toContain('fleetops://enroll?');
+    expect(page).toContain("const enrollmentUrl = 'sonalit://guardian/enroll'");
     expect(page).toContain('COPY QUICK-ENROLL CONFIG');
     expect(android).toContain('getQueryParameter("enrollment_code")');
     expect(android).toContain('applyEnrollmentDeepLink(getIntent())');
@@ -392,6 +392,30 @@ describe('tenant isolation regression guards', () => {
     expect(migration).toContain('lower(btrim(f.name)) = lower(btrim(p_badge))');
     expect(migration).toContain('IF v_count <> 1 THEN RETURN; END IF;');
     expect(migration).toContain('RETURN QUERY SELECT v_id, v_device_org;');
+  });
+
+
+  test('v4 Guardian enrollment atomically consumes a same-tenant one-time code and binds it to one Android ID', () => {
+    const route = fs.readFileSync(path.join(__dirname, '../src/routes/guardian.js'), 'utf8');
+    const migration = fs.readFileSync(path.join(__dirname, '../migrations/20261207_012_guardian_enrollment_code_device_binding.sql'), 'utf8');
+    expect(route).toContain('used_device_id = $2');
+    expect(route).toContain('WHERE badge_number = $1 AND org_id = $2');
+    expect(route).toContain('SET used_at = NOW(), used_device_id = $2');
+    expect(route).toContain('A valid, unused organisation enrollment code is required for a new device');
+    expect(migration).toContain('ADD COLUMN IF NOT EXISTS used_device_id text');
+  });
+
+  test('the shipped Kotlin Guardian app sends badge and one-time code, with the console QR opening its installed scheme', () => {
+    const api = fs.readFileSync(path.join(__dirname, '../../apps/guardian-android/app/src/main/kotlin/io/sonalit/guardian/data/remote/GuardianApi.kt'), 'utf8');
+    const vm = fs.readFileSync(path.join(__dirname, '../../apps/guardian-android/app/src/main/kotlin/io/sonalit/guardian/ui/enrollment/EnrollmentViewModel.kt'), 'utf8');
+    const screen = fs.readFileSync(path.join(__dirname, '../../apps/guardian-android/app/src/main/kotlin/io/sonalit/guardian/ui/enrollment/EnrollmentScreen.kt'), 'utf8');
+    const manifest = fs.readFileSync(path.join(__dirname, '../../apps/guardian-android/app/src/main/AndroidManifest.xml'), 'utf8');
+    const page = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/GuardianPage.jsx'), 'utf8');
+    expect(api).toContain('val enrollment_code: String? = null');
+    expect(vm).toContain('enrollment_code = enrollmentCode');
+    expect(screen).toContain('One-time Enrollment Code');
+    expect(page).toContain("const enrollmentUrl = 'sonalit://guardian/enroll'");
+    expect(manifest).toContain('android:scheme="sonalit" android:host="guardian"');
   });
 
 });

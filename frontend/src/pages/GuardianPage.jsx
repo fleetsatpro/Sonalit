@@ -773,13 +773,9 @@ function EnrollmentModal({ onClose }) {
 
   useEffect(() => { createEnrollmentCode(); }, [createEnrollmentCode]);
 
-  // The QR carries only public routing/compatibility data. The one-time
-  // enrollment credential is transferred directly by clipboard or typed
-  // into the APK, never sent to a third-party QR image service.
-  const enrollmentUrl = 'fleetops://enroll?' + new URLSearchParams({
-    token: ORG_TOKEN,
-    server: window.location.origin,
-  }).toString();
+  // The QR opens the actual Kotlin Guardian app. It contains no credential,
+  // so the one-time code is never sent to the external QR image provider.
+  const enrollmentUrl = 'sonalit://guardian/enroll';
   const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(enrollmentUrl);
 
   const apiBase = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/api\/v1\/?$/, '');
@@ -787,14 +783,9 @@ function EnrollmentModal({ onClose }) {
 
   const copyEnrollmentConfig = async () => {
     if (!enrollment) return;
-    const config = JSON.stringify({
-      url: window.location.origin,
-      token: ORG_TOKEN,
-      enrollment_code: enrollment.code,
-    });
     try {
-      await navigator.clipboard.writeText(config);
-      toast.success('Secure enrollment config copied');
+      await navigator.clipboard.writeText(enrollment.code);
+      toast.success('One-time enrollment code copied');
     } catch {
       toast.error('Clipboard access unavailable on this device');
     }
@@ -866,7 +857,7 @@ function EnrollmentModal({ onClose }) {
             background: 'rgba(240,180,41,0.12)', border: '1px solid rgba(240,180,41,0.45)', color: G.gold,
             borderRadius: 9, padding: '10px 12px', marginBottom: 18, fontSize: 11, fontWeight: 800, cursor: 'pointer',
           }}>
-            COPY QUICK-ENROLL CONFIG
+            COPY ONE-TIME CODE
           </button>
         )}
 
@@ -895,7 +886,7 @@ function EnrollmentModal({ onClose }) {
           {[
             'Install the Guardian Agent APK on the Android device',
             'Open the app and tap "Enroll Device"',
-            'Scan the QR for server setup, then enter the one-time code or paste the copied quick-enroll config',
+            'Scan the QR to open Guardian, then enter the officer badge number and one-time code shown above',
           ].map((step, i) => (
             <div key={i} style={{ display: 'flex', gap: 10, marginBottom: i < 2 ? 8 : 0 }}>
               <div style={{
