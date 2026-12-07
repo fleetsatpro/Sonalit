@@ -8,3 +8,9 @@ export function isStandby(env = {}) {
   // explicitly false; a malformed override always fails closed.
   return String(env.SONALIT_STANDBY ?? "true").trim().toLowerCase() !== "false";
 }
+
+export function isCronStandby(env = {}) {
+  // Scheduled work stays paused unless explicitly released. Queue consumers
+  // can be enabled independently while scheduled side effects are reviewed.
+  return String(env.SONALIT_CRON_STANDBY ?? "true").trim().toLowerCase() !== "false";
+}
