@@ -433,7 +433,7 @@ describe('tenant isolation regression guards', () => {
     );
     expect(migration).toContain("en.notification_type = 'cds_client_pulse'");
     expect(migration).toContain("en.correlation_id = 'cds-client-pulse:' || r.id::text");
-    expect(migration).toContain("bool_and(en.status IN ('sent', 'delivered'))");
+    expect(migration).toMatch(/BOOL_AND\(en\.status IN \('sent', 'delivered'\)\)/i);
     expect(migration).toContain("WHERE r.status = 'queued'");
     expect(migration).toContain("SET status = 'sent'");
     expect(migration).not.toContain('UPDATE public.email_notifications');
