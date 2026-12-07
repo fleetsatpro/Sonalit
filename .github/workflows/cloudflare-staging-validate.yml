@@ -72,6 +72,9 @@ jobs:
           node --check backend/src/utils/regionalIncidentFabric.js
           node --check backend/src/utils/intelligenceNewsMesh.js
           node --check backend/src/utils/collectionFabric.js
+          node --check scripts/cloudflare-standby-check.mjs
+      - name: Standby safety regression test
+        run: node scripts/cloudflare-standby-check.mjs
           node --check backend/src/workers/worker.intelligence.js
           node --check backend/src/workers/worker.notification.js
           node --check backend/src/utils/aggressiveIntelligenceAgents.js
