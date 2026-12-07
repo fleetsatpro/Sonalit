@@ -491,4 +491,16 @@ describe('tenant isolation regression guards', () => {
     expect(pdf).toContain("method:'PUT',headers,body:pdf");
   });
 
+
+  test('Cloudflare convoy EOD jobs use a transaction-scoped tenant report lock before PDF side effects', () => {
+    const worker = fs.readFileSync(path.join(__dirname, '../src/workers/convoyReportWorker.js'), 'utf8');
+    const start = worker.indexOf('async function handleGenerateReport');
+    const end = worker.indexOf('async function handleGenerateArchive', start);
+    const generation = worker.slice(start, end);
+    expect(generation).toContain('pg_try_advisory_xact_lock(hashtextextended($1, 0))');
+    expect(generation).toContain('convoy-report:${orgId}:${convoy_id}:${report_date}');
+    expect(generation).toContain("reason: 'generation_in_progress'");
+    expect(generation.indexOf('pg_try_advisory_xact_lock')).toBeLessThan(generation.indexOf('fetchReportData(convoy_id, report_date)'));
+  });
+
 });
