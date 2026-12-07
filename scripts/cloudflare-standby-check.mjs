@@ -7,6 +7,8 @@ const require = createRequire(import.meta.url);
 const worker = fs.readFileSync(new URL('../cloudflare/worker.mjs', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
 const runtimeFence = fs.readFileSync(new URL('../backend/src/utils/runtimeFenceBootstrap.js', import.meta.url), 'utf8');
+const database = fs.readFileSync(new URL('../backend/src/config/database.js', import.meta.url), 'utf8');
+const orgScopedDb = fs.readFileSync(new URL('../backend/src/utils/orgScopedDb.js', import.meta.url), 'utf8');
 const portalAuth = fs.readFileSync(new URL('../backend/src/routes/portalAuth.js', import.meta.url), 'utf8');
 
 function requireMatch(label, condition) {
@@ -84,6 +86,23 @@ requireMatch(
 requireMatch(
   'portal transactional sender uses the verified sonalit.com domain',
   portalAuth.includes("SONALIT <noreply@sonalit.com>")
+);
+
+requireMatch(
+  'Cloudflare database layer uses request-scoped pg.Client instead of a process-global Pool',
+  database.includes("const { Pool, Client, types } = require('pg')") &&
+    database.includes("function createCloudflareClient()") &&
+    database.includes("function createCloudflarePoolAdapter()") &&
+    database.includes("const pool = isCloudflareRuntime") &&
+    database.includes("? createCloudflarePoolAdapter()") &&
+    database.includes(": new Pool(")
+);
+
+requireMatch(
+  'Cloudflare adapter closes every Hyperdrive Client after a query or transaction',
+  database.includes("await client.release()") &&
+    database.includes("await client.end()") &&
+    orgScopedDb.includes("await client.release();")
 );
 
 requireMatch(
