@@ -960,11 +960,13 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       }
       const codeClaim = await globalQuery(
         `UPDATE enrollment_codes
-            SET used_at = NOW(), used_device_id = $2
+            SET used_at = COALESCE(used_at, NOW()), used_device_id = $2
           WHERE id = $1
             AND org_id = $3
-            AND used_at IS NULL
-            AND expires_at > NOW()
+            AND (
+              (used_at IS NULL AND expires_at > NOW())
+              OR used_device_id = $2
+            )
           RETURNING id`,
         [enrollmentCredential.id, device_id, orgId]
       );

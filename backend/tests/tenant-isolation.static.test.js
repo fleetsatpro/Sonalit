@@ -400,7 +400,7 @@ describe('tenant isolation regression guards', () => {
     const migration = fs.readFileSync(path.join(__dirname, '../migrations/20261207_012_guardian_enrollment_code_device_binding.sql'), 'utf8');
     expect(route).toContain('used_device_id = $2');
     expect(route).toContain('WHERE badge_number = $1 AND org_id = $2');
-    expect(route).toContain('SET used_at = NOW(), used_device_id = $2');
+    expect(route).toContain('SET used_at = COALESCE(used_at, NOW()), used_device_id = $2');
     expect(route).toContain('A valid, unused organisation enrollment code is required for a new device');
     expect(migration).toContain('ADD COLUMN IF NOT EXISTS used_device_id text');
   });
