@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { isStandby } from '../cloudflare/standby.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -16,27 +17,36 @@ function requireMatch(label, condition) {
   }
 }
 
+requireMatch('standby defaults closed when no setting exists', isStandby({}) === true);
+requireMatch('legacy standby=true remains closed', isStandby({ SONALIT_STANDBY: 'true' }) === true);
+requireMatch('legacy standby=false releases only when explicitly configured', isStandby({ SONALIT_STANDBY: 'false' }) === false);
+requireMatch('override=true always holds standby', isStandby({ SONALIT_STANDBY: 'false', SONALIT_STANDBY_OVERRIDE: 'true' }) === true);
+requireMatch('override=false releases the legacy standby binding', isStandby({ SONALIT_STANDBY: 'true', SONALIT_STANDBY_OVERRIDE: 'false' }) === false);
+requireMatch('malformed override fails closed', isStandby({ SONALIT_STANDBY: 'false', SONALIT_STANDBY_OVERRIDE: 'invalid' }) === true);
+
 const queueStart = worker.indexOf('async function processBatch(batch, env) {');
+const queueGuard = worker.indexOf('if (isStandby(env))', queueStart);
 const queueStandby = worker.indexOf('Standby mode: queue batch deferred', queueStart);
 const queueDbCheck = worker.indexOf('if (!env.DATABASE_URL)', queueStart);
 requireMatch(
-  'queue batch checks SONALIT_STANDBY before touching the application or database',
-  queueStart >= 0 && queueStandby > queueStart && queueDbCheck > queueStandby
+  'queue batch resolves standby before touching the application or database',
+  queueStart >= 0 && queueGuard > queueStart && queueStandby > queueGuard && queueDbCheck > queueStandby
 );
 
 const scheduledStart = worker.indexOf('async function scheduled(event, env, ctx) {');
+const scheduledGuard = worker.indexOf('if (isStandby(env))', scheduledStart);
 const scheduledStandby = worker.indexOf('Standby mode: scheduled jobs intentionally paused', scheduledStart);
 const scheduledDbCheck = worker.indexOf('if (!env.DATABASE_URL)', scheduledStart);
 requireMatch(
-  'cron handler checks SONALIT_STANDBY before enqueueing scheduled jobs',
-  scheduledStart >= 0 && scheduledStandby > scheduledStart && scheduledDbCheck > scheduledStandby
+  'cron handler resolves standby before enqueueing scheduled jobs',
+  scheduledStart >= 0 && scheduledGuard > scheduledStart && scheduledStandby > scheduledGuard && scheduledDbCheck > scheduledStandby
 );
 
-const cronBlock = config.match(/crons\s*=\s*\[([\s\S]*?)\]/m)?.[1] || "";
+const cronBlock = config.match(/crons\\s*=\\s*\\[([\\s\\S]*?)\\]/m)?.[1] || "";
 const configuredCrons = [...cronBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 const expectedCrons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"];
 requireMatch(
-  'wrangler config declares only the five safe operational cron triggers',
+  'wrangler config declares only the five cron triggers guarded by standby',
   configuredCrons.length === expectedCrons.length &&
     expectedCrons.every((cron) => configuredCrons.includes(cron))
 );
@@ -47,6 +57,11 @@ requireMatch(
   '15-minute maintenance cron does not enqueue historical Client Pulse sends',
   maintenanceCronStart >= 0 && maintenanceCronEnd > maintenanceCronStart &&
     !worker.slice(maintenanceCronStart, maintenanceCronEnd).includes('"client-pulse:run"')
+);
+
+requireMatch(
+  'Worker imports the tested fail-closed standby resolver',
+  worker.includes('import { isStandby } from "./standby.mjs";')
 );
 
 requireMatch(
@@ -80,7 +95,7 @@ for (const [key, value] of Object.entries(previousRuntimeEnv)) {
 
 requireMatch(
   'queue consumer entrypoint delegates to the guarded batch processor',
-  /async queue\(batch, env\)\s*\{\s*return processBatch\(batch, env\);/m.test(worker)
+  /async queue\\(batch, env\\)\\s*\\{\\s*return processBatch\\(batch, env\\);/m.test(worker)
 );
 
 for (const secretName of ['JWT_SECRET', 'CENTRIFUGO_API_KEY', 'CENTRIFUGO_TOKEN_HMAC_SECRET']) {
