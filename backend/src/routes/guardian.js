@@ -961,8 +961,11 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'org_token is required' });
     }
 
-    const expectedToken = process.env.GUARDIAN_ORG_TOKEN;
-    if (org_token !== expectedToken) {
+    // A tenant-scoped, single-use enrollment code is the primary credential.
+    // Keep the legacy shared org token as an additional guard only when configured;
+    // never fall back to the public development token.
+    const expectedToken = String(process.env.GUARDIAN_ORG_TOKEN || '').trim();
+    if (expectedToken && org_token !== expectedToken) {
       logger.warn(`Guardian enroll rejected: bad org_token from device "${name}"`);
       return res.status(403).json({ error: 'Invalid organisation token' });
     }

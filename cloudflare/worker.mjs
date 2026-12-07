@@ -89,6 +89,7 @@ function ensureApp(env, context) {
       PG_IDLE_TIMEOUT_MS: "1000",
       PG_CONNECTION_TIMEOUT_MS: "10000",
       JWT_SECRET: jwtSecret,
+      GUARDIAN_ORG_TOKEN: env.GUARDIAN_ORG_TOKEN || "",
       METRICS_TOKEN: metricsToken,
       CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       FRONTEND_URL: env.FRONTEND_URL || "https://sonalit.com",

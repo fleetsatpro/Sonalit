@@ -328,4 +328,44 @@ describe('tenant isolation regression guards', () => {
     expect(intelligence).toContain('const s=scope(req);');
   });
 
+
+  test('Guardian tenant lookup preserves device tenant scope when no officer is linked', () => {
+    const migration = fs.readFileSync(
+      path.join(__dirname, '../migrations/20261207_010_guardian_unlinked_device_tenant_lookup.sql'),
+      'utf8'
+    );
+    expect(migration).toContain('FROM public.guardian_devices d');
+    expect(migration).toContain('d.id = p_device_id AND d.deleted_at IS NULL');
+    expect(migration).toContain('f.device_id = p_device_id AND f.org_id = v_org_id');
+    expect(migration).toContain('RETURN QUERY SELECT v_id, v_org_id;');
+    expect(migration).toMatch(/REVOKE ALL ON FUNCTION public\\.sonalit_resolve_org_officer\\(uuid,text\\) FROM PUBLIC/i);
+    expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\\.sonalit_resolve_org_officer\\(uuid,text\\) TO sonalit_cf_runtime,sonalit_app/i);
+  });
+
+  test('legacy Guardian enrollment keeps the one-time tenant code mandatory and the shared token optional', () => {
+    const guardian = fs.readFileSync(path.join(__dirname, '../src/routes/guardian.js'), 'utf8');
+    expect(guardian).toContain("const expectedToken = String(process.env.GUARDIAN_ORG_TOKEN || '').trim();");
+    expect(guardian).toContain('if (expectedToken && org_token !== expectedToken)');
+    expect(guardian).toContain('enrollment_code is required for tenant-scoped enrollment');
+    const start = guardian.indexOf('const codeClaim = await globalQuery(');
+    const end = guardian.indexOf('const orgId = codeClaim.rows[0].org_id;', start);
+    const codeClaim = guardian.slice(start, end);
+    expect(codeClaim).toContain('AND used_at IS NULL');
+    expect(codeClaim).toContain('AND expires_at > NOW()');
+    expect(codeClaim).toContain('AND org_id IS NOT NULL');
+  });
+
+  test('Worker forwards the optional Guardian shared-token binding without a hard-coded default', () => {
+    const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
+    expect(worker).toContain('GUARDIAN_ORG_TOKEN: env.GUARDIAN_ORG_TOKEN || ""');
+    expect(worker).not.toContain('GUARDIAN_ORG_TOKEN: "fleet-guardian-2024"');
+  });
+
+  test('scheduled dispatch remains fail-closed in the Cloudflare configuration', () => {
+    const config = fs.readFileSync(path.join(__dirname, '../../wrangler.toml'), 'utf8');
+    expect(config).toContain('SONALIT_CRON_STANDBY = "true"');
+    const standby = fs.readFileSync(path.join(__dirname, '../../cloudflare/standby.mjs'), 'utf8');
+    expect(standby).toContain('env.SONALIT_CRON_STANDBY ?? "true"');
+  });
+
 });
