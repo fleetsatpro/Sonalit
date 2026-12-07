@@ -147,6 +147,97 @@ BEGIN
 END;
 $grant$;
 
+-- Keep the Cloudflare wrapper's allowlist aligned with the one real parent.
+CREATE OR REPLACE FUNCTION public.sonalit_cf_run_partition_roll()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+DECLARE
+  v_tables text[] := ARRAY['cds_gps_history'];
+  v_table text;
+  v_ok integer := 0;
+  v_failed text[] := ARRAY[]::text[];
+BEGIN
+  FOREACH v_table IN ARRAY v_tables LOOP
+    BEGIN
+      PERFORM public.ensure_future_partitions(v_table, 3);
+      INSERT INTO public.partition_health(table_name, checked_at, partitions_ok)
+      VALUES (v_table, NOW(), true)
+      ON CONFLICT (table_name)
+      DO UPDATE SET checked_at = NOW(), partitions_ok = true;
+      v_ok := v_ok + 1;
+    EXCEPTION WHEN OTHERS THEN
+      v_failed := array_append(v_failed, v_table);
+      INSERT INTO public.partition_health(table_name, checked_at, partitions_ok)
+      VALUES (v_table, NOW(), false)
+      ON CONFLICT (table_name)
+      DO UPDATE SET checked_at = NOW(), partitions_ok = false;
+    END;
+  END LOOP;
+  RETURN jsonb_build_object(
+    'tables_checked', cardinality(v_tables),
+    'tables_ok', v_ok,
+    'failed_tables', to_jsonb(v_failed)
+  );
+END;
+$function$;
+ALTER FUNCTION public.sonalit_cf_run_partition_roll() OWNER TO sonalit;
+REVOKE ALL ON FUNCTION public.sonalit_cf_run_partition_roll() FROM PUBLIC;
+DO $grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    GRANT EXECUTE ON FUNCTION public.sonalit_cf_run_partition_roll() TO sonalit_cf_runtime;
+  END IF;
+END;
+$grant$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_cf_run_partition_archive()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+DECLARE
+  v_policy record;
+  v_dropped integer := 0;
+  v_failed text[] := ARRAY[]::text[];
+  v_count integer;
+  v_checked integer := 0;
+BEGIN
+  FOR v_policy IN
+    SELECT table_name, retain_months
+      FROM public.partition_retention
+     WHERE table_name = 'cds_gps_history'
+     ORDER BY table_name
+  LOOP
+    v_checked := v_checked + 1;
+    BEGIN
+      SELECT public.drop_old_partitions(v_policy.table_name, v_policy.retain_months)
+        INTO v_count;
+      v_dropped := v_dropped + COALESCE(v_count, 0);
+    EXCEPTION WHEN OTHERS THEN
+      v_failed := array_append(v_failed, v_policy.table_name);
+    END;
+  END LOOP;
+  RETURN jsonb_build_object(
+    'policies_checked', v_checked,
+    'partitions_dropped', v_dropped,
+    'failed_tables', to_jsonb(v_failed)
+  );
+END;
+$function$;
+ALTER FUNCTION public.sonalit_cf_run_partition_archive() OWNER TO sonalit;
+REVOKE ALL ON FUNCTION public.sonalit_cf_run_partition_archive() FROM PUBLIC;
+DO $grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    GRANT EXECUTE ON FUNCTION public.sonalit_cf_run_partition_archive() TO sonalit_cf_runtime;
+  END IF;
+END;
+$grant$;
+
 -- Correct the retention/health registry: the old entries referred to non-partitioned
 -- relations and were being counted healthy after their DDL errors were swallowed.
 DELETE FROM public.partition_retention
