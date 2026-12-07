@@ -215,13 +215,14 @@ async function verifyR2Token(token, secret) {
   let payload;
   try { payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0]))); } catch { return null; }
   if (!payload || !Number.isFinite(payload.exp) || payload.exp < Date.now()) return null;
-  if (!["sjm", "convoy"].includes(payload.bucket) || typeof payload.key !== "string" || !payload.key || payload.key.startsWith("/") || payload.key.split("/").includes("..")) return null;
+  if (!["sjm", "convoy", "intelligence"].includes(payload.bucket) || typeof payload.key !== "string" || !payload.key || payload.key.startsWith("/") || payload.key.split("/").includes("..")) return null;
   return payload;
 }
 
 function getR2Bucket(env, name) {
   if (name === "sjm") return env.SJM_EVIDENCE;
   if (name === "convoy") return env.CONVOY_PHOTOS;
+  if (name === "intelligence") return env.INTELLIGENCE_PUBLICATIONS;
   return null;
 }
 
@@ -249,7 +250,7 @@ async function handleR2Internal(request, env) {
     if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
     const body = await request.json();
     const bucketName = body.bucket || "convoy";
-    if (!["sjm", "convoy"].includes(bucketName)) return Response.json({ error: "bucket_not_allowed" }, { status: 403 });
+    if (!["sjm", "convoy", "intelligence"].includes(bucketName)) return Response.json({ error: "bucket_not_allowed" }, { status: 403 });
     const key = String(body.key || "");
     if (!key || key.length > 1024 || key.startsWith("/") || key.split("/").includes("..")) return Response.json({ error: "invalid_object_key" }, { status: 400 });
     const isUpload = path === "/presign-upload";
@@ -297,7 +298,7 @@ async function handleR2Internal(request, env) {
   if ((path === "/object" || isLegacySjmPath) && ["PUT", "HEAD", "GET", "DELETE"].includes(request.method)) {
     const bucketName = isLegacySjmPath ? "sjm" : (url.searchParams.get("bucket") || "convoy");
     const key = url.searchParams.get("key") || "";
-    if (!["sjm", "convoy"].includes(bucketName) || !key || key.length > 1024 || key.startsWith("/") || key.split("/").includes("..")) {
+    if (!["sjm", "convoy", "intelligence"].includes(bucketName) || !key || key.length > 1024 || key.startsWith("/") || key.split("/").includes("..")) {
       return new Response("Invalid bucket or key", { status: 400 });
     }
     const bucket = getR2Bucket(env, bucketName);
@@ -345,7 +346,7 @@ async function handleR2Internal(request, env) {
     const limit = Math.min(Math.max(Number(url.searchParams.get("maxKeys") || 1000), 1), 1000);
     const listed = await bucket.list({ prefix, cursor, limit });
     return Response.json({
-      Name: bucketName === "convoy" ? "sonalit-convoy-photos" : "sonalit-sjm-private-evidence",
+      Name: bucketName === "convoy" ? "sonalit-convoy-photos" : (bucketName === "sjm" ? "sonalit-sjm-private-evidence" : "sonalit-intelligence-publications"),
       Prefix: prefix || "",
       MaxKeys: limit,
       KeyCount: listed.objects.length,
@@ -389,7 +390,7 @@ async function handleR2Public(request, env, operation, token) {
     }
     const object = await bucket.put(payload.key, request.body, {
       onlyIf: request.headers,
-      httpMetadata: { contentType: payload.contentType || contentType || "application/octet-stream", cacheControl: payload.bucket === "sjm" ? "private, no-store" : "public, max-age=31536000, immutable" },
+      httpMetadata: { contentType: payload.contentType || contentType || "application/octet-stream", cacheControl: payload.bucket === "sjm" || payload.bucket === "intelligence" ? "private, no-store" : "public, max-age=31536000, immutable" },
       customMetadata: payload.metadata || {},
     });
     if (!object) return new Response("Object already exists or precondition failed", { status: 412, headers: r2CorsHeaders(request.headers.get("origin")) });

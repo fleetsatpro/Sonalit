@@ -154,6 +154,10 @@ bucket_name = "sonalit-convoy-photos"
 binding = "SJM_EVIDENCE"
 bucket_name = "sonalit-sjm-private-evidence"
 
+[[r2_buckets]]
+binding = "INTELLIGENCE_PUBLICATIONS"
+bucket_name = "sonalit-intelligence-publications"
+
 [observability]
 enabled = true
 
