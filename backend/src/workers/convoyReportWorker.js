@@ -226,6 +226,18 @@ async function handleCheckProgress({ convoy_id, report_date }) {
 
 async function handleGenerateReport({ convoy_id, report_date, force }) {
   return withConvoyOrg(convoy_id, async (orgId) => {
+    // Cloudflare Queues provide at-least-once delivery; BullMQ's jobId
+    // de-duplication is not available on this adapter. Hold a transaction-scoped
+    // advisory claim across the complete DB-backed generation so duplicate
+    // EOD/recount messages cannot render and upload the same convoy/date twice.
+    const generationClaim = await query(
+      `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired`,
+      [`convoy-report:${orgId}:${convoy_id}:${report_date}`],
+    );
+    if (!generationClaim.rows[0]?.acquired) {
+      logger.info(`[convoyReport] generation already active for ${convoy_id}/${report_date}; duplicate queue delivery skipped`);
+      return { skipped: true, reason: 'generation_in_progress' };
+    }
     const { convoy, trucks, cfos, photos, report, cfoPhotos, waypoints, namedWaypoints, handovers } = await fetchReportData(convoy_id, report_date);
   if (!convoy) throw new Error(`Convoy ${convoy_id} not found`);
   if (!report) {
