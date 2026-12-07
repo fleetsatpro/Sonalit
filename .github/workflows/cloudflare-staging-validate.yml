@@ -206,12 +206,15 @@ jobs:
             '
           }
 
-          # Verify the Worker route itself first, independently of Vercel rewrites.
-          probe_login "direct-worker" "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/auth/login"
-          # Then verify the same-origin production proxy preserves the POST route.
-          probe_login "canonical-production-proxy" "https://www.sonalit.com/api/v1/auth/login"
-          # Isolate the custom-domain redirect from the Vercel project rewrite itself.
-          probe_login "vercel-production-alias" "https://sonalit-3mamiq1kh-onyari-s-projects.vercel.app/api/v1/auth/login"
+          # Run all targets even when an earlier target fails so the routing boundary is clear.
+          failures=0
+          probe_login "direct-worker" "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/auth/login" || failures=$((failures + 1))
+          probe_login "canonical-production-proxy" "https://www.sonalit.com/api/v1/auth/login" || failures=$((failures + 1))
+          probe_login "vercel-production-alias" "https://sonalit-3mamiq1kh-onyari-s-projects.vercel.app/api/v1/auth/login" || failures=$((failures + 1))
+          if [ "$failures" -ne 0 ]; then
+            echo "::error::$failures login route probe(s) failed"
+            exit 1
+          fi
 
       - name: Download hub content smoke test
         if: github.event_name == 'pull_request'
