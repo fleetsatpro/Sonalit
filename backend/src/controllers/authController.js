@@ -63,7 +63,9 @@ const login = asyncHandler(async (req, res) => {
     [email]
   );
   const user = result.rows[0];
-  const hashToCompare = user ? user.password_hash : '$2a$10$dummyhashtopreventtimingattacks00000000000';
+  // Valid bcrypt hash of a fixed dummy value: malformed dummy hashes throw in bcryptjs,
+  // turning an unknown email into HTTP 500 instead of the intended constant-work 401.
+  const hashToCompare = user ? user.password_hash : '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
   const valid = await bcrypt.compare(password, hashToCompare);
   if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
   if (user.status !== 'active') return res.status(403).json({ error: 'Account is suspended' });
