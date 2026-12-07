@@ -64,4 +64,26 @@ describe('ultra publication PDF invariants',()=>{
     expect(wrangler).toContain('bucket_name = "sonalit-intelligence-publications"');
   });
 
+
+  test('Cloudflare PDF consumers load the browserified PDFKit bundle with inlined standard fonts',()=>{
+    const wrapper=fs.readFileSync(path.join(__dirname,'../src/utils/pdfkit.js'),'utf8');
+    expect(wrapper).toContain("require('pdfkit/js/pdfkit.standalone.js')");
+    expect(wrapper).toContain("require('pdfkit')");
+    expect(wrapper).toContain("process.env.CLOUDFLARE_WORKERS === 'true'");
+    const sources=[
+      '../src/routes/reports.js',
+      '../src/routes/claims.js',
+      '../src/routes/secureJourneyManagement.js',
+      '../src/utils/custodyPdfGenerator.js',
+      '../src/utils/convoyPdfGenerator.js',
+      '../src/services/intelligencePublicationPdf.js',
+      '../src/services/intelligencePublicationPdfProfessional.js',
+    ];
+    for(const relative of sources){
+      const source=fs.readFileSync(path.join(__dirname,relative),'utf8');
+      expect(source).toContain('pdfkit');
+      expect(source).not.toContain("require('pdfkit')");
+    }
+  });
+
 });
