@@ -541,4 +541,15 @@ describe('tenant isolation regression guards', () => {
     expect(retention).not.toContain("require('../sync/retention')");
   });
 
+
+  test('CDS intelligence scheduled queue deliveries acquire a per-tenant transaction advisory lock', () => {
+    const jobs = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareScheduledJobs.js'), 'utf8');
+    const start = jobs.indexOf('async function runCdsIntelligenceScan');
+    const end = jobs.indexOf('module.exports', start);
+    const scan = jobs.slice(start, end);
+    expect(scan).toContain('pg_try_advisory_xact_lock(hashtextextended($1, 0))');
+    expect(scan).toContain('cds-intelligence-scan:${orgId}');
+    expect(scan.indexOf('pg_try_advisory_xact_lock')).toBeLessThan(scan.indexOf('runIntelligenceScan('));
+  });
+
 });
