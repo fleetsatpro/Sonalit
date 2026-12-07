@@ -609,7 +609,8 @@ async function putPublicationPdfObject(key,pdf){
       bucket:'intelligence',key,mimeType:'application/pdf',ttlSeconds:300,
       fileName:'sonalit-intelligence-publication.pdf'
     });
-    const headers={...(capability.required_headers||{}),'Content-Type':'application/pdf'};
+    const headers=new Headers(capability.required_headers||{});
+    headers.set('content-type','application/pdf');
     const response=await fetch(capability.url,{method:'PUT',headers,body:pdf});
     if(!response.ok)throw new Error('R2 intelligence PDF upload failed: HTTP '+response.status+' '+(await response.text().catch(()=>'' )).slice(0,300));
     return {etag:response.headers.get('etag')||null,contentLength:pdf.length};
