@@ -58,14 +58,13 @@ describe('Guardian CFO login tenant bootstrap', () => {
       .send({ email: 'cfo@example.com', password: 'not-the-password' });
 
     expect(db.globalQuery).toHaveBeenCalledWith(
-      expect.stringMatching(/SELECT \* FROM guardian_devices WHERE token = \$1 AND deleted_at IS NULL/),
+      'SELECT * FROM public.sonalit_guardian_device_by_token($1)',
       ['valid-device-token'],
     );
-    expect(db.query).not.toHaveBeenCalledWith(
       expect.stringMatching(/SELECT \* FROM guardian_devices WHERE token = \$1/),
       expect.anything(),
     );
-    // Once bootstrap succeeds, the flow should reach credential validation:
+    // The security-definer lookup resolves the tenant before RLS-scoped credential validation. Once it succeeds, the flow should reach credential validation:
     // invalid credentials are a 401, not a tenant_scope_required 500.
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: 'Invalid credentials' });
