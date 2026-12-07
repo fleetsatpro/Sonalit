@@ -20,6 +20,7 @@ CORS_ORIGINS = "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.
 CENTRIFUGO_ALLOWED_ORIGINS = "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com"
 R2_ACCOUNT_ID = "f045c058c56890d76c10f78f0edfe679"
 R2_BUCKET = "sonalit-convoy-photos"
+R2_INTELLIGENCE_BUCKET = "sonalit-intelligence-publications"
 R2_PUBLIC_URL = "https://convoyreports.sonalit.com"
 SJM_R2_BUCKET = "sonalit-sjm-private-evidence"
 INTEL_ALLOW_FREE_OPEN_WEIGHT = "true"

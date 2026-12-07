@@ -581,7 +581,7 @@ async function getR2Client(){
 }
 
 function getR2ProxyConfig(){
-  const base=String(process.env.R2_PROXY_URL||'').replace(/\\/+$/,'');
+  const base=String(process.env.R2_PROXY_URL||'').replace(/\/+$/,'');
   const secret=String(process.env.R2_PROXY_SECRET||'');
   return base&&secret?{base,secret}:null;
 }

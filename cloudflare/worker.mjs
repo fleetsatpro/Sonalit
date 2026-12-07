@@ -110,6 +110,7 @@ function ensureApp(env, context) {
       R2_PROXY_SECRET: r2ProxySecret,
       R2_ACCOUNT_ID: env.R2_ACCOUNT_ID || "",
       R2_BUCKET: env.R2_BUCKET || "sonalit-convoy-photos",
+      R2_INTELLIGENCE_BUCKET: env.R2_INTELLIGENCE_BUCKET || "sonalit-intelligence-publications",
       R2_PUBLIC_URL: env.R2_PUBLIC_URL || "https://convoyreports.sonalit.com",
       R2_ACCESS_KEY: "sonalit-r2-proxy",
       R2_SECRET_KEY: "proxy-managed-not-a-real-s3-key",
