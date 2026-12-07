@@ -1,4 +1,7 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const worker = fs.readFileSync(new URL('../cloudflare/worker.mjs', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
@@ -52,6 +55,24 @@ requireMatch(
   runtimeFence.includes('const isCloudflareRuntime') &&
     runtimeFence.includes('isCloudflareRuntime || isStandby')
 );
+
+const previousRuntimeEnv = {
+  NODE_ENV: process.env.NODE_ENV,
+  SONALIT_STANDBY: process.env.SONALIT_STANDBY,
+  SONALIT_RUNTIME_PLATFORM: process.env.SONALIT_RUNTIME_PLATFORM,
+};
+process.env.NODE_ENV = 'production';
+process.env.SONALIT_STANDBY = 'false';
+process.env.SONALIT_RUNTIME_PLATFORM = 'cloudflare';
+const cloudflareFence = require('../backend/src/utils/runtimeFenceBootstrap.js');
+requireMatch(
+  'Cloudflare runtime fence bypasses Node-only spawnSync startup path',
+  cloudflareFence.enabled === false && cloudflareFence.cloudflare === true
+);
+for (const [key, value] of Object.entries(previousRuntimeEnv)) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
 
 requireMatch(
   'queue consumer entrypoint delegates to the guarded batch processor',
