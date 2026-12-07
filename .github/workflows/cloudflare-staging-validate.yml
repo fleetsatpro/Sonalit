@@ -171,35 +171,45 @@ jobs:
       - name: Production login database lookup smoke test
         if: github.event_name == 'pull_request'
         run: |
-          response_file="$(mktemp)"
-          http_code="$(curl --silent --show-error --location --max-time 30 --output "$response_file" --write-out "%{http_code}" \
-            --header "Content-Type: application/json" \
-            --data '{"email":"runtime-probe@invalid.example","password":"not-a-real-password"}' \
-            https://sonalit.com/api/v1/auth/login)"
-          body="$(cat "$response_file")"
-          rm -f "$response_file"
-          printf '%s' "$body" | LOGIN_HTTP_STATUS="$http_code" node -e '
-            let raw = "";
-            process.stdin.on("data", chunk => raw += chunk);
-            process.stdin.on("end", () => {
-              let payload;
-              try { payload = JSON.parse(raw); }
-              catch {
-                console.error("Login lookup returned non-JSON:", raw.slice(0, 1000));
-                process.exit(1);
-                return;
-              }
-              console.log(JSON.stringify({
-                http_status: process.env.LOGIN_HTTP_STATUS,
-                error: payload.error || null
-              }, null, 2));
-              // This dummy address is reserved for testing. A 401 proves the
-              // restricted runtime role successfully called the tenant-safe
-              // login lookup. A DB/function/permission error returns 5xx.
-              if (process.env.LOGIN_HTTP_STATUS !== "401" ||
-                  payload.error !== "Invalid credentials") process.exit(1);
-            });
-          '
+          set -euo pipefail
+          probe_login() {
+            local label="$1"
+            local url="$2"
+            local response_file http_code body
+            response_file="$(mktemp)"
+            http_code="$(curl --silent --show-error --max-time 30 --output "$response_file" --write-out "%{http_code}" \
+              --header "Content-Type: application/json" \
+              --header "Origin: https://sonalit.com" \
+              --data '{"email":"runtime-probe@invalid.example","password":"not-a-real-password"}' \
+              "$url")"
+            body="$(cat "$response_file")"
+            rm -f "$response_file"
+            printf '%s' "$body" | LOGIN_HTTP_STATUS="$http_code" LOGIN_PROBE_LABEL="$label" node -e '
+              let raw = "";
+              process.stdin.on("data", chunk => raw += chunk);
+              process.stdin.on("end", () => {
+                let payload;
+                try { payload = JSON.parse(raw); }
+                catch {
+                  console.error("Login lookup returned non-JSON:", raw.slice(0, 1000));
+                  process.exit(1);
+                  return;
+                }
+                console.log(JSON.stringify({
+                  probe: process.env.LOGIN_PROBE_LABEL,
+                  http_status: process.env.LOGIN_HTTP_STATUS,
+                  error: payload.error || null
+                }, null, 2));
+                if (process.env.LOGIN_HTTP_STATUS !== "401" ||
+                    payload.error !== "Invalid credentials") process.exit(1);
+              });
+            '
+          }
+
+          # Verify the Worker route itself first, independently of Vercel rewrites.
+          probe_login "direct-worker" "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/auth/login"
+          # Then verify the same-origin production proxy preserves the POST route.
+          probe_login "production-proxy" "https://sonalit.com/api/v1/auth/login"
 
       - name: Download hub content smoke test
         if: github.event_name == 'pull_request'
