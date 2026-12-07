@@ -308,7 +308,13 @@ async function shutdown(signal) {
   process.exit(0);
 }
 
-if (require.main === module) {
+const isCloudflareRuntime = process.env.CLOUDFLARE_WORKERS === 'true'
+  || process.env.RUNTIME_PROVIDER === 'cloudflare-workers'
+  || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
+
+// Cloudflare invokes exported jobs through queue/scheduled events. Never start
+// process-owned timers or the advisory-leader loop from a request-scoped import.
+if (require.main === module && !isCloudflareRuntime) {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 
