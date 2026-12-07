@@ -425,4 +425,18 @@ describe('tenant isolation regression guards', () => {
     expect(manifest).toContain('android:scheme="sonalit" android:host="guardian"');
   });
 
+
+  test('Client Pulse history reconciliation marks only runs whose correlated emails were sent or delivered', () => {
+    const migration = fs.readFileSync(
+      path.join(__dirname, '../migrations/20261207_013_reconcile_client_pulse_delivery_state.sql'),
+      'utf8'
+    );
+    expect(migration).toContain("en.notification_type = 'cds_client_pulse'");
+    expect(migration).toContain("en.correlation_id = 'cds-client-pulse:' || r.id::text");
+    expect(migration).toContain("bool_and(en.status IN ('sent', 'delivered'))");
+    expect(migration).toContain("WHERE r.status = 'queued'");
+    expect(migration).toContain("SET status = 'sent'");
+    expect(migration).not.toContain('UPDATE public.email_notifications');
+  });
+
 });
