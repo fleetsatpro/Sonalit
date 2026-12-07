@@ -28,7 +28,4 @@ ALTER FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,te
 REVOKE ALL ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) FROM sonalit_app;
 GRANT EXECUTE ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) TO sonalit_cf_runtime;
-
-INSERT INTO public.schema_migrations(filename)
-VALUES ('20261207_009_login_refresh_token_insert.sql')
-ON CONFLICT(filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
