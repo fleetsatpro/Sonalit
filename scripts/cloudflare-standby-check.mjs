@@ -170,7 +170,7 @@ const fetchHandlerSource = fetchHandlerStart >= 0 && fetchHandlerEnd > fetchHand
 requireMatch(
   'HTTP fetch handler forwards its actual ctx parameter into shared initialization',
   fetchHandlerSource.includes("await ensureApp(env, ctx);") &&
-    (fetchHandlerSource.match(/await ensureApp\\(env, ctx\\);/g) || []).length === 2 &&
+    (fetchHandlerSource.split("await ensureApp(env, ctx);").length - 1) === 2 &&
     !fetchHandlerSource.includes("await ensureApp(env, context);")
 );
 
