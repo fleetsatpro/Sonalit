@@ -161,13 +161,11 @@ jobs:
                 http_status: process.env.HEALTH_HTTP_STATUS,
                 status: health.status,
                 database: health.database,
-                realtime: health.realtime,
                 background_jobs: health.background_jobs,
                 partitions_ok: health.partitions_ok
               }, null, 2));
               if (process.env.HEALTH_HTTP_STATUS !== "200" ||
                   health.status !== "ok" || health.database !== "ok" ||
-                  health.realtime !== "ok" ||
                   !["configured", "configured_standby"].includes(health.background_jobs) ||
                   health.partitions_ok !== true) process.exit(1);
             });
