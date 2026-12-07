@@ -167,14 +167,15 @@ jobs:
             });
           '
 
-      - name: Production download hub smoke test
+      - name: Download hub content smoke test
         if: github.event_name == 'pull_request'
         run: |
+          set -euo pipefail
           response_file="$(mktemp)"
-          http_code="$(curl --silent --show-error --location --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: text/html" --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://get.sonalit.com/)"
-          body="$(cat "$response_file")"
+          http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download)"
+          html="$(cat "$response_file")"
           rm -f "$response_file"
-          printf '%s' "$body" | DOWNLOAD_HTTP_STATUS="$http_code" node -e '
+          printf '%s' "$html" | DOWNLOAD_HTTP_STATUS="$http_code" node -e '
             let html = "";
             process.stdin.on("data", chunk => html += chunk);
             process.stdin.on("end", () => {
@@ -187,5 +188,25 @@ jobs:
               if (process.env.DOWNLOAD_HTTP_STATUS !== "200" ||
                   !html.includes("Sonalit App Hub") ||
                   !html.includes("Sonalit Field")) process.exit(1);
+            });
+          '
+          catalog_file="$(mktemp)"
+          catalog_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$catalog_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download/catalog.json)"
+          catalog="$(cat "$catalog_file")"
+          rm -f "$catalog_file"
+          printf '%s' "$catalog" | CATALOG_HTTP_STATUS="$catalog_code" node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let data;
+              try { data = JSON.parse(raw); }
+              catch { console.error("Download catalog returned invalid JSON:", raw.slice(0, 1000)); process.exit(1); return; }
+              const apps = Array.isArray(data.apps) ? data.apps : (Array.isArray(data) ? data : []);
+              console.log(JSON.stringify({
+                http_status: process.env.CATALOG_HTTP_STATUS,
+                app_count: apps.length,
+                app_names: apps.map(app => app.name)
+              }, null, 2));
+              if (process.env.CATALOG_HTTP_STATUS !== "200" || apps.length < 3) process.exit(1);
             });
           '
