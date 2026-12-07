@@ -124,7 +124,7 @@ jobs:
         run: |
           # Refresh only within the declared semver ranges; this lockfile currently
           # resolves vulnerable transitive build tools (cross-spawn, glob, minimatch, tar).
-          npm audit fix
+          npm install --package-lock-only --ignore-scripts --no-audit
           npm ci --include=dev
           npm audit --audit-level=moderate
           # Newer npm provenance attestations can outpace the npm CLI bundled
