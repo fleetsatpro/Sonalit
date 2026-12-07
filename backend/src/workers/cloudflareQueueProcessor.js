@@ -16,6 +16,7 @@ const { query, globalQuery } = require('../config/database');
 const guardianJobs = require('../routes/guardian');
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
+const scheduledJobs = require('./cloudflareScheduledJobs');
 
 async function processDeviceJob(job) {
   if (job.name === 'device:ping') {
@@ -116,6 +117,7 @@ async function processQueueJob(queueName, message) {
         });
       }
       if (job.name === 'scheduledRecount') return handleScheduledRecount();
+      if (job.name === 'convoy:eod-finalization') return scheduledJobs.runCfoEodFinalization();
       throw new Error(`Unsupported convoy report job: ${job.name}`);
     case 'sonalit-convoy-archive':
       if (job.name === 'generateArchive') return handleGenerateArchive(job.data);
@@ -128,6 +130,14 @@ async function processQueueJob(queueName, message) {
     case 'sonalit-knox':
       return processKnoxJob(job);
     case 'sonalit-intelligence':
+      if (job.name === 'system:partition-roll') return scheduledJobs.runPartitionRoll();
+      if (job.name === 'system:partition-archive') return scheduledJobs.runPartitionArchive();
+      if (job.name === 'system:risk-zone-refresh') return scheduledJobs.runRiskZoneStatsRefresh();
+      if (job.name === 'system:risk-osint') return scheduledJobs.runRiskOsintSweep();
+      if (job.name === 'system:gdpr-purge') return scheduledJobs.runGdprPurge();
+      if (job.name === 'system:sync-retention') return scheduledJobs.runSyncRetention();
+      if (job.name === 'system:sjm-daily-reports') return scheduledJobs.runSjmDailyReports();
+      if (job.name === 'system:cds-intelligence-scan') return scheduledJobs.runCdsIntelligenceScan();
       if (job.name === 'intelligence:cycle') return cycle('cloudflare-cron');
       if (job.name === 'intelligence:spatial') return evaluateSpatialEye('cloudflare-cron');
       if (job.name === 'intelligence:publication-recovery') return runPublicationRecovery('cloudflare-cron');

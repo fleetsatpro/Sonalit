@@ -91,6 +91,7 @@ function ensureApp(env, context) {
       JWT_SECRET: jwtSecret,
       GUARDIAN_ORG_TOKEN: env.GUARDIAN_ORG_TOKEN || "",
       GUARDIAN_REQUIRE_ENROLLMENT_CODE: env.GUARDIAN_REQUIRE_ENROLLMENT_CODE || "false",
+      SJM_REPORT_SCHEDULER_ORG_IDS: env.SJM_REPORT_SCHEDULER_ORG_IDS || "",
       METRICS_TOKEN: metricsToken,
       CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       FRONTEND_URL: env.FRONTEND_URL || "https://sonalit.com",
@@ -507,15 +508,29 @@ async function scheduled(event, env, ctx) {
   }, { contentType: "json" });
 
   if (event.cron === "*/2 * * * *") {
+    const now = new Date(event.scheduledTime);
+    const minute = now.getUTCMinutes();
+    const hour = now.getUTCHours();
+    const weekday = now.getUTCDay();
+
     tasks.push(send(env.DEVICE_QUEUE, "device:heartbeat_check"));
     tasks.push(send(env.DEVICE_QUEUE, "guardian:dms-monitor"));
-    if (new Date(event.scheduledTime).getUTCMinutes() % 10 === 0) {
+    if (minute % 10 === 0) {
       tasks.push(send(env.DEVICE_QUEUE, "guardian:command-expiry"));
+      tasks.push(send(env.INTELLIGENCE_QUEUE, "system:risk-zone-refresh"));
     }
+    if (minute === 0) tasks.push(send(env.INTELLIGENCE_QUEUE, "system:partition-roll"));
+    if (minute === 0 && hour % 2 === 0) tasks.push(send(env.INTELLIGENCE_QUEUE, "system:risk-osint"));
+    if (hour === 3 && minute === 0) tasks.push(send(env.INTELLIGENCE_QUEUE, "system:partition-archive"));
+    if (hour === 3 && minute === 40) tasks.push(send(env.INTELLIGENCE_QUEUE, "system:sync-retention"));
+    if (weekday === 0 && hour === 4 && minute === 0) tasks.push(send(env.INTELLIGENCE_QUEUE, "system:gdpr-purge"));
   }
   if (event.cron === "*/15 * * * *") {
     tasks.push(send(env.CONVOY_REPORT_QUEUE, "scheduledRecount"));
+    tasks.push(send(env.CONVOY_REPORT_QUEUE, "convoy:eod-finalization"));
     tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:publication-recovery"));
+    tasks.push(send(env.INTELLIGENCE_QUEUE, "system:cds-intelligence-scan"));
+    tasks.push(send(env.INTELLIGENCE_QUEUE, "system:sjm-daily-reports"));
     // Client Pulse dispatch is operator-triggered; this generic maintenance cron never emits report emails.
   }
   if (event.cron === "*/30 * * * *") tasks.push(send(env.INTELLIGENCE_QUEUE, "intelligence:cycle"));

@@ -446,4 +446,29 @@ describe('tenant isolation regression guards', () => {
     expect(agents).toContain('const maxPeriodAgeHours=Math.max(24,Math.min(720,Number(options.maxPeriodAgeHours||process.env.INTEL_PUBLICATION_RECOVERY_MAX_AGE_HOURS)||48));');
   });
 
+
+  test('Cloudflare Worker runs backend schedules through native Cron and Queues, not node-cron', () => {
+    const app = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+    const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
+    const processor = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareQueueProcessor.js'), 'utf8');
+    const jobs = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareScheduledJobs.js'), 'utf8');
+    expect(app).toContain("process.env.NODE_ENV !== 'test' && !isCloudflareRuntime");
+    expect(app).not.toMatch(/if \(!process\.env\.GENERATE_OPENAPI && process\.env\.NODE_ENV !== 'test'\)\s*\ntry\s*\{\s*const cron = require\(["']node-cron/);
+    for (const name of [
+      'system:partition-roll', 'system:partition-archive', 'system:risk-zone-refresh',
+      'system:risk-osint', 'system:gdpr-purge', 'system:sync-retention',
+      'system:sjm-daily-reports', 'system:cds-intelligence-scan'
+    ]) {
+      expect(worker).toContain(name);
+      expect(processor).toContain(name);
+    }
+    expect(processor).toContain("job.name === 'convoy:eod-finalization'");
+    for (const fn of [
+      'runPartitionRoll', 'runPartitionArchive', 'runCfoEodFinalization',
+      'runRiskZoneStatsRefresh', 'runRiskOsintSweep', 'runGdprPurge',
+      'runSyncRetention', 'runSjmDailyReports', 'runCdsIntelligenceScan'
+    ]) expect(jobs).toContain(fn);
+    expect(worker).toContain('SJM_REPORT_SCHEDULER_ORG_IDS: env.SJM_REPORT_SCHEDULER_ORG_IDS || ""');
+  });
+
 });
