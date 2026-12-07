@@ -13,6 +13,7 @@ function bucketAlias(bucket) {
   if (!bucket) return null;
   if (bucket === 'sonalit-sjm-private-evidence' || bucket === process.env.SJM_R2_BUCKET) return 'sjm';
   if (bucket === 'sonalit-convoy-photos' || bucket === process.env.R2_BUCKET) return 'convoy';
+  if (bucket === 'sonalit-intelligence-publications' || bucket === process.env.R2_INTELLIGENCE_BUCKET) return 'intelligence';
   return null;
 }
 

@@ -54,6 +54,9 @@ describe('ultra publication PDF invariants',()=>{
     expect(s).toContain("bucket:'intelligence',key,ttlSeconds:120,fileName:'sonalit-intelligence-publication.pdf',download:false");
     expect(s).toContain("'x-sonalit-internal-key':proxy.secret");
     expect(s).toContain("process.env.R2_INTELLIGENCE_BUCKET");
+    const proxy = fs.readFileSync(path.join(__dirname, '../src/utils/r2ProxyBootstrap.cjs'), 'utf8');
+    expect(proxy).toContain("bucket === 'sonalit-intelligence-publications' || bucket === process.env.R2_INTELLIGENCE_BUCKET");
+    expect(proxy).toContain("return 'intelligence'");
     const worker=fs.readFileSync(path.join(__dirname,'../../cloudflare/worker.mjs'),'utf8');
     expect(worker).toContain('env.INTELLIGENCE_PUBLICATIONS');
     expect(worker).toContain('"intelligence"');
