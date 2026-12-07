@@ -42,7 +42,9 @@ requireMatch(
   scheduledStart >= 0 && scheduledGuard > scheduledStart && scheduledStandby > scheduledGuard && scheduledDbCheck > scheduledStandby
 );
 
-const cronBlock = config.match(/crons\\s*=\\s*\\[([\\s\\S]*?)\\]/m)?.[1] || "";
+const cronStart = config.indexOf("crons = [");
+const cronEnd = cronStart >= 0 ? config.indexOf("]", cronStart) : -1;
+const cronBlock = cronStart >= 0 && cronEnd > cronStart ? config.slice(cronStart, cronEnd + 1) : "";
 const configuredCrons = [...cronBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 const expectedCrons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"];
 requireMatch(
@@ -95,7 +97,7 @@ for (const [key, value] of Object.entries(previousRuntimeEnv)) {
 
 requireMatch(
   'queue consumer entrypoint delegates to the guarded batch processor',
-  /async queue\\(batch, env\\)\\s*\\{\\s*return processBatch\\(batch, env\\);/m.test(worker)
+  worker.includes("async queue(batch, env) {") && worker.includes("return processBatch(batch, env);")
 );
 
 for (const secretName of ['JWT_SECRET', 'CENTRIFUGO_API_KEY', 'CENTRIFUGO_TOKEN_HMAC_SECRET']) {
