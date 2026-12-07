@@ -892,6 +892,24 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       }
       const orgId = officerRes.rows[0].org_id;
 
+      const claimEnrollmentCodeForDevice = async () => {
+        if (!enrollmentCredential || !orgId ||
+            String(enrollmentCredential.org_id) !== String(orgId)) return false;
+        const claim = await globalQuery(
+          `UPDATE enrollment_codes
+              SET used_at = COALESCE(used_at, NOW()), used_device_id = $2
+            WHERE id = $1
+              AND org_id = $3
+              AND (
+                (used_at IS NULL AND expires_at > NOW())
+                OR used_device_id = $2
+              )
+            RETURNING id`,
+          [enrollmentCredential.id, device_id, orgId]
+        );
+        return claim.rows.length > 0;
+      };
+
       // Dedup: return existing if already enrolled with this android device id
       const existing = await globalQuery(
         `SELECT id, token, status, org_id FROM guardian_devices
@@ -928,6 +946,17 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       // which silently discarded the device's entire position history and
       // flipped the officer to "NO FIX YET" until the fork caught up.
       if (officerRes.rows[0].device_id) {
+        const linkedDevice = await globalQuery(
+          `SELECT android_id FROM guardian_devices
+            WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL
+            LIMIT 1`,
+          [officerRes.rows[0].device_id, orgId]
+        );
+        const priorAndroidId = linkedDevice.rows[0]?.android_id;
+        if (linkedDevice.rows[0] && priorAndroidId !== device_id &&
+            !(await claimEnrollmentCodeForDevice())) {
+          return res.status(403).json({ error: 'A valid one-time code is required to move Guardian enrollment to different hardware.' });
+        }
         const adopt = await globalQuery(
           `UPDATE guardian_devices
               SET android_id = $2,
@@ -953,25 +982,9 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         }
       }
 
-      // A new device needs an active one-time code for the same tenant as
-      // the officer badge. Claim it atomically and bind it to this Android ID.
-      if (!enrollmentCredential || String(enrollmentCredential.org_id) !== String(orgId)) {
+      // Fresh hardware needs an active one-time code scoped to the badge tenant.
+      if (!(await claimEnrollmentCodeForDevice())) {
         return res.status(403).json({ error: 'A valid, unused organisation enrollment code is required for a new device.' });
-      }
-      const codeClaim = await globalQuery(
-        `UPDATE enrollment_codes
-            SET used_at = COALESCE(used_at, NOW()), used_device_id = $2
-          WHERE id = $1
-            AND org_id = $3
-            AND (
-              (used_at IS NULL AND expires_at > NOW())
-              OR used_device_id = $2
-            )
-          RETURNING id`,
-        [enrollmentCredential.id, device_id, orgId]
-      );
-      if (!codeClaim.rows.length) {
-        return res.status(403).json({ error: 'Enrollment code has expired or has already been used by another device.' });
       }
 
       // New enrollment — omit org_id when null so the column DEFAULT fires
