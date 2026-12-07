@@ -182,12 +182,32 @@ jobs:
               console.log(JSON.stringify({
                 http_status: process.env.DOWNLOAD_HTTP_STATUS,
                 hasHubTitle: html.includes("Sonalit App Hub"),
-                hasSonalitField: html.includes("Sonalit Field"),
+                hasAppGrid: html.includes('id="app-grid"'),
+                hasReleaseScript: html.includes("/download/release.js"),
                 hasDownloadCatalog: html.includes("/download/catalog.json")
               }, null, 2));
               if (process.env.DOWNLOAD_HTTP_STATUS !== "200" ||
                   !html.includes("Sonalit App Hub") ||
-                  !html.includes("Sonalit Field")) process.exit(1);
+                  !html.includes('id="app-grid"') ||
+                  !html.includes("/download/release.js")) process.exit(1);
+            });
+          '
+          release_file="$(mktemp)"
+          release_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$release_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download/release.js)"
+          release_js="$(cat "$release_file")"
+          rm -f "$release_file"
+          printf '%s' "$release_js" | RELEASE_HTTP_STATUS="$release_code" node -e '
+            let source = "";
+            process.stdin.on("data", chunk => source += chunk);
+            process.stdin.on("end", () => {
+              console.log(JSON.stringify({
+                http_status: process.env.RELEASE_HTTP_STATUS,
+                hasFieldApp: source.includes("Sonalit Field"),
+                hasHandoverApp: source.includes("Sonalit Handover")
+              }, null, 2));
+              if (process.env.RELEASE_HTTP_STATUS !== "200" ||
+                  !source.includes("Sonalit Field") ||
+                  !source.includes("Sonalit Handover")) process.exit(1);
             });
           '
           catalog_file="$(mktemp)"
