@@ -376,9 +376,9 @@ describe('tenant isolation regression guards', () => {
     const manifest = fs.readFileSync(path.join(__dirname, '../../guardian-agent-apk/AndroidManifest.xml'), 'utf8');
     expect(api).toContain("api.post('/guardian/enrollment-codes', d)");
     expect(page).toContain('guardianAPI.enrollmentCodeCreate({ expires_in_minutes: 60 })');
-    expect(page).toContain('enrollment_code: enrollment.code');
+    expect(page).toContain('navigator.clipboard.writeText(enrollment.code)');
     expect(page).toContain("const enrollmentUrl = 'sonalit://guardian/enroll'");
-    expect(page).toContain('COPY QUICK-ENROLL CONFIG');
+    expect(page).toContain('COPY ONE-TIME CODE');
     expect(android).toContain('getQueryParameter("enrollment_code")');
     expect(android).toContain('applyEnrollmentDeepLink(getIntent())');
     expect(manifest).toContain('android:scheme="fleetops" android:host="enroll"');
