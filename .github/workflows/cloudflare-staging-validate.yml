@@ -170,3 +170,31 @@ jobs:
                   health.partitions_ok !== true) process.exit(1);
             });
           '
+
+      - name: Production frontend API proxy smoke test
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --write-out '\\n%{http_code}' https://sonalit.com/api/v1/auth/me)"
+          http_code="$(printf '%s\\n' "$response" | tail -n 1)"
+          body="$(printf '%s\\n' "$response" | sed '$d')"
+          printf '%s' "$body" | API_HTTP_STATUS="$http_code" node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let payload;
+              try { payload = JSON.parse(raw); }
+              catch {
+                console.error("Production frontend API proxy returned non-JSON:", raw.slice(0, 1000));
+                process.exit(1);
+                return;
+              }
+              console.log(JSON.stringify({
+                http_status: process.env.API_HTTP_STATUS,
+                response_keys: Object.keys(payload)
+              }, null, 2));
+              // /auth/me is protected; 401 proves the request reached the API auth
+              // middleware without needing or exposing a user credential.
+              if (process.env.API_HTTP_STATUS !== "401") process.exit(1);
+            });
+          '
