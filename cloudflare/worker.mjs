@@ -75,6 +75,7 @@ async function ensureApp(env) {
     databaseUrl.hostname = databaseUrl.hostname.replace(/-pooler(?=\.)/i, "");
     Object.assign(process.env, {
       NODE_ENV: "production",
+      SONALIT_RUNTIME_PLATFORM: "cloudflare",
       PORT: String(API_PORT),
       DATABASE_URL: databaseUrl.toString(),
       PG_POOL_MAX: "2",
