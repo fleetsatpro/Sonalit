@@ -8,6 +8,7 @@ workers_dev = true
 NODE_ENV = "production"
 PORT = "3000"
 SONALIT_STANDBY = "true"
+SONALIT_STANDBY_OVERRIDE = "false"
 SONALIT_CRON_STANDBY = "true"
 DISABLE_REDIS = "true"
 ENABLE_INPROCESS_WORKERS = "false"
