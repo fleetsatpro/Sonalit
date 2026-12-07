@@ -168,6 +168,39 @@ jobs:
             });
           '
 
+      - name: Production login database lookup smoke test
+        if: github.event_name == 'pull_request'
+        run: |
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error --location --max-time 30 --output "$response_file" --write-out "%{http_code}" \
+            --header "Content-Type: application/json" \
+            --data '{"email":"runtime-probe@invalid.example","password":"not-a-real-password"}' \
+            https://sonalit.com/api/v1/auth/login)"
+          body="$(cat "$response_file")"
+          rm -f "$response_file"
+          printf '%s' "$body" | LOGIN_HTTP_STATUS="$http_code" node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let payload;
+              try { payload = JSON.parse(raw); }
+              catch {
+                console.error("Login lookup returned non-JSON:", raw.slice(0, 1000));
+                process.exit(1);
+                return;
+              }
+              console.log(JSON.stringify({
+                http_status: process.env.LOGIN_HTTP_STATUS,
+                error: payload.error || null
+              }, null, 2));
+              // This dummy address is reserved for testing. A 401 proves the
+              // restricted runtime role successfully called the tenant-safe
+              // login lookup. A DB/function/permission error returns 5xx.
+              if (process.env.LOGIN_HTTP_STATUS !== "401" ||
+                  payload.error !== "Invalid credentials") process.exit(1);
+            });
+          '
+
       - name: Download hub content smoke test
         if: github.event_name == 'pull_request'
         run: |
