@@ -24,6 +24,14 @@ async function getSecret(env, name) {
   return secretStore(env).getSecret(name);
 }
 
+function requireWorkerSecret(env, name) {
+  const value = env[name];
+  if (typeof value !== "string" || value.trim().length < 32) {
+    throw new Error(`Required Cloudflare Worker secret ${name} is missing or too short; refusing to generate a replacement`);
+  }
+  return value;
+}
+
 export class SonalitSecrets extends DurableObject {
   async getSecret(name) {
     if (typeof name !== "string" || !/^[A-Z0-9_]{1,64}$/.test(name)) throw new Error("Invalid Sonalit secret name");
@@ -45,11 +53,14 @@ async function ensureApp(env) {
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL secret is not configured");
   if (appInitPromise) return appInitPromise;
   appInitPromise = (async () => {
-    const [jwtSecret, queueSecret, centrifugoApiKey, centrifugoTokenSecret, metricsToken, r2ProxySecret] = await Promise.all([
-      getSecret(env, "JWT_SECRET"),
+    // These three values are identity/control-plane credentials from the
+    // existing deployment. Never replace them with new random keys: doing so
+    // would invalidate sessions or break the realtime control plane.
+    const jwtSecret = requireWorkerSecret(env, "JWT_SECRET");
+    const centrifugoApiKey = requireWorkerSecret(env, "CENTRIFUGO_API_KEY");
+    const centrifugoTokenSecret = requireWorkerSecret(env, "CENTRIFUGO_TOKEN_HMAC_SECRET");
+    const [queueSecret, metricsToken, r2ProxySecret] = await Promise.all([
       getSecret(env, "QUEUE_INGEST_SECRET"),
-      getSecret(env, "CENTRIFUGO_API_KEY"),
-      getSecret(env, "CENTRIFUGO_TOKEN_HMAC_SECRET"),
       getSecret(env, "METRICS_TOKEN"),
       getSecret(env, "R2_PROXY_SECRET"),
     ]);
