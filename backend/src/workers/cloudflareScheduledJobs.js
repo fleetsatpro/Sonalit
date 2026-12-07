@@ -220,9 +220,16 @@ async function runCdsIntelligenceScan() {
   for (const { org_id: orgId } of rows) {
     if (!orgId) continue;
     try {
-      const count = await withOrg(orgId, (client) =>
-        runIntelligenceScan((sql, params) => client.query(sql, params), orgId),
-      );
+      const count = await withOrg(orgId, async (client) => {
+        // Cloudflare Queue delivery is at-least-once. Claim the per-tenant scan
+        // in the transaction before making AI calls or inserting alerts.
+        const claim = await client.query(
+          'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired',
+          [`cds-intelligence-scan:${orgId}`],
+        );
+        if (!claim.rows[0]?.acquired) return 0;
+        return runIntelligenceScan((sql, params) => client.query(sql, params), orgId);
+      });
       inserted += Number(count || 0);
     } catch (error) {
       logger.warn(`CDS intelligence scan failed org=${orgId}: ${error.message}`);
