@@ -4,7 +4,7 @@ const { globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
 
-const PARTITION_TABLES = ['gps_logs', 'audit_logs', 'outbox'];
+const PARTITION_TABLES = ['cds_gps_history'];
 
 async function runPartitionRoll() {
   const result = await globalQuery(
