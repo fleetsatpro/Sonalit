@@ -22,7 +22,6 @@ overrides:
   '@fastify/busboy': 3.2.1
 
 patchedDependencies:
-  iconv-lite@0.6.3: patches/iconv-lite@0.6.3.patch
   iconv-lite@0.7.2: patches/iconv-lite@0.7.2.patch
 
 allowBuilds:
