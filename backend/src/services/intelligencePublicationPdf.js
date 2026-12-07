@@ -574,7 +574,93 @@ async function buildPdf(publication, events, images){
   return done;
 }
 
-async function getR2Client(){const {R2_ACCOUNT_ID,R2_ACCESS_KEY,R2_SECRET_KEY}=process.env;if(!(R2_ACCOUNT_ID&&R2_ACCESS_KEY&&R2_SECRET_KEY))return null;return new S3Client({region:'auto',endpoint:`https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,credentials:{accessKeyId:R2_ACCESS_KEY,secretAccessKey:R2_SECRET_KEY}})}
+async function getR2Client(){
+  const {R2_ACCOUNT_ID,R2_ACCESS_KEY,R2_SECRET_KEY}=process.env;
+  if(!(R2_ACCOUNT_ID&&R2_ACCESS_KEY&&R2_SECRET_KEY))return null;
+  return new S3Client({region:'auto',endpoint:`https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,credentials:{accessKeyId:R2_ACCESS_KEY,secretAccessKey:R2_SECRET_KEY}});
+}
+
+function getR2ProxyConfig(){
+  const base=String(process.env.R2_PROXY_URL||'').replace(/\\/+$/,'');
+  const secret=String(process.env.R2_PROXY_SECRET||'');
+  return base&&secret?{base,secret}:null;
+}
+
+async function createR2ProxyCapability(operation,payload){
+  const proxy=getR2ProxyConfig();
+  if(!proxy)return null;
+  const response=await fetch(proxy.base+'/presign-'+operation,{
+    method:'POST',
+    headers:{'content-type':'application/json','x-sonalit-internal-key':proxy.secret},
+    body:JSON.stringify(payload)
+  });
+  if(!response.ok){
+    const detail=(await response.text().catch(()=>'' )).slice(0,300);
+    throw new Error('R2 '+operation+' capability failed: HTTP '+response.status+(detail?' '+detail:''));
+  }
+  const capability=await response.json();
+  if(!capability?.url)throw new Error('R2 '+operation+' capability did not return a URL');
+  return capability;
+}
+
+async function putPublicationPdfObject(key,pdf){
+  if(getR2ProxyConfig()){
+    const capability=await createR2ProxyCapability('upload',{
+      bucket:'intelligence',key,mimeType:'application/pdf',ttlSeconds:300,
+      fileName:'sonalit-intelligence-publication.pdf'
+    });
+    const headers={...(capability.required_headers||{}),'Content-Type':'application/pdf'};
+    const response=await fetch(capability.url,{method:'PUT',headers,body:pdf});
+    if(!response.ok)throw new Error('R2 intelligence PDF upload failed: HTTP '+response.status+' '+(await response.text().catch(()=>'' )).slice(0,300));
+    return {etag:response.headers.get('etag')||null,contentLength:pdf.length};
+  }
+  const client=await getR2Client();
+  const bucket=process.env.R2_INTELLIGENCE_BUCKET;
+  if(!client||!bucket)throw new Error('Private intelligence R2 storage is not configured');
+  await client.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:pdf,ContentType:'application/pdf',CacheControl:'private, no-store'}));
+  return {contentLength:pdf.length};
+}
+
+async function getPublicationPdfDownloadUrl(key,filename,download=false){
+  if(getR2ProxyConfig()){
+    const capability=await createR2ProxyCapability('download',{
+      bucket:'intelligence',key,ttlSeconds:300,fileName:filename,download
+    });
+    return capability.url;
+  }
+  const client=await getR2Client();
+  const bucket=process.env.R2_INTELLIGENCE_BUCKET;
+  if(!client||!bucket)throw new Error('Private intelligence R2 storage is not configured');
+  const command=new GetObjectCommand({Bucket:bucket,Key:key,...(download?{ResponseContentType:'application/pdf',ResponseContentDisposition:`attachment; filename="${filename}"`}:{ResponseContentType:'application/pdf'})});
+  return getSignedUrl(client,command,{expiresIn:300});
+}
+
+async function getPublicationPdfObjectStream(key){
+  if(getR2ProxyConfig()){
+    const capability=await createR2ProxyCapability('download',{
+      bucket:'intelligence',key,ttlSeconds:120,fileName:'sonalit-intelligence-publication.pdf',download:false
+    });
+    const response=await fetch(capability.url);
+    if(!response.ok){
+      const error=new Error('Intelligence PDF object read failed: HTTP '+response.status);
+      error.name=response.status===404?'NoSuchKey':'R2ProxyError';
+      error.$metadata={httpStatusCode:response.status};
+      throw error;
+    }
+    return {
+      body:response.body,
+      contentLength:Number(response.headers.get('content-length'))||undefined,
+      etag:response.headers.get('etag')||undefined,
+      lastModified:response.headers.get('last-modified')||undefined
+    };
+  }
+  const client=await getR2Client();
+  const bucket=process.env.R2_INTELLIGENCE_BUCKET;
+  if(!client||!bucket)throw new Error('Private intelligence R2 storage is not configured');
+  const object=await client.send(new GetObjectCommand({Bucket:bucket,Key:key}));
+  if(!object.Body)throw new Error('Publication PDF object is empty');
+  return {body:object.Body,contentLength:object.ContentLength,etag:object.ETag,lastModified:object.LastModified};
+}
 async function fetchImages(rows,researchSources=[]){
   const candidates=[];
   for(const row of rows||[]){
@@ -645,14 +731,13 @@ async function renderAndStorePublicationPdfUnsafe(orgId, publicationId){
     const observationRows=[];for(const e of events){for(const o of e.observations||[])observationRows.push(o)}
     const researchSources=(Array.isArray(publication.body?.incident_dossiers)?publication.body.incident_dossiers:[]).flatMap(e=>Array.isArray(e?.research_sources)?e.research_sources:[]);
     const images=await fetchImages(observationRows,researchSources); const pdf=await buildProfessionalPdf(publication,events,images);
-    const r2=await getR2Client(); if(!r2)throw new Error('R2 not configured'); const bucket=process.env.R2_BUCKET; if(!bucket)throw new Error('R2_BUCKET not configured');
     const safe=(String(publication.country_code)+'-'+String(publication.publication_type)+'-'+new Date(publication.period_start).toISOString().slice(0,10)).replace(/[^A-Z0-9._-]/gi,'-');
     const pdfVersion=Number(publication.pdf_version)||1;
     const keyPrefix='intelligence-publications/'+orgId+'/'+safe+'-r'+PDF_RENDERER_VERSION+'-v'+pdfVersion+'-';
     // Immutable attempt-specific keys stop an expired worker overwriting the
     // object produced by the current lease holder.
     const key=keyPrefix+claimToken+'.pdf';
-    await r2.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:pdf,ContentType:'application/pdf',CacheControl:'private, max-age=0'}));
+    await putPublicationPdfObject(key,pdf);
     const {rows:[completed]}=await query(
       "UPDATE intel_publications SET pdf_status='ready',pdf_key=$3,pdf_url=NULL,pdf_generated_at=NOW(),pdf_error=NULL," +
       "body=jsonb_set(COALESCE(body,'{}'::jsonb),'{generator}'," +
@@ -689,10 +774,8 @@ async function getPublicationPdfAccessUrlUnsafe(orgId,publicationId,{download=fa
   const {rows:[row]}=await query('SELECT pdf_key,body FROM intel_publications WHERE id=$1 AND org_id=$2 AND status=\'published\' AND pdf_status=\'ready\' LIMIT 1',[publicationId,orgId]);
   if(!row?.pdf_key)throw new Error('Publication PDF is not ready');
   if(String(row.body?.generator?.pdf_renderer_version||'')!==PDF_RENDERER_VERSION)throw Object.assign(new Error('Publication PDF is stale and awaiting regeneration'),{code:'publication_pdf_stale'});
-  const r2=await getR2Client(); if(!r2)throw new Error('R2 not configured');
-  const bucket=process.env.R2_BUCKET; if(!bucket)throw new Error('R2_BUCKET not configured');
   const filename=('sonalit-'+String(publicationId)+'.pdf').replace(/[^A-Za-z0-9._-]/g,'-');
-  return getSignedUrl(r2,new GetObjectCommand({Bucket:bucket,Key:row.pdf_key,...(download?{ResponseContentType:'application/pdf',ResponseContentDisposition:`attachment; filename="${filename}"`}: {})}),{expiresIn:300});
+  return getPublicationPdfDownloadUrl(row.pdf_key,filename,download);
 }
 
 async function generateMissingPublicationPdfsUnsafe(orgId,limit=3){const {rows}=await query("SELECT id FROM intel_publications WHERE org_id=$1 AND status='published' AND (pdf_status='not_requested' OR pdf_status IS NULL OR (pdf_status='failed' AND (pdf_error LIKE 'Publication PDF object not found%' OR updated_at < NOW()-INTERVAL '30 minutes')) OR (pdf_status='generating' AND updated_at < NOW()-INTERVAL '30 minutes') OR (pdf_status='ready' AND COALESCE(body->'generator'->>'pdf_renderer_version','') <> $2)) ORDER BY COALESCE(pdf_generated_at,published_at,created_at) ASC NULLS FIRST LIMIT $3",[orgId,PDF_RENDERER_VERSION,limit]);const out=[];for(const r of rows){try{out.push(await renderAndStorePublicationPdfUnsafe(orgId,r.id))}catch(error){out.push({status:'failed',publication_id:r.id,error:error.message})}}return out;}
@@ -734,12 +817,8 @@ async function getPublicationPdfObjectUnsafe(orgId,publicationId){
   const {rows:[row]}=await query("SELECT pdf_key,body FROM intel_publications WHERE id=$1 AND org_id=$2 AND status='published' AND pdf_status='ready' LIMIT 1",[publicationId,orgId]);
   if(!row?.pdf_key)throw new Error('Publication PDF is not ready');
   if(String(row.body?.generator?.pdf_renderer_version||'')!==PDF_RENDERER_VERSION)throw Object.assign(new Error('Publication PDF is stale and awaiting regeneration'),{code:'publication_pdf_stale'});
-  const r2=await getR2Client(); if(!r2)throw new Error('R2 not configured');
-  const bucket=process.env.R2_BUCKET; if(!bucket)throw new Error('R2_BUCKET not configured');
   try{
-    const object=await r2.send(new GetObjectCommand({Bucket:bucket,Key:row.pdf_key}));
-    if(!object.Body)throw new Error('Publication PDF object is empty');
-    return {body:object.Body,contentLength:object.ContentLength,etag:object.ETag,lastModified:object.LastModified};
+    return await getPublicationPdfObjectStream(row.pdf_key);
   }catch(error){
     const status=error?.$metadata?.httpStatusCode;
     if(status===404||error?.name==='NoSuchKey'||error?.name==='NotFound'){
