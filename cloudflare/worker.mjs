@@ -555,7 +555,7 @@ export default {
         }, { status: 503, headers: { "cache-control": "no-store" } });
       }
       try {
-        await ensureApp(env, context);
+        await ensureApp(env, ctx);
         const apiResponse = await handleAsNodeRequest(API_PORT, new Request("http://sonalit.internal/health"));
         const api = await apiResponse.json().catch(() => ({}));
         const realtimeResponse = await env.REALTIME.getByName("global").fetch(new Request("https://realtime/health"));
@@ -583,7 +583,7 @@ export default {
     }
     if (!env.DATABASE_URL) return Response.json({ error: "database_not_configured" }, { status: 503 });
     try {
-      await ensureApp(env, context);
+      await ensureApp(env, ctx);
       return handleAsNodeRequest(API_PORT, request);
     } catch (error) {
       console.error("Sonalit API initialization failed", error);
