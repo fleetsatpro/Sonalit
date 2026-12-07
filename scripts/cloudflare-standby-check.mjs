@@ -112,7 +112,7 @@ requireMatch(
 
 requireMatch(
   'queue consumers activate only through an explicit false override',
-  /SONALIT_STANDBY_OVERRIDE\\s*=\\s*"false"/.test(config)
+  /SONALIT_STANDBY_OVERRIDE\s*=\s*"false"/.test(config)
 );
 
 requireMatch(
