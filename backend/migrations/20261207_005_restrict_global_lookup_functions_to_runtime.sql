@@ -51,7 +51,4 @@ GRANT EXECUTE ON FUNCTION public.sonalit_claim_enrollment_code(text) TO sonalit_
 GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) TO sonalit_cf_runtime;
 GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) TO sonalit_cf_runtime;
 GRANT SELECT ON public.sonalit_active_convoys TO sonalit_cf_runtime;
-
-INSERT INTO public.schema_migrations(filename)
-VALUES ('20261207_005_restrict_global_lookup_functions_to_runtime.sql')
-ON CONFLICT(filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
