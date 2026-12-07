@@ -782,7 +782,7 @@ function EnrollmentModal({ onClose }) {
   }).toString();
   const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(enrollmentUrl);
 
-  const apiBase = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\\/api\\/v1\\/?$/, '');
+  const apiBase = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/api\/v1\/?$/, '');
   const apkUrl = apiBase + '/api/v1/guardian/apk/download';
 
   const copyEnrollmentConfig = async () => {

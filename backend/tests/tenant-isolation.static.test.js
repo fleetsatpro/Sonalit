@@ -383,4 +383,13 @@ describe('tenant isolation regression guards', () => {
     expect(manifest).toContain('android:scheme="fleetops" android:host="enroll"');
   });
 
+  test('Guardian officer recovery stays within the device tenant and only uses unique badge/name fallback', () => {
+    const migration = fs.readFileSync(path.join(__dirname, '../migrations/20261207_011_guardian_officer_badge_fallback.sql'), 'utf8');
+    expect(migration).toContain('f.device_id = p_device_id AND f.org_id = v_device_org');
+    expect(migration).toContain('lower(btrim(f.badge_number)) = lower(btrim(p_badge))');
+    expect(migration).toContain('lower(btrim(f.name)) = lower(btrim(p_badge))');
+    expect(migration).toContain('IF v_count <> 1 THEN RETURN; END IF;');
+    expect(migration).toContain('RETURN QUERY SELECT v_id, v_device_org;');
+  });
+
 });
