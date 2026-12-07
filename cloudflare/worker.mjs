@@ -69,16 +69,18 @@ async function ensureApp(env) {
       getSecret(env, "R2_PROXY_SECRET"),
     ]);
     const base = env.WORKER_BASE_URL || "https://sonalit-api-container-staging.griffinonyari.workers.dev";
-    // Neon pooler connections were timing out on Worker TCP reads. Reuse the same
-    // secret but target the direct Neon endpoint; the small per-isolate pool below
-    // keeps connection count bounded while avoiding the transaction pooler hop.
-    const databaseUrl = new URL(env.DATABASE_URL);
-    databaseUrl.hostname = databaseUrl.hostname.replace(/-pooler(?=\.)/i, "");
+    // Cloudflare Workers cannot use a conventional outbound PostgreSQL TCP
+    // pool. Hyperdrive provides the Worker-compatible pooled connection endpoint,
+    // backed by the least-privilege Neon runtime role.
+    const databaseUrl = env.HYPERDRIVE?.connectionString;
+    if (!databaseUrl) throw new Error("HYPERDRIVE binding is required for Cloudflare PostgreSQL access");
     Object.assign(process.env, {
       NODE_ENV: "production",
       SONALIT_RUNTIME_PLATFORM: "cloudflare",
+      CLOUDFLARE_WORKERS: "true",
+      RUNTIME_PROVIDER: "cloudflare-workers",
       PORT: String(API_PORT),
-      DATABASE_URL: databaseUrl.toString(),
+      DATABASE_URL: databaseUrl,
       PG_POOL_MAX: "2",
       PG_IDLE_TIMEOUT_MS: "30000",
       PG_CONNECTION_TIMEOUT_MS: "20000",
