@@ -26,8 +26,11 @@ async function getSecret(env, name) {
 
 function requireWorkerSecret(env, name) {
   const value = env[name];
-  if (typeof value !== "string" || value.trim().length < 32) {
-    throw new Error(`Required Cloudflare Worker secret ${name} is missing or too short; refusing to generate a replacement`);
+  // Centrifugo documents http_api.key as an arbitrary non-empty string; only
+  // the JWT signing secrets require cryptographic-strength 32-character values.
+  const minimumLength = name === "CENTRIFUGO_API_KEY" ? 1 : 32;
+  if (typeof value !== "string" || value.trim().length < minimumLength) {
+    throw new Error(`Required Cloudflare Worker secret ${name} is missing or shorter than ${minimumLength} characters; refusing to generate a replacement`);
   }
   return value;
 }
