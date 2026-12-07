@@ -111,6 +111,11 @@ requireMatch(
 );
 
 requireMatch(
+  'queue consumers activate only through an explicit false override',
+  /SONALIT_STANDBY_OVERRIDE\\s*=\\s*"false"/.test(config)
+);
+
+requireMatch(
   'new Cloudflare Worker deployments keep scheduled workloads paused independently',
   /SONALIT_CRON_STANDBY\s*=\s*"true"/.test(config)
 );
