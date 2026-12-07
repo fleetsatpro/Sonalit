@@ -86,6 +86,7 @@ async function ensureApp(env) {
       METRICS_TOKEN: metricsToken,
       CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       FRONTEND_URL: env.FRONTEND_URL || "https://sonalit.com",
+      PORTAL_URL: env.PORTAL_URL || env.FRONTEND_URL || "https://sonalit.com",
       SONALIT_STANDBY: isStandby(env) ? "true" : "false",
       SONALIT_QUEUE_PROVIDER: "cloudflare",
       SONALIT_QUEUE_INGEST_URL: base + "/__internal/queue",
