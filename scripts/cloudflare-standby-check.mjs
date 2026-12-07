@@ -45,4 +45,23 @@ for (const secretName of ['JWT_SECRET', 'CENTRIFUGO_API_KEY', 'CENTRIFUGO_TOKEN_
   );
 }
 
+for (const optionalServiceSecret of [
+  'FIREBASE_PROJECT_ID',
+  'FIREBASE_CLIENT_EMAIL',
+  'FIREBASE_PRIVATE_KEY',
+  'RESEND_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENROUTER_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'MISTRAL_API_KEY',
+  'GROQ_API_KEY',
+  'GOOGLE_AI_API_KEY',
+]) {
+  requireMatch(
+    `service credential ${optionalServiceSecret} is forwarded only when explicitly configured`,
+    worker.includes(`${optionalServiceSecret}: env.${optionalServiceSecret} || ""`) ||
+      worker.includes(`${optionalServiceSecret}: env.${optionalServiceSecret} || "false"`)
+  );
+}
+
 if (process.exitCode) process.exit(process.exitCode);
