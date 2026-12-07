@@ -79,6 +79,8 @@ jobs:
       - name: JavaScript syntax checks
         run: |
           node --check cloudflare/worker.mjs
+          node --check cloudflare/requestLifecycle.mjs
+          node --check scripts/cloudflare-request-lifecycle-check.mjs
           node --check scripts/cloudflare-standby-check.mjs
           node --check backend/src/routes/guardian.js
           node --check backend/src/routes/guardianCfo.js
@@ -100,6 +102,8 @@ jobs:
           node --check backend/src/workers/resendEmailWorker.js
       - name: Standby safety regression test
         run: node scripts/cloudflare-standby-check.mjs
+      - name: Worker request lifecycle regression test
+        run: node scripts/cloudflare-request-lifecycle-check.mjs
       - name: Tenant isolation regression tests
         run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js
       - name: Deploy validated staging Worker
