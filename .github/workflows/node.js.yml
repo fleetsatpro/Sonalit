@@ -124,9 +124,7 @@ jobs:
         env:
           NODE_OPTIONS: ""
         run: |
-          # Refresh only within the declared semver ranges; this lockfile currently
-          # resolves vulnerable transitive build tools (cross-spawn, glob, minimatch, tar).
-          npm install --package-lock-only --ignore-scripts --no-audit
+          # Use the checked-in patched lockfile as the source of truth.
           npm ci --include=dev
           npm audit --audit-level=moderate
           # Newer npm provenance attestations can outpace the npm CLI bundled
@@ -146,33 +144,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - name: Commit validated Guardian Convoy lockfile to this recovery branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/cloudflare-container-runtime-20261206'
-        env:
-          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apps/guardian-convoy/package-lock.json
-          if git diff --cached --quiet; then
-            echo "Guardian Convoy lockfile already current."
-            exit 0
-          fi
-          git commit -m "chore: lock patched Guardian Convoy dependencies"
-          # CI can run alongside other branch updates. Rebase this narrowly scoped
-          # lockfile commit onto the latest branch tip instead of losing it to a
-          # non-fast-forward race. Never force-push over another contributor's work.
-          for attempt in 1 2 3 4 5; do
-            git fetch origin "${BRANCH_NAME}"
-            git rebase FETCH_HEAD
-            if git push origin "HEAD:${BRANCH_NAME}"; then
-              exit 0
-            fi
-            echo "Branch moved during lockfile push (attempt ${attempt}); retrying after fetch/rebase."
-          done
-          echo "::error::Could not publish the validated Guardian Convoy lockfile after five safe rebase attempts."
-          exit 1
-
       # The web package owns unit and contract tests for offline queues, auth,
       # health indicators, and feature capability claims. Typecheck/build alone
       # does not execute these behavioural regressions.
@@ -191,17 +162,12 @@ jobs:
           DATABASE_URL: ""
       - name: Prepare Cloudflare runtime roles in isolated CI database
         run: |
+          set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
-          BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_app') THEN
-              CREATE ROLE sonalit_app NOLOGIN;
-            END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
-              CREATE ROLE sonalit_cf_runtime NOLOGIN;
-            END IF;
-          END
-          $;
+          SELECT 'CREATE ROLE sonalit_app NOLOGIN'
+          WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_app')\gexec
+          SELECT 'CREATE ROLE sonalit_cf_runtime NOLOGIN'
+          WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime')\gexec
           GRANT sonalit_app TO sonalit_cf_runtime;
           SQL
         env:
