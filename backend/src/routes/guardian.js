@@ -839,17 +839,48 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
   try {
     // ── v4 format (Guardian Agent APK) ──────────────────────────────────────
     if (!req.body.org_token && req.body.operator_code) {
-      const { device_id, operator_code, platform, fcm_token, app_version } = req.body;
+      const { device_id, operator_code, platform, fcm_token, app_version, enrollment_code } = req.body;
       if (!device_id || !operator_code) {
         return res.status(400).json({ error: 'device_id and operator_code are required' });
       }
 
-      // Find org via field officer badge number
-      // (field_officers has no soft-delete column — a delete is a hard DELETE, see field-officers.js)
+      // The one-time console-issued code establishes the tenant before the
+      // badge is resolved. A consumed code is accepted only for the same
+      // Android ID, allowing safe pending-approval retries.
+      const normalizedEnrollmentCode = typeof enrollment_code === 'string'
+        ? enrollment_code.trim().toUpperCase()
+        : '';
+      let enrollmentCredential = null;
+      if (normalizedEnrollmentCode) {
+        const credentialRes = await globalQuery(
+          `SELECT id, org_id, used_at, used_device_id
+             FROM enrollment_codes
+            WHERE code = $1
+              AND org_id IS NOT NULL
+              AND (
+                (used_at IS NULL AND expires_at > NOW())
+                OR used_device_id = $2
+              )
+            LIMIT 1`,
+          [normalizedEnrollmentCode, device_id]
+        );
+        enrollmentCredential = credentialRes.rows[0] || null;
+      }
+
+      // When the code is available, resolve the badge inside its tenant.
+      // Without it, only the existing-device fast paths may proceed, and a
+      // duplicate badge across organisations is rejected as ambiguous.
       const officerRes = await globalQuery(
-        `SELECT id, org_id, device_id FROM field_officers WHERE badge_number = $1 LIMIT 1`,
-        [operator_code]
+        enrollmentCredential
+          ? `SELECT id, org_id, device_id FROM field_officers
+               WHERE badge_number = $1 AND org_id = $2 LIMIT 2`
+          : `SELECT id, org_id, device_id FROM field_officers
+               WHERE badge_number = $1 LIMIT 2`,
+        enrollmentCredential ? [operator_code, enrollmentCredential.org_id] : [operator_code]
       );
+      if (officerRes.rows.length > 1) {
+        return res.status(409).json({ error: 'Badge number is ambiguous across organisations. Use a valid organisation enrollment code.' });
+      }
       // A mistyped/unknown badge number used to fall through silently: the
       // INSERT below still ran with org_id NULL (the column DEFAULT fires),
       // creating a device no admin's org view could ever see — the officer
@@ -920,6 +951,25 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
             command_signing_secret: COMMAND_SIGNING_SECRET,
           });
         }
+      }
+
+      // A new device needs an active one-time code for the same tenant as
+      // the officer badge. Claim it atomically and bind it to this Android ID.
+      if (!enrollmentCredential || String(enrollmentCredential.org_id) !== String(orgId)) {
+        return res.status(403).json({ error: 'A valid, unused organisation enrollment code is required for a new device.' });
+      }
+      const codeClaim = await globalQuery(
+        `UPDATE enrollment_codes
+            SET used_at = NOW(), used_device_id = $2
+          WHERE id = $1
+            AND org_id = $3
+            AND used_at IS NULL
+            AND expires_at > NOW()
+          RETURNING id`,
+        [enrollmentCredential.id, device_id, orgId]
+      );
+      if (!codeClaim.rows.length) {
+        return res.status(403).json({ error: 'Enrollment code has expired or has already been used by another device.' });
       }
 
       // New enrollment — omit org_id when null so the column DEFAULT fires
