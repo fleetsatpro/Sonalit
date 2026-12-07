@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const worker = fs.readFileSync(new URL('../cloudflare/worker.mjs', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
 const runtimeFence = fs.readFileSync(new URL('../backend/src/utils/runtimeFenceBootstrap.js', import.meta.url), 'utf8');
+const portalAuth = fs.readFileSync(new URL('../backend/src/routes/portalAuth.js', import.meta.url), 'utf8');
 
 function requireMatch(label, condition) {
   if (!condition) {
@@ -69,6 +70,16 @@ requireMatch(
 requireMatch(
   'Cloudflare portal magic-link origin falls back to the trusted HTTPS frontend origin',
   worker.includes('PORTAL_URL: env.PORTAL_URL || env.FRONTEND_URL || "https://sonalit.com"')
+);
+
+requireMatch(
+  'portal magic-link origin falls back to the already configured HTTPS frontend origin',
+  portalAuth.includes("process.env.PORTAL_URL || process.env.FRONTEND_URL || ''")
+);
+
+requireMatch(
+  'portal transactional sender uses the verified sonalit.com domain',
+  portalAuth.includes("SONALIT <noreply@sonalit.com>")
 );
 
 requireMatch(
