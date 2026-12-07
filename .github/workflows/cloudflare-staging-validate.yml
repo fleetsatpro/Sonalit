@@ -142,10 +142,10 @@ jobs:
       - name: Production frontend API proxy smoke test
         if: github.event_name == 'pull_request'
         run: |
-          set -euo pipefail
-          response="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --write-out '\\n%{http_code}' https://sonalit.com/api/v1/auth/me)"
-          http_code="$(printf '%s\\n' "$response" | tail -n 1)"
-          body="$(printf '%s\\n' "$response" | sed '$d')"
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://sonalit.com/api/v1/auth/me)"
+          body="$(cat "$response_file")"
+          rm -f "$response_file"
           printf '%s' "$body" | API_HTTP_STATUS="$http_code" node -e '
             let raw = "";
             process.stdin.on("data", chunk => raw += chunk);
@@ -170,10 +170,10 @@ jobs:
       - name: Production download hub smoke test
         if: github.event_name == 'pull_request'
         run: |
-          set -euo pipefail
-          response="$(curl --silent --show-error --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: text/html" --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --write-out '\\n%{http_code}' https://get.sonalit.com/)"
-          http_code="$(printf '%s\\n' "$response" | tail -n 1)"
-          body="$(printf '%s\\n' "$response" | sed '$d')"
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error --location --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: text/html" --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://get.sonalit.com/)"
+          body="$(cat "$response_file")"
+          rm -f "$response_file"
           printf '%s' "$body" | DOWNLOAD_HTTP_STATUS="$http_code" node -e '
             let html = "";
             process.stdin.on("data", chunk => html += chunk);
