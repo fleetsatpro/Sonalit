@@ -2,6 +2,7 @@ import fs from 'node:fs';
 
 const worker = fs.readFileSync(new URL('../cloudflare/worker.mjs', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+const runtimeFence = fs.readFileSync(new URL('../backend/src/utils/runtimeFenceBootstrap.js', import.meta.url), 'utf8');
 
 function requireMatch(label, condition) {
   if (!condition) {
@@ -31,6 +32,25 @@ requireMatch(
 requireMatch(
   'standby staging config has no active cron trigger declaration',
   !/^\s*crons\s*=\s*\[/m.test(config)
+);
+
+const maintenanceCronStart = worker.indexOf('if (event.cron === "*/15 * * * *")');
+const maintenanceCronEnd = worker.indexOf('if (event.cron === "*/30 * * * *")', maintenanceCronStart);
+requireMatch(
+  '15-minute maintenance cron does not enqueue historical Client Pulse sends',
+  maintenanceCronStart >= 0 && maintenanceCronEnd > maintenanceCronStart &&
+    !worker.slice(maintenanceCronStart, maintenanceCronEnd).includes('"client-pulse:run"')
+);
+
+requireMatch(
+  'Cloudflare backend environment is explicitly identified',
+  worker.includes('SONALIT_RUNTIME_PLATFORM: "cloudflare"')
+);
+
+requireMatch(
+  'Cloudflare runtime bypasses Node-only child-process fence bootstrap',
+  runtimeFence.includes('const isCloudflareRuntime') &&
+    runtimeFence.includes('isCloudflareRuntime || isStandby')
 );
 
 requireMatch(
