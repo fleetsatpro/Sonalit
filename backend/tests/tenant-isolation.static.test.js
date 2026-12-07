@@ -552,4 +552,15 @@ describe('tenant isolation regression guards', () => {
     expect(scan.indexOf('pg_try_advisory_xact_lock')).toBeLessThan(scan.indexOf('runIntelligenceScan('));
   });
 
+
+  test('Cloudflare imports of the Intelligence queue processor do not start request-owned leader loops or timers', () => {
+    const worker = fs.readFileSync(path.join(__dirname, '../src/workers/worker.intelligence.js'), 'utf8');
+    expect(worker).toContain("if (require.main === module && !isCloudflareRuntime)");
+    expect(worker).toContain("process.env.CLOUDFLARE_WORKERS === 'true'");
+    expect(worker).toContain("module.exports = { cycle, evaluateSpatialEye, runPublicationRecovery, runPublicationBoundary }");
+    expect(worker).toContain('const { startFabricHydration } = require');
+    // Standalone Node workers retain the leader bootstrap; Worker requests use
+    // exported one-shot handlers called by Cloudflare Cron/Queue events.
+  });
+
 });
