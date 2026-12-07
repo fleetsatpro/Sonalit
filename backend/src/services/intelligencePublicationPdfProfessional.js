@@ -1,6 +1,6 @@
 'use strict';
 
-const PDFDocument = require('pdfkit');
+const PDFDocument = require('../utils/pdfkit');
 const sharp = require('sharp');
 const { cleanPublicationText, dedupeSources: dedupePublicationSources, uniqueStrings } = require('../utils/publicationQuality');
 
