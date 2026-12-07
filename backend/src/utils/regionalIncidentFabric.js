@@ -24,15 +24,14 @@ const EA_COUNTRIES={
 };
 const EA_CODES=Object.keys(EA_COUNTRIES);
 const isCloudflareRuntime=process.env.CLOUDFLARE_WORKERS==='true'||process.env.RUNTIME_PROVIDER==='cloudflare-workers'||process.env.SONALIT_RUNTIME_PROVIDER==='cloudflare-workers';
-const sourceRotationCursors=new Map();
 function rotateSources(items,limit,key){
   if(!Array.isArray(items)||!items.length||limit<=0)return[];
   const count=Math.min(items.length,limit);
   if(!isCloudflareRuntime)return items.slice(0,count);
-  const start=sourceRotationCursors.get(key)||0;
-  const selected=Array.from({length:count},(_,offset)=>items[(start+offset)%items.length]);
-  sourceRotationCursors.set(key,(start+count)%items.length);
-  return selected;
+  // A deterministic half-hour bucket survives isolate eviction and Queue retries.
+  const bucket=Math.floor(Date.now()/(30*60*1000));
+  const start=(bucket*count)%items.length;
+  return Array.from({length:count},(_,offset)=>items[(start+offset)%items.length]);
 }
 const xmlParser=new XMLParser({ignoreAttributes:true});
 
