@@ -76,7 +76,4 @@ WITH CHECK (
      AND u.deleted_at IS NULL
  )
 );
-
-INSERT INTO public.schema_migrations(filename)
-VALUES ('20261207_008_refresh_token_rls_and_auth_lookups.sql')
-ON CONFLICT(filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
