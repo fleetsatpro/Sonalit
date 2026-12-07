@@ -563,4 +563,19 @@ describe('tenant isolation regression guards', () => {
     // exported one-shot handlers called by Cloudflare Cron/Queue events.
   });
 
+
+  test('Cloudflare Node HTTP adapter has a listening Express server and initialized Queue adapters', () => {
+    const app = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+    const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
+    const start = app.indexOf('// ─── Start server');
+    const startBlock = app.slice(start);
+    expect(startBlock).toContain("if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')");
+    expect(startBlock).toContain('createQueues();');
+    expect(startBlock).toContain('server.listen(PORT');
+    expect(startBlock).not.toContain("&& !isCloudflareRuntime");
+    expect(worker).toContain('handleAsNodeRequest(API_PORT, request)');
+    expect(worker).toContain('appModule.server.listening');
+    expect(worker).toContain('appModule.server.once("listening", resolve)');
+  });
+
 });
