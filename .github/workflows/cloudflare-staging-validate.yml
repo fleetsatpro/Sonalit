@@ -240,6 +240,29 @@ jobs:
             exit 1
           fi
 
+      - name: Production realtime WebSocket handshake smoke test
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        run: |
+          set -euo pipefail
+          headers="$(mktemp)"
+          set +e
+          curl --silent --show-error --http1.1 --max-time 3 --output /dev/null --dump-header "$headers" \
+            --header "Connection: Upgrade" \
+            --header "Upgrade: websocket" \
+            --header "Sec-WebSocket-Version: 13" \
+            --header "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+            --header "Origin: https://sonalit.com" \
+            https://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket
+          curl_status="$?"
+          set -e
+          status_line="$(head -n 1 "$headers" | tr -d '\r')"
+          rm -f "$headers"
+          printf 'curl_exit=%s\nstatus_line=%s\n' "$curl_status" "$status_line"
+          if [[ ! "$status_line" =~ ^HTTP/1\.[01]\ 101 ]]; then
+            echo "::error::Realtime endpoint did not complete a WebSocket upgrade"
+            exit 1
+          fi
+
       - name: Download hub content smoke test
         if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
         run: |
