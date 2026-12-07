@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { isStandby } from "./standby.mjs";
 import { handleAsNodeRequest } from "cloudflare:node";
 export { SonalitRealtime } from "./realtime.mjs";
 
@@ -85,7 +86,7 @@ async function ensureApp(env) {
       METRICS_TOKEN: metricsToken,
       CORS_ORIGINS: env.CORS_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       FRONTEND_URL: env.FRONTEND_URL || "https://sonalit.com",
-      SONALIT_STANDBY: env.SONALIT_STANDBY || "true",
+      SONALIT_STANDBY: isStandby(env) ? "true" : "false",
       SONALIT_QUEUE_PROVIDER: "cloudflare",
       SONALIT_QUEUE_INGEST_URL: base + "/__internal/queue",
       SONALIT_QUEUE_INGEST_SECRET: queueSecret,
@@ -447,7 +448,7 @@ async function handleCentrifugoApi(request, env, path) {
 }
 
 async function processBatch(batch, env) {
-  if (String(env.SONALIT_STANDBY || "").toLowerCase() === "true") {
+  if (isStandby(env)) {
     for (const message of batch.messages) message.retry({ delaySeconds: 300 });
     console.info("[Sonalit] Standby mode: queue batch deferred", batch.queue, batch.messages.length);
     return;
@@ -481,7 +482,7 @@ async function processBatch(batch, env) {
 }
 
 async function scheduled(event, env, ctx) {
-  if (String(env.SONALIT_STANDBY || "").toLowerCase() === "true") {
+  if (isStandby(env)) {
     console.info("[Sonalit] Standby mode: scheduled jobs intentionally paused");
     return;
   }
@@ -561,7 +562,7 @@ export default {
         return Response.json({
           ...api,
           status: healthy ? "ok" : "degraded",
-          background_jobs: !queueBindingsReady ? "unavailable" : (String(env.SONALIT_STANDBY || "").toLowerCase() === "true" ? "configured_standby" : "configured"),
+          background_jobs: !queueBindingsReady ? "unavailable" : (isStandby(env) ? "configured_standby" : "configured"),
           realtime: realtimeResponse.ok ? "ok" : "unavailable",
           timestamp: new Date().toISOString(),
         }, { status: healthy ? 200 : 503, headers: { "cache-control": "no-store" } });
