@@ -30,6 +30,8 @@ permissions:
 
 jobs:
   build:
+    permissions:
+      contents: write
     # Playwright's pinned Chromium build is not supported on Ubuntu 26.04 yet.
     runs-on: ubuntu-24.04
 
@@ -143,6 +145,21 @@ jobs:
           path: apps/guardian-convoy/package-lock.json
           if-no-files-found: error
           retention-days: 3
+
+      - name: Commit validated Guardian Convoy lockfile to this recovery branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/cloudflare-container-runtime-20261206'
+        env:
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/guardian-convoy/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Guardian Convoy lockfile already current."
+            exit 0
+          fi
+          git commit -m "chore: lock patched Guardian Convoy dependencies"
+          git push origin "HEAD:${BRANCH_NAME}"
 
       # The web package owns unit and contract tests for offline queues, auth,
       # health indicators, and feature capability claims. Typecheck/build alone
