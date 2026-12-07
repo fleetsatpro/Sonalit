@@ -56,5 +56,12 @@
       "@commitlint/config-conventional"
     ]
   },
-  "prettier": "@sonalit/prettier-config"
+  "prettier": "@sonalit/prettier-config",
+  "pnpm": {
+    "overrides": {
+      "engine.io": "^6.6.13",
+      "ws": "^8.23.1",
+      "websocket-driver": "^0.8.3"
+    }
+  }
 }
