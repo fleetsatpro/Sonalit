@@ -54,7 +54,4 @@ REVOKE ALL ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) FROM PUBLIC
 REVOKE ALL ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) TO sonalit_cf_runtime,sonalit_app;
 GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) TO sonalit_cf_runtime,sonalit_app;
-
-INSERT INTO public.schema_migrations(filename)
-VALUES ('20261207_003_guardian_tenant_lookup_functions.sql')
-ON CONFLICT (filename) DO NOTHING;
+-- The db-migrate.js runner records this migration after its transaction commits.
