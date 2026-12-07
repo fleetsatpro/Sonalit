@@ -10,6 +10,17 @@ const xmlParser=new XMLParser({ignoreAttributes:true});
 const TIMEOUT_MS=20000,MAX_ITEMS=50;
 let gdeltCooldownUntil=0,gdeltLastRequestAt=0;
 const GDELT_MIN_INTERVAL_MS=15000,GDELT_COOLDOWN_MS=10*60*1000;
+const isCloudflareRuntime=process.env.CLOUDFLARE_WORKERS==='true'||process.env.RUNTIME_PROVIDER==='cloudflare-workers'||process.env.SONALIT_RUNTIME_PROVIDER==='cloudflare-workers';
+const providerRotationCursors=new Map();
+function rotateProviders(items,limit,key){
+  if(!Array.isArray(items)||!items.length||limit<=0)return[];
+  const count=Math.min(items.length,limit);
+  if(!isCloudflareRuntime)return items.slice(0,count);
+  const start=providerRotationCursors.get(key)||0;
+  const selected=Array.from({length:count},(_,offset)=>items[(start+offset)%items.length]);
+  providerRotationCursors.set(key,(start+count)%items.length);
+  return selected;
+}
 function sha256(v){return crypto.createHash('sha256').update(String(v||'')).digest('hex');}
 function clean(v,n=5000){return String(v||'').replace(/\s+/g,' ').trim().slice(0,n);}
 function timeoutFetch(url,options={}){return fetch(url,{...options,signal:AbortSignal.timeout(TIMEOUT_MS)});}
@@ -83,22 +94,21 @@ async function fetchRss(url){
 }
 function buildQuery(watchlists){const terms=[];for(const w of watchlists){const t=w.target||{};if(w.watch_type==='keyword'&&t.keyword)terms.push(t.keyword);if(w.watch_type==='topic'&&t.query)terms.push(t.query);if(w.watch_type==='country'&&t.country)terms.push(t.country);if(w.watch_type==='region'&&t.region)terms.push(t.region);if(w.watch_type==='entity'&&t.name)terms.push(t.name);}const u=[...new Set(terms.map(clean).filter(Boolean))].slice(0,12);return u.length?`(${u.map(t=>`\"${t.replace(/\"/g,'')}\"`).join(' OR ')})`:'(Africa OR Kenya OR Tanzania OR Uganda OR Rwanda OR DRC OR Somalia OR Ethiopia OR Sudan OR conflict OR security OR transport)';}
 function defaultRssFeeds(){return[{provider:'rss',name:'BBC World RSS',endpoint:'https://feeds.bbci.co.uk/news/world/rss.xml',url:'https://feeds.bbci.co.uk/news/world/rss.xml',reliability:82},{provider:'rss',name:'DW World RSS',endpoint:'https://rss.dw.com/rdf/rss-en-world',url:'https://rss.dw.com/rdf/rss-en-world',reliability:80},{provider:'rss',name:'Al Jazeera RSS',endpoint:'https://www.aljazeera.com/xml/rss/all.xml',url:'https://www.aljazeera.com/xml/rss/all.xml',reliability:78}];}
-async function collectForOrg(orgId){return runWithOrgContext(orgId, async () => {const{rows:watchlists}=await query(`SELECT name,watch_type,target FROM intel_watchlists WHERE org_id=$1 AND active=true ORDER BY updated_at DESC LIMIT 100`,[orgId]);const q=buildQuery(watchlists);const adapters=[];adapters.push({provider:'gdelt',name:'GDELT Global News',endpoint:'https://api.gdeltproject.org/api/v2/doc/doc',reliability:72,run:()=>fetchGdelt(q)});for(const f of defaultRssFeeds())adapters.push({...f,run:()=>fetchRss(f.url)});if(process.env.X_BEARER_TOKEN||process.env.TWITTER_BEARER_TOKEN)adapters.push({provider:'x',name:'X Recent Search',endpoint:'https://api.x.com/2/tweets/search/recent',reliability:45,run:()=>fetchX(q)});let pages=[];try{pages=JSON.parse(process.env.RISK_INTEL_FACEBOOK_PAGES||'[]');}catch{}for(const p of Array.isArray(pages)?pages.slice(0,20):[])if(p?.page_id)adapters.push({provider:'facebook',name:`Facebook Page ${p.page_id}`,endpoint:`page:${p.page_id}`,reliability:Number(p.reliability)||48,run:()=>fetchFacebook(p)});const configuredFeedUrls=new Set(adapters.filter(a=>a.provider==='rss').map(a=>String(a.endpoint||a.url||'').trim().toLowerCase()).filter(Boolean));
-  let configuredFeedCount=0;
+async function collectForOrg(orgId){return runWithOrgContext(orgId, async () => {const{rows:watchlists}=await query(`SELECT name,watch_type,target FROM intel_watchlists WHERE org_id=$1 AND active=true ORDER BY updated_at DESC LIMIT 100`,[orgId]);const q=buildQuery(watchlists);const adapters=[];adapters.push({provider:'gdelt',name:'GDELT Global News',endpoint:'https://api.gdeltproject.org/api/v2/doc/doc',reliability:72,run:()=>fetchGdelt(q)});for(const f of rotateProviders(defaultRssFeeds(),isCloudflareRuntime?1:3,'default-rss'))adapters.push({...f,run:()=>fetchRss(f.url)});if(process.env.X_BEARER_TOKEN||process.env.TWITTER_BEARER_TOKEN)adapters.push({provider:'x',name:'X Recent Search',endpoint:'https://api.x.com/2/tweets/search/recent',reliability:45,run:()=>fetchX(q)});let pages=[];try{pages=JSON.parse(process.env.RISK_INTEL_FACEBOOK_PAGES||'[]');}catch{}for(const p of rotateProviders(Array.isArray(pages)?pages:[],isCloudflareRuntime?1:20,'facebook-pages'))if(p?.page_id)adapters.push({provider:'facebook',name:`Facebook Page ${p.page_id}`,endpoint:`page:${p.page_id}`,reliability:Number(p.reliability)||48,run:()=>fetchFacebook(p)});const configuredFeedUrls=new Set(adapters.filter(a=>a.provider==='rss').map(a=>String(a.endpoint||a.url||'').trim().toLowerCase()).filter(Boolean));
+  const configuredFeedCandidates=[];
   for(const rawFeeds of [process.env.INTEL_RSS_FEEDS,process.env.RISK_INTEL_EXTRA_RSS_FEEDS]){
     if(!String(rawFeeds||'').trim())continue;
     let feeds;
     try{feeds=JSON.parse(rawFeeds)}catch(_){logger.warn('Collection Fabric: configured RSS feeds contain invalid JSON; one feed list was skipped.');continue;}
-    if(!Array.isArray(feeds))continue;
-    for(const feed of feeds){
-      if(!feed?.url||configuredFeedCount>=30)continue;
-      const endpoint=String(feed.url).trim();
-      const key=endpoint.toLowerCase();
-      if(!endpoint||configuredFeedUrls.has(key))continue;
-      configuredFeedUrls.add(key);
-      configuredFeedCount++;
-      adapters.push({...feed,provider:'rss',name:feed.name||('RSS '+endpoint),endpoint,reliability:Number(feed.reliability||feed.credibility)||60,run:()=>fetchRss(endpoint)});
-    }
+    if(Array.isArray(feeds))configuredFeedCandidates.push(...feeds);
+  }
+  for(const feed of rotateProviders(configuredFeedCandidates,isCloudflareRuntime?2:30,'configured-rss')){
+    if(!feed?.url)continue;
+    const endpoint=String(feed.url).trim();
+    const key=endpoint.toLowerCase();
+    if(!endpoint||configuredFeedUrls.has(key))continue;
+    configuredFeedUrls.add(key);
+    adapters.push({...feed,provider:'rss',name:feed.name||('RSS '+endpoint),endpoint,reliability:Number(feed.reliability||feed.credibility)||60,run:()=>fetchRss(endpoint)});
   }
   const results=[];for(const a of adapters){let runId=null,seen=0,inserted=0,duplicate=0;try{const source=await ensureSource(orgId,{...a,metadata:{query:q,...((a.country_code||a.country)?{country_hint:normalizeCountryCode(a.country_code||a.country),country_hint_authoritative:false}:{})}});runId=await startRun(orgId,source.id,{query:q,adapter:a.provider});const items=await a.run();seen=items.length;const p=await persist(orgId,source,items);inserted=p.inserted;duplicate=p.duplicate;await finishRun(runId,{status:'success',seen,inserted,duplicate,metadata:{query:q}});logger.info(`Collection Fabric: provider=${a.name} status=success seen=${seen} inserted=${inserted} duplicate=${duplicate}`);results.push({provider:a.provider,name:a.name,seen,inserted,duplicate,status:'success'});}catch(e){if(runId)await finishRun(runId,{status:seen?'partial':'failed',seen,inserted,duplicate,errors:1,errorMessage:String(e.message).slice(0,500)}).catch(()=>{});logger.warn(`Collection Fabric: provider=${a.name} status=failed seen=${seen} inserted=${inserted} error=${e.message}`);results.push({provider:a.provider,name:a.name,seen,inserted,duplicate,status:'failed',error:e.message});}}
   return{orgId,query:q,results,totalSeen:results.reduce((s,r)=>s+(r.seen||0),0),totalInserted:results.reduce((s,r)=>s+(r.inserted||0),0)};
