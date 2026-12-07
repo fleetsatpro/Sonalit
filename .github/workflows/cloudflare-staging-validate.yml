@@ -182,13 +182,13 @@ jobs:
               console.log(JSON.stringify({
                 http_status: process.env.DOWNLOAD_HTTP_STATUS,
                 hasHubTitle: html.includes("Sonalit App Hub"),
-                hasAppGrid: html.includes('id="app-grid"'),
+                hasAppGrid: html.includes("id=\"app-grid\""),
                 hasReleaseScript: html.includes("/download/release.js"),
                 hasDownloadCatalog: html.includes("/download/catalog.json")
               }, null, 2));
               if (process.env.DOWNLOAD_HTTP_STATUS !== "200" ||
                   !html.includes("Sonalit App Hub") ||
-                  !html.includes('id="app-grid"') ||
+                  !html.includes("id=\"app-grid\"") ||
                   !html.includes("/download/release.js")) process.exit(1);
             });
           '
