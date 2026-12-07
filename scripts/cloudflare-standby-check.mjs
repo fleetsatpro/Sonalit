@@ -60,8 +60,8 @@ const cronBlock = cronStart >= 0 && cronEnd > cronStart ? config.slice(cronStart
 const configuredCrons = [...cronBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 const expectedCrons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"];
 requireMatch(
-  'validated Cloudflare config keeps operational cron standby explicitly released',
-  /SONALIT_CRON_STANDBY = "false"/.test(config)
+  'validated Cloudflare config keeps operational cron standby explicitly held pending reconciliation',
+  /SONALIT_CRON_STANDBY = "true"/.test(config) && isCronStandby({ SONALIT_CRON_STANDBY: "true" }) === true
 );
 
 requireMatch(
@@ -145,9 +145,9 @@ requireMatch(
 );
 
 requireMatch(
-  'validated Worker config explicitly releases cron after queue and runtime validation',
+  'queue consumers may operate while scheduled dispatch remains paused pending reconciliation',
   /SONALIT_STANDBY_OVERRIDE\s*=\s*"false"/.test(config) &&
-    /SONALIT_CRON_STANDBY\s*=\s*"false"/.test(config)
+    /SONALIT_CRON_STANDBY\s*=\s*"true"/.test(config)
 );
 
 requireMatch(
