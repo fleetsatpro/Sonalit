@@ -67,6 +67,15 @@ jobs:
             echo 'Incompatible iconv-lite stream shim found in Worker bundle'
             exit 1
           fi
+
+      - name: Preserve complete Wrangler bundle for direct Cloudflare deployment
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonalit-cloudflare-worker-bundle
+          path: .wrangler/staging-validation/
+          if-no-files-found: error
+          retention-days: 1
       - name: JavaScript syntax checks
         run: |
           node --check cloudflare/worker.mjs
