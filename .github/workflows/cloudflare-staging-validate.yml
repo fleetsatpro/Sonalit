@@ -128,12 +128,13 @@ jobs:
                 status: health.status,
                 database: health.database,
                 redis: health.redis,
+                realtime: health.realtime,
                 background_jobs: health.background_jobs,
                 partitions_ok: health.partitions_ok,
                 error: health.error
               }, null, 2));
               if (process.env.HEALTH_HTTP_STATUS !== "200" ||
-                  health.status !== "ok" || health.database !== "ok" ||
+                  health.status !== "ok" || health.database !== "ok" || health.realtime !== "ok" ||
                   !["configured", "configured_standby"].includes(health.background_jobs) ||
                   health.partitions_ok !== true) process.exit(1);
             });
