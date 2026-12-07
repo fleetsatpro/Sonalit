@@ -189,6 +189,24 @@ jobs:
         env:
           JWT_SECRET: ci-test-jwt-secret
           DATABASE_URL: ""
+      - name: Prepare Cloudflare runtime roles in isolated CI database
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_app') THEN
+              CREATE ROLE sonalit_app NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+              CREATE ROLE sonalit_cf_runtime NOLOGIN;
+            END IF;
+          END
+          $;
+          GRANT sonalit_app TO sonalit_cf_runtime;
+          SQL
+        env:
+          DATABASE_URL: postgresql://sonalit:sonalit@localhost:5432/sonalit_test
+
       - name: Run DB migrations (CI)
         run: node scripts/db-migrate.js
         working-directory: backend
