@@ -53,8 +53,11 @@ async function ensureSource(orgId,label,endpoint,reliability=58){const {rows}=aw
 
 async function collectForOrg(orgId){
   const countryBatchSize=isCloudflareRuntime?2:6;
-  const selected=COUNTRIES.slice(cursor%COUNTRIES.length,(cursor%COUNTRIES.length)+countryBatchSize);
-  cursor=(cursor+countryBatchSize)%COUNTRIES.length;
+  const startIndex=isCloudflareRuntime
+    ? (Math.floor(Date.now()/(30*60*1000))*countryBatchSize)%COUNTRIES.length
+    : cursor%COUNTRIES.length;
+  const selected=COUNTRIES.slice(startIndex,startIndex+countryBatchSize);
+  if(!isCloudflareRuntime)cursor=(cursor+countryBatchSize)%COUNTRIES.length;
   const tasks=[];
   const familyLimit=isCloudflareRuntime?1:2;
   const domainLimit=isCloudflareRuntime?1:2;
