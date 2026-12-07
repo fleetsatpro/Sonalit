@@ -7277,6 +7277,16 @@
           }
         }
       }
+    },
+    "/internal/queue/process": {
+      "post": {
+        "operationId": "post_internal_queue_process",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   }
 }
