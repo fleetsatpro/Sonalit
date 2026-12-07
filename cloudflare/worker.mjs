@@ -406,6 +406,11 @@ async function handleCentrifugoApi(request, env, path) {
 }
 
 async function processBatch(batch, env) {
+  if (String(env.SONALIT_STANDBY || "").toLowerCase() === "true") {
+    for (const message of batch.messages) message.retry({ delaySeconds: 300 });
+    console.info("[Sonalit] Standby mode: queue batch deferred", batch.queue, batch.messages.length);
+    return;
+  }
   if (!env.DATABASE_URL) {
     for (const message of batch.messages) message.retry({ delaySeconds: 60 });
     return;
