@@ -110,10 +110,17 @@ jobs:
           http_code="$(printf '%s\n' "$response" | tail -n 1)"
           body="$(printf '%s\n' "$response" | sed '$d')"
           printf '%s' "$body" | HEALTH_HTTP_STATUS="$http_code" node -e '
-            let raw = '';
-            process.stdin.on('data', chunk => raw += chunk);
-            process.stdin.on('end', () => {
-              const health = JSON.parse(raw);
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let health;
+              try {
+                health = JSON.parse(raw);
+              } catch (error) {
+                console.error("Health endpoint returned invalid JSON:", raw.slice(0, 1000));
+                process.exit(1);
+                return;
+              }
               console.log(JSON.stringify({
                 http_status: process.env.HEALTH_HTTP_STATUS,
                 status: health.status,
@@ -123,9 +130,9 @@ jobs:
                 partitions_ok: health.partitions_ok,
                 error: health.error
               }, null, 2));
-              if (process.env.HEALTH_HTTP_STATUS !== '200' ||
-                  health.status !== 'ok' || health.database !== 'ok' ||
-                  !['configured', 'configured_standby'].includes(health.background_jobs) ||
+              if (process.env.HEALTH_HTTP_STATUS !== "200" ||
+                  health.status !== "ok" || health.database !== "ok" ||
+                  !["configured", "configured_standby"].includes(health.background_jobs) ||
                   health.partitions_ok !== true) process.exit(1);
             });
           '
