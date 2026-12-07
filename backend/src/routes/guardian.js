@@ -634,11 +634,21 @@ async function runPanicEscalationJob() {
 
       for (const row of due.rows) {
         const nextLevel = row.escalation_level + 1;
-        await runWithOrgContext(orgId, () => query(
-          `UPDATE panic_events SET escalation_level = $2, escalated_at = NOW()
-           WHERE id = $1 AND org_id = $3`,
-          [row.id, nextLevel, orgId]
+        // Queue delivery is at-least-once. Atomically claim this escalation
+        // transition before publishing or notifying so concurrent/retried
+        // messages cannot emit the same tier twice.
+        const claim = await runWithOrgContext(orgId, () => query(
+          `UPDATE panic_events
+              SET escalation_level = $2, escalated_at = NOW()
+            WHERE id = $1
+              AND org_id = $3
+              AND escalation_level = $4
+              AND resolved_at IS NULL
+              AND acknowledged_at IS NULL
+          RETURNING id`,
+          [row.id, nextLevel, orgId, row.escalation_level]
         ));
+        if (!claim.rows.length) continue;
 
         publish(`org#${row.org_id}`, {
           type: 'panic_escalated',
