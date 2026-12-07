@@ -38,4 +38,11 @@ requireMatch(
   /async queue\(batch, env\)\s*\{\s*return processBatch\(batch, env\);/m.test(worker)
 );
 
+for (const secretName of ['JWT_SECRET', 'CENTRIFUGO_API_KEY', 'CENTRIFUGO_TOKEN_HMAC_SECRET']) {
+  requireMatch(
+    `identity secret ${secretName} must be explicitly configured (not generated)`,
+    worker.includes(`requireWorkerSecret(env, "${secretName}")`)
+  );
+}
+
 if (process.exitCode) process.exit(process.exitCode);
