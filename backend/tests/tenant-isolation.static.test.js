@@ -578,4 +578,25 @@ describe('tenant isolation regression guards', () => {
     expect(worker).toContain('appModule.server.once("listening", resolve)');
   });
 
+
+  test('Cloudflare intelligence collection rotates bounded external source batches per Worker invocation', () => {
+    const regional = fs.readFileSync(path.join(__dirname, '../src/utils/regionalIncidentFabric.js'), 'utf8');
+    const collection = fs.readFileSync(path.join(__dirname, '../src/utils/collectionFabric.js'), 'utf8');
+    const mesh = fs.readFileSync(path.join(__dirname, '../src/utils/intelligenceNewsMesh.js'), 'utf8');
+    const wrangler = fs.readFileSync(path.join(__dirname, '../../wrangler.toml'), 'utf8');
+
+    expect(regional).toContain("rotateSources(EA_CODES,isCloudflareRuntime?2:EA_CODES.length,'x')");
+    expect(regional).toContain("rotateSources(RSS_FEEDS,isCloudflareRuntime?6:RSS_FEEDS.length,'rss')");
+    expect(regional).toContain("rotateSources(channels,isCloudflareRuntime?2:40,'telegram')");
+    expect(regional).toContain("isCloudflareRuntime?2:30,'whatsapp'");
+    expect(collection).toContain("rotateProviders(defaultRssFeeds(),isCloudflareRuntime?1:3,'default-rss')");
+    expect(collection).toContain("rotateProviders(Array.isArray(pages)?pages:[],isCloudflareRuntime?1:20,'facebook-pages')");
+    expect(collection).toContain("isCloudflareRuntime?2:30,'configured-rss'");
+    expect(mesh).toContain('const countryBatchSize=isCloudflareRuntime?2:6;');
+    expect(mesh).toContain('const familyLimit=isCloudflareRuntime?1:2;');
+    expect(mesh).toContain('const domainLimit=isCloudflareRuntime?1:2;');
+    const consumer = wrangler.slice(wrangler.indexOf('queue = "sonalit-intelligence"'));
+    expect(consumer).toContain('max_batch_size = 1');
+  });
+
 });
