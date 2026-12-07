@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { isStandby } from "./standby.mjs";
+import { isStandby, isCronStandby } from "./standby.mjs";
 import { handleAsNodeRequest } from "cloudflare:node";
 export { SonalitRealtime } from "./realtime.mjs";
 
@@ -487,8 +487,8 @@ async function processBatch(batch, env) {
 }
 
 async function scheduled(event, env, ctx) {
-  if (isStandby(env)) {
-    console.info("[Sonalit] Standby mode: scheduled jobs intentionally paused");
+  if (isStandby(env) || isCronStandby(env)) {
+    console.info("[Sonalit] Queue standby or cron standby: scheduled jobs intentionally paused");
     return;
   }
   if (!env.DATABASE_URL) {
