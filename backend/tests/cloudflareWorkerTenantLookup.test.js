@@ -42,6 +42,7 @@ describe('Cloudflare worker tenant discovery is RLS-safe', () => {
     'src/utils/riskOsint.js',
     'src/utils/regionalIncidentFabric.js',
     'src/utils/intelligenceNewsMesh.js',
+    'src/workers/worker.notification.js',
     'src/workers/worker.intelligence.js',
   ])('%s enumerates tenants through the RLS-safe registry', file => {
     const text = source(file);
