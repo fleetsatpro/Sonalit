@@ -85,12 +85,17 @@ async function resolveDevice(req) {
   // resolution happens inside an existing tenant context; globalQuery() is
   // forbidden there by design. Use the scoped query whenever context exists,
   // and reserve globalQuery() strictly for the pre-tenant bootstrap boundary.
-  const lookup = getOrgId() ? query : globalQuery;
-  const result = await lookup(
-    `SELECT * FROM field_devices
-      WHERE token_hash = $1 AND status = 'active' AND revoked_at IS NULL`,
-    [sha256(token)]
-  );
+  const tokenHash = sha256(token);
+  const result = getOrgId()
+    ? await query(
+      `SELECT * FROM field_devices
+        WHERE token_hash = $1 AND status = 'active' AND revoked_at IS NULL`,
+      [tokenHash]
+    )
+    : await globalQuery(
+      'SELECT * FROM public.sonalit_lookup_field_device_by_token($1)',
+      [tokenHash]
+    );
   return result.rows[0] || null;
 }
 
