@@ -30,8 +30,8 @@ function getRedisConnection() {
 async function withConvoyOrg(convoyId, fn) {
   if (!convoyId) throw new Error('convoy_id is required');
   const owner = await globalQuery(
-    'SELECT org_id FROM convoys WHERE id = $1 AND deleted_at IS NULL',
-    [convoyId],
+    'SELECT public.sonalit_resolve_org_id($1,$2) AS org_id',
+    ['convoy', convoyId],
   );
   const orgId = owner.rows[0]?.org_id;
   if (!orgId) throw new Error(`Convoy ${convoyId} has no tenant scope`);
