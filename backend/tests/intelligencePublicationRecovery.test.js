@@ -31,7 +31,8 @@ describe('intelligence publication autonomous recovery',()=>{
   test('PDF backlog repair runs for each tenant independently of draft recovery',()=>{
     const s=fs.readFileSync(path.join(__dirname,'../src/workers/worker.intelligence.js'),'utf8');
     expect(s).toContain('generateMissingPublicationPdfs(org.org_id,pdfBatchSize)');
-    expect(s).toContain('const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || 8)))');
+    expect(s).toContain('const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || (isCloudflareRuntime ? 1 : 8))))');
+    expect(s).toContain('INTEL_PUBLICATION_PDF_BATCH || (isCloudflareRuntime ? 1 : 8)');
     expect(s).not.toContain('const published=[]');
   });
 
