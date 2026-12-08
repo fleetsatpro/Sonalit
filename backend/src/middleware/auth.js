@@ -59,7 +59,7 @@ async function authenticate(req, res, next) {
         [userId, tenantOrgId],
       )
       : await globalQuery(
-        'SELECT id, email, name, role, status, org_id FROM users WHERE id = $1 AND deleted_at IS NULL',
+        'SELECT id, email, name, role, status, org_id FROM public.sonalit_lookup_user_for_auth($1)',
         [userId],
       );
     if (!result.rows.length) {
