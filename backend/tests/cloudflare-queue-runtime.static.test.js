@@ -41,3 +41,22 @@ describe('Cloudflare queue runtime CPU safety', () => {
     expect(wrangler).toMatch(/\[\[queues\.consumers\]\]\s*queue = "sonalit-intelligence"\s*max_batch_size = 1/);
   });
 });
+
+describe('Resend webhook runtime wiring', () => {
+  test('Cloudflare forwards the webhook signing secret to the production verifier', () => {
+    const worker = read('cloudflare/worker.mjs');
+    expect(worker).toContain('RESEND_WEBHOOK_SECRET: env.RESEND_WEBHOOK_SECRET || ""');
+  });
+
+  test('Cloudflare preserves raw request bytes for Svix signature verification', () => {
+    const app = read('backend/src/app.js');
+    const route = read('backend/src/routes/resendWebhook.js');
+    const webhookRouter = read('backend/src/routes/webhooks.js');
+    expect(app).toContain('req.rawBody = raw');
+    expect(app).toContain('app.use(cloudflareBodyParser)');
+    expect(webhookRouter).toContain("router.use('/resend', require('./resendWebhook'))");
+    expect(route).toContain('process.env.RESEND_WEBHOOK_SECRET');
+    expect(route).toContain('req.rawBody');
+    expect(route).toContain('crypto.createHmac');
+  });
+});

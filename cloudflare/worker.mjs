@@ -122,6 +122,7 @@ function ensureRuntime(env, context) {
       SJM_R2_ACCESS_KEY: "sonalit-sjm-proxy",
       SJM_R2_SECRET_KEY: "proxy-managed-not-a-real-s3-key",
       RESEND_API_KEY: env.RESEND_API_KEY || "",
+      RESEND_WEBHOOK_SECRET: env.RESEND_WEBHOOK_SECRET || "",
       RESEND_FROM_EMAIL: env.RESEND_FROM_EMAIL || "",
       RESEND_REPLY_TO: env.RESEND_REPLY_TO || "",
       FIREBASE_PROJECT_ID: env.FIREBASE_PROJECT_ID || "",
