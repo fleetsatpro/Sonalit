@@ -291,7 +291,6 @@ async function evaluateFenceTransitions(orgId, vehicleId, deviceId, fences, fix)
             severity: 'warning',
             message: `Vehicle ${vehicleId} dwelled ${dwellMinutes.toFixed(0)} min in "${fence.name}"`,
           });
-          transitions.push({ event_type: 'dwell_exceeded', geofence_id: fence.id, vehicle_id: vehicleId || null });
         }
       }
     }

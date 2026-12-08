@@ -37,7 +37,7 @@ describe('geofence state persistence without Redis', () => {
           return { rows: lastTransition ? [lastTransition] : [] };
         }
         if (/INSERT INTO public\.geofence_events/i.test(sql)) {
-          const type = sql.includes("'exit'") ? 'exit' : params[5];
+          const type = sql.includes("'exit'") ? 'exit' : sql.includes("'dwell_exceeded'") ? 'dwell_exceeded' : params[5];
           const createdAt = new Date().toISOString();
           inserted.push({ type, params });
           if (['enter', 'checkpoint_signin', 'exit'].includes(type)) {
