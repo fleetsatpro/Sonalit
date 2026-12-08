@@ -242,7 +242,7 @@ function getR2Bucket(env, name) {
 }
 
 function r2CorsHeaders(origin = "https://sonalit.com") {
-  const allowed = ["https://sonalit.com", "https://www.sonalit.com", "https://get.sonalit.com"];
+  const allowed = ["https://sonalit.com", "https://www.sonalit.com", "https://get.sonalit.com", "https://localhost", "capacitor://localhost"];
   return {
     "access-control-allow-origin": allowed.includes(origin) ? origin : "https://sonalit.com",
     "vary": "Origin",
