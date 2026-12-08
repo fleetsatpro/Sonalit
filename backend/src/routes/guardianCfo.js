@@ -480,7 +480,25 @@ router.post('/login', optionalDeviceAuth, cfoLoginLimiter, async (req, res, next
     // Before the CFO identity is known there may be no tenant context. Use the
     // explicit bootstrap query only for this pre-auth flow; once a device/org
     // is established, ordinary tenant queries remain RLS-bound.
-    const cfoQuery = req.device?.org_id ? query : globalQuery;
+    const userResult = req.device?.org_id
+      ? await query(
+          `SELECT id, name, email, role, status, org_id, password_hash
+             FROM users
+            WHERE LOWER(email) = $1
+              AND role = 'cfo'
+              AND org_id = $2
+              AND deleted_at IS NULL
+            ORDER BY created_at DESC
+            LIMIT 1`,
+          [emailClean, req.device.org_id],
+        )
+      : await globalQuery(
+          `SELECT id, name, email, role, status, org_id, password_hash
+             FROM public.sonalit_lookup_user_for_login($1)
+            WHERE role = 'cfo'
+            LIMIT 1`,
+          [emailClean],
+        );
     // cfo_login_attempts.device_id is UUID — only req.device?.id qualifies.
     // req.ip (e.g. "::ffff:100.64.0.2") is not a valid fallback key: passing it
     // here throws "invalid input syntax for type uuid", which isn't caught on
@@ -514,13 +532,6 @@ INSERT INTO cfo_login_attempts (device_id, org_id, attempts, window_start)
         }
       }
     }
-
-    const userResult = await cfoQuery(
-      `SELECT id, name, email, role, status, org_id, password_hash
-       FROM users WHERE LOWER(email) = $1 AND role = 'cfo' AND deleted_at IS NULL
-       ORDER BY created_at DESC LIMIT 1`,
-      [emailClean]
-    );
 
     const bcrypt = require('bcryptjs');
     const hashToCompare = userResult.rows[0]?.password_hash || '$2a$10$dummyhashtopreventtimingattacks00000000000';
