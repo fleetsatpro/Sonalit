@@ -198,8 +198,8 @@ async function processAlert(job) {
   }
   if (convoy_id) {
     const convoyCheck = await globalQuery(
-      'SELECT org_id FROM convoys WHERE id=$1 AND deleted_at IS NULL',
-      [convoy_id],
+      'SELECT public.sonalit_resolve_org_id($1,$2) AS org_id',
+      ['convoy', convoy_id],
     );
     const convoyOrg = convoyCheck.rows[0]?.org_id;
     if (!convoyOrg || String(convoyOrg) !== String(orgId)) {
