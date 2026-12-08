@@ -880,15 +880,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       let enrollmentCredential = null;
       if (normalizedEnrollmentCode) {
         const credentialRes = await globalQuery(
-          `SELECT id, org_id, used_at, used_device_id
-             FROM enrollment_codes
-            WHERE code = $1
-              AND org_id IS NOT NULL
-              AND (
-                (used_at IS NULL AND expires_at > NOW())
-                OR used_device_id = $2
-              )
-            LIMIT 1`,
+          'SELECT * FROM public.sonalit_lookup_enrollment_code($1, $2)',
           [normalizedEnrollmentCode, device_id]
         );
         enrollmentCredential = credentialRes.rows[0] || null;
@@ -897,14 +889,31 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       // When the code is available, resolve the badge inside its tenant.
       // Without it, only the existing-device fast paths may proceed, and a
       // duplicate badge across organisations is rejected as ambiguous.
-      const officerRes = await globalQuery(
-        enrollmentCredential
-          ? `SELECT id, org_id, device_id FROM field_officers
-               WHERE badge_number = $1 AND org_id = $2 LIMIT 2`
-          : `SELECT id, org_id, device_id FROM field_officers
-               WHERE badge_number = $1 LIMIT 2`,
-        enrollmentCredential ? [operator_code, enrollmentCredential.org_id] : [operator_code]
-      );
+      let officerRes;
+      if (enrollmentCredential) {
+        officerRes = await scopedQuery(
+          enrollmentCredential.org_id,
+          `SELECT id, org_id, device_id FROM field_officers
+             WHERE badge_number = $1 AND org_id = $2 LIMIT 2`,
+          [operator_code, enrollmentCredential.org_id]
+        );
+      } else {
+        const badgeCandidates = await globalQuery(
+          'SELECT id, org_id FROM public.sonalit_lookup_field_officer_badge($1, NULL)',
+          [operator_code]
+        );
+        if (badgeCandidates.rows.length > 1) {
+          return res.status(409).json({ error: 'Badge number is ambiguous across organisations. Use a valid organisation enrollment code.' });
+        }
+        officerRes = badgeCandidates.rows.length
+          ? await scopedQuery(
+            badgeCandidates.rows[0].org_id,
+            `SELECT id, org_id, device_id FROM field_officers
+               WHERE id = $1 AND org_id = $2 LIMIT 1`,
+            [badgeCandidates.rows[0].id, badgeCandidates.rows[0].org_id]
+          )
+          : { rows: [] };
+      }
       if (officerRes.rows.length > 1) {
         return res.status(409).json({ error: 'Badge number is ambiguous across organisations. Use a valid organisation enrollment code.' });
       }
@@ -926,7 +935,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       const claimEnrollmentCodeForDevice = async () => {
         if (!enrollmentCredential || !orgId ||
             String(enrollmentCredential.org_id) !== String(orgId)) return false;
-        const claim = await globalQuery(
+        const claim = await scopedQuery(
+          orgId,
           `UPDATE enrollment_codes
               SET used_at = COALESCE(used_at, NOW()), used_device_id = $2
             WHERE id = $1
@@ -942,7 +952,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       };
 
       // Dedup: return existing if already enrolled with this android device id
-      const existing = await globalQuery(
+      const existing = await scopedQuery(
+        orgId,
         `SELECT id, token, status, org_id FROM guardian_devices
          WHERE android_id = $1 AND org_id = $2 AND deleted_at IS NULL
          ORDER BY enrolled_at DESC LIMIT 1`,
@@ -977,7 +988,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       // which silently discarded the device's entire position history and
       // flipped the officer to "NO FIX YET" until the fork caught up.
       if (officerRes.rows[0].device_id) {
-        const linkedDevice = await globalQuery(
+        const linkedDevice = await scopedQuery(
+          orgId,
           `SELECT android_id FROM guardian_devices
             WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL
             LIMIT 1`,
@@ -989,7 +1001,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
             !(await claimEnrollmentCodeForDevice())) {
           return res.status(403).json({ error: 'A valid one-time code is required to move Guardian enrollment to different hardware.' });
         }
-        const adopt = await globalQuery(
+        const adopt = await scopedQuery(
+          orgId,
           `UPDATE guardian_devices
               SET android_id = $2,
                   fcm_token = COALESCE($3, fcm_token),
@@ -1033,7 +1046,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       const enrollSql = `INSERT INTO guardian_devices (name, android_id, fcm_token, app_version, org_id, status)
            VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING id, token, org_id`;
       enrollParams.push(orgId);
-      const { rows } = await globalQuery(enrollSql, enrollParams);
+      const { rows } = await scopedQuery(orgId, enrollSql, enrollParams);
 
       // Auto-link device to field officer (see linkOfficerDevice — retires
       // any previous device this officer had so it doesn't linger as an
