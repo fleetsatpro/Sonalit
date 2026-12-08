@@ -67,12 +67,7 @@ async function runScheduledClientPulse(now = new Date(), { recovery = false } = 
   logger.info(`CDS Client Pulse ${recovery ? 'recovery' : 'scheduled'} dispatch starting: slot=${slotKey} snapshot=${snapshotAt.toISOString()}`);
 
   try {
-    const orgs = await globalQuery(`
-      SELECT DISTINCT org_id
-      FROM users
-      WHERE org_id IS NOT NULL
-        AND deleted_at IS NULL
-    `);
+    const orgs = await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');
 
     let queued = 0, skipped = 0, failed = 0;
     for (const row of orgs.rows) {
