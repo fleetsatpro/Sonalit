@@ -194,6 +194,24 @@ ALTER FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) TO sonalit_cf_runtime;
 
+
+-- Resend's webhook is keyed by provider id before the tenant row is known.
+-- Resolve only its notification id and tenant, then continue inside withOrg.
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_email_notification_by_provider_id(p_provider_email_id text)
+RETURNS TABLE(id uuid, org_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT e.id, e.org_id
+    FROM public.email_notifications e
+   WHERE e.provider_email_id = p_provider_email_id
+   LIMIT 1
+$function$;
+
+ALTER FUNCTION public.sonalit_lookup_email_notification_by_provider_id(text) OWNER TO sonalit;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_email_notification_by_provider_id(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_email_notification_by_provider_id(text) TO sonalit_cf_runtime;
+
 -- Preserve each policy's existing roles, permissive/restrictive mode and
 -- command scope. Change only legacy direct casts of the tenant GUC.
 DO $rls_empty_scope$
