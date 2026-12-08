@@ -93,7 +93,7 @@ describe('tenant isolation regression guards', () => {
     const collection = fs.readFileSync(path.join(__dirname, '../src/utils/collectionFabric.js'), 'utf8');
     const regional = fs.readFileSync(path.join(__dirname, '../src/utils/regionalIncidentFabric.js'), 'utf8');
     expect(collection).toContain('runWithOrgContext(org_id');
-    expect(regional).toContain('globalQuery(`SELECT DISTINCT org_id FROM users');
+    expect(regional).toContain('public.sonalit_list_active_org_ids()');
     expect(regional).toContain('runWithOrgContext(orgId');
   });
 
