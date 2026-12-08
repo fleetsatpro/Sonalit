@@ -15,6 +15,7 @@ const { COMMAND_SIGNING_SECRET, signCommand } = require('../utils/commandSigning
 const captureVision = require('../utils/captureVision');
 const { getOrgId } = require('../utils/tenantContext');
 const { runWithOrgContext } = require('../utils/tenantContext');
+const { withOrg } = require('../utils/orgScopedDb');
 
 // ─── Integrity age thresholds per command type (T1.4) ────────────────────────
 const INTEGRITY_MAX_AGE = {
@@ -27,6 +28,10 @@ const INTEGRITY_MAX_AGE = {
 // ─── Config cache (60-second TTL) ────────────────────────────────────────────
 let _minApkVersionCode = 0;
 let _minApkVersionCodeExpiry = 0;
+
+async function scopedQuery(orgId, text, params) {
+  return withOrg(orgId, (client) => client.query(text, params));
+}
 
 async function getMinApkVersionCode() {
   const now = Date.now();
@@ -744,16 +749,18 @@ async function deviceAuth(req, res, next) {
 async function linkOfficerDevice(officer, deviceId) {
   const orgId = officer.org_id;
   if (!orgId) throw new Error('officer_tenant_scope_required');
-  const device = await globalQuery(
-    'SELECT id, org_id FROM guardian_devices WHERE id=$1 AND deleted_at IS NULL',
-    [deviceId],
+  const device = await scopedQuery(
+    orgId,
+    'SELECT id, org_id FROM guardian_devices WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL',
+    [deviceId, orgId],
   );
   if (!device.rows.length || !device.rows[0].org_id || String(device.rows[0].org_id) !== String(orgId)) {
     throw new Error('device_tenant_mismatch');
   }
 
   if (officer.device_id && officer.device_id !== deviceId) {
-    await globalQuery(
+    await scopedQuery(
+      orgId,
       `UPDATE guardian_devices
           SET status = 'revoked', deleted_at = NOW(), updated_at = NOW()
         WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL`,
@@ -762,7 +769,8 @@ async function linkOfficerDevice(officer, deviceId) {
     logger.info(`Retired stale device ${officer.device_id} for officer ${officer.id} (now ${deviceId}) org=${orgId}`);
   }
   if (officer.device_id !== deviceId) {
-    await globalQuery(
+    await scopedQuery(
+      orgId,
       `UPDATE field_officers SET device_id = $1, updated_at = NOW()
        WHERE id = $2 AND org_id = $3`,
       [deviceId, officer.id, orgId],
