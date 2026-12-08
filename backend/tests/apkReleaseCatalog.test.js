@@ -173,12 +173,19 @@ describe("Sonalit app-specific APK release catalogue", () => {
     expect(stale.apps.find(app => app.id === "field").downloadUrl).toContain("/download-app/field/sonalit-field-v26");
   });
 
-  test("cooldowns repeated upstream failures when no snapshot exists", async () => {
+  test("serves the verified stale snapshot and cools down repeated GitHub failures", async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error("temporary GitHub outage"));
     const { getSonalitApkCatalog } = require("../src/utils/apkReleaseCatalog");
 
-    await expect(getSonalitApkCatalog({ forceRefresh: true })).rejects.toThrow("temporary GitHub outage");
-    await expect(getSonalitApkCatalog({ forceRefresh: true })).rejects.toThrow("temporarily rate-limited");
+    const first = await getSonalitApkCatalog({ forceRefresh: true });
+    const second = await getSonalitApkCatalog({ forceRefresh: true });
+
+    expect(first.source).toBe("github-releases-fallback");
+    expect(first.stale).toBe(true);
+    expect(first.apps).toHaveLength(4);
+    expect(first.apps.every(app => app.status === "stale" && app.downloadUrl)).toBe(true);
+    expect(second.source).toBe(first.source);
+    expect(second.stale).toBe(true);
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
