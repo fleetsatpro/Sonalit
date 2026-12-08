@@ -1175,7 +1175,7 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
     if (lat != null && lng != null) {
       await query(
         `UPDATE guardian_devices
-         SET last_seen = NOW(), status = 'active',
+         SET last_seen = NOW(), last_checkin_at = NOW(), telemetry_at = NOW(), status = 'active',
              last_lat = $2, last_lng = $3, last_speed = $4,
              last_fix_at = NOW(), updated_at = NOW()
          WHERE id = $1`,
@@ -1184,11 +1184,24 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
     } else {
       await query(
         `UPDATE guardian_devices
-         SET last_seen = NOW(), status = 'active', updated_at = NOW()
+         SET last_seen = NOW(), last_checkin_at = NOW(), telemetry_at = NOW(), status = 'active', updated_at = NOW()
          WHERE id = $1`,
         [deviceId]
       );
     }
+
+    // A genuine device-authenticated heartbeat restores connectivity and
+    // closes only the automatic signal-loss alert for this same tenant/device.
+    await query(
+      `UPDATE alerts
+          SET resolved_at = COALESCE(resolved_at, NOW()), updated_at = NOW()
+        WHERE org_id = $1 AND device_id = $2
+          AND type = 'communication'
+          AND resolved_at IS NULL AND deleted_at IS NULL
+          AND metadata->>'source' = 'guardian-heartbeat'
+          AND metadata->>'eventType' = 'GUARDIAN_SIGNAL_LOST'`,
+      [req.device.org_id, deviceId]
+    );
 
     // Update FCM token if device sent one (Task 4.1)
     if (fcm_token) {
