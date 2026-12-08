@@ -58,8 +58,7 @@ describe('Field bootstrap tenant boundary', () => {
     await requireDevice(req, res, next);
 
     expect(mockGlobalQuery).toHaveBeenCalledTimes(1);
-    expect(mockGlobalQuery.mock.calls[0][0]).toMatch(/FROM field_devices/);
-    expect(mockGlobalQuery.mock.calls[0][0]).toMatch(/token_hash/);
+    expect(mockGlobalQuery.mock.calls[0][0]).toContain('sonalit_lookup_field_device_by_token($1)');
     expect(mockQuery).not.toHaveBeenCalled();
     expect(req.fieldDevice).toEqual(device);
     expect(runWithOrgContext).toHaveBeenCalledWith(device.org_id, next);
