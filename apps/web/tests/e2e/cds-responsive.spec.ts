@@ -25,7 +25,7 @@ async function prepareCds(page: Page, width: number, height: number) {
     contentType: 'application/json',
     body: JSON.stringify({ error: 'realtime_not_part_of_navigation_fixture' }),
   }));
-  await page.routeWebSocket('wss://rt.sonalit.com/**', socket => socket.close());
+  await page.routeWebSocket('wss://sonalit-api-container-staging.griffinonyari.workers.dev/**', socket => socket.close());
 
   // Navigation QA uses explicit empty/synthetic read responses only.
   // No operational data is fabricated or written. Register the fallback first:
