@@ -2,6 +2,7 @@
 
 const originalFetch = global.fetch;
 const originalGitHubToken = process.env.GITHUB_TOKEN;
+const originalQueueProvider = process.env.SONALIT_QUEUE_PROVIDER;
 
 function makeRelease(tag, name, packageId, versionName, versionCode, minSdk, publishedAt, assetName) {
   const checksum = (versionCode.toString(16).padStart(2, "0")).repeat(32).slice(0, 64);
@@ -37,6 +38,8 @@ describe("Sonalit app-specific APK release catalogue", () => {
     global.fetch = originalFetch;
     if (originalGitHubToken === undefined) delete process.env.GITHUB_TOKEN;
     else process.env.GITHUB_TOKEN = originalGitHubToken;
+    if (originalQueueProvider === undefined) delete process.env.SONALIT_QUEUE_PROVIDER;
+    else process.env.SONALIT_QUEUE_PROVIDER = originalQueueProvider;
     jest.clearAllMocks();
     jest.restoreAllMocks();
   });
@@ -193,6 +196,41 @@ describe("Sonalit app-specific APK release catalogue", () => {
     await getSonalitApkCatalog({ forceRefresh: true });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not share an in-flight release Promise across Cloudflare request contexts", async () => {
+    process.env.SONALIT_QUEUE_PROVIDER = "cloudflare";
+    const publishedAt = "2026-10-24T23:50:35Z";
+    const releases = [
+      makeRelease("sonalit-v706", "Sonalit v706", "io.sonalit.app", "1.0.706", 706, 24, publishedAt, "sonalit.apk"),
+      makeRelease("sonalit-field-v623", "Sonalit Field v623", "io.sonalit.field", "1.0.623", 623, 24, publishedAt, "sonalit-field.apk"),
+      makeRelease("sonalit-handover-v616", "Sonalit Handover v616", "io.sonalit.handover", "1.0.616", 616, 24, publishedAt, "sonalit-handover.apk"),
+      makeRelease("guardian-v1018", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, publishedAt, "app-release.apk")
+    ];
+
+    let finishFirstRequest;
+    const firstResponse = new Promise(resolve => { finishFirstRequest = resolve; });
+    global.fetch = jest.fn()
+      .mockImplementationOnce(() => firstResponse)
+      .mockResolvedValueOnce({ ok: true, json: async () => releases });
+
+    const { getSonalitApkCatalog } = require("../src/utils/apkReleaseCatalog");
+
+    // Request A starts its fetch but remains pending, as can happen when a
+    // Worker request context is retired. Request B must not await A's Promise.
+    const firstRequest = getSonalitApkCatalog({ forceRefresh: true });
+    await Promise.resolve();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    const secondCatalog = await getSonalitApkCatalog({ forceRefresh: true });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(secondCatalog.source).toBe("github-releases");
+    expect(secondCatalog.apps.every(app => app.status === "available" && app.downloadUrl)).toBe(true);
+
+    finishFirstRequest({ ok: true, json: async () => releases });
+    const firstCatalog = await firstRequest;
+    expect(firstCatalog.source).toBe("github-releases");
+    expect(firstCatalog.apps).toHaveLength(4);
   });
 
   test("unverified catalog has no fabricated version or download links", () => {
