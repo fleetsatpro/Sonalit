@@ -45,7 +45,11 @@ $function$;
 
 ALTER FUNCTION public.sonalit_cf_run_partition_roll() OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_cf_run_partition_roll() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.sonalit_cf_run_partition_roll() TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_cf_run_partition_roll() TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 
 CREATE OR REPLACE FUNCTION public.sonalit_cf_run_partition_archive()
 RETURNS jsonb
@@ -85,7 +89,11 @@ $function$;
 
 ALTER FUNCTION public.sonalit_cf_run_partition_archive() OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_cf_run_partition_archive() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.sonalit_cf_run_partition_archive() TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_cf_run_partition_archive() TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 
 CREATE OR REPLACE FUNCTION public.sonalit_cf_refresh_risk_zone_stats()
 RETURNS jsonb
@@ -105,4 +113,8 @@ $function$;
 
 ALTER FUNCTION public.sonalit_cf_refresh_risk_zone_stats() OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_cf_refresh_risk_zone_stats() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.sonalit_cf_refresh_risk_zone_stats() TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_cf_refresh_risk_zone_stats() TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;

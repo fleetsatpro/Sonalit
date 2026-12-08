@@ -47,15 +47,27 @@ ALTER FUNCTION public.sonalit_revoke_user_refresh_tokens(uuid) OWNER TO sonalit;
 
 REVOKE ALL ON FUNCTION public.sonalit_lookup_user_for_login(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_lookup_user_for_login(text) FROM sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_lookup_user_for_login(text) TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_lookup_user_for_login(text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 
 REVOKE ALL ON FUNCTION public.sonalit_lookup_refresh_token(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_lookup_refresh_token(text) FROM sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_lookup_refresh_token(text) TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_lookup_refresh_token(text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 
 REVOKE ALL ON FUNCTION public.sonalit_revoke_user_refresh_tokens(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_revoke_user_refresh_tokens(uuid) FROM sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_revoke_user_refresh_tokens(uuid) TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_revoke_user_refresh_tokens(uuid) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 
 ALTER TABLE public.refresh_tokens ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS refresh_tokens_tenant_scope ON public.refresh_tokens;

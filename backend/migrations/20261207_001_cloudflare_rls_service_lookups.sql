@@ -102,15 +102,65 @@ REVOKE ALL ON FUNCTION public.sonalit_recover_guardian_device(text,text) FROM PU
 REVOKE ALL ON FUNCTION public.sonalit_claim_enrollment_code(text) FROM PUBLIC;
 REVOKE ALL ON public.sonalit_active_convoys FROM PUBLIC;
 
-GRANT EXECUTE ON FUNCTION public.sonalit_list_active_org_ids() TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_id(text,uuid) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_resolve_vehicle_context(uuid) TO sonalit_cf_runtime,sonalit_app;
-GRANT SELECT ON public.sonalit_active_convoys TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_list_active_convoys(uuid,uuid,integer) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_guardian_device_by_token(text) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_lookup_guardian_device_token(text) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_officer_badge(text,uuid) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device(text,text) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_claim_enrollment_code(text) TO sonalit_cf_runtime,sonalit_app;
+GRANT EXECUTE ON FUNCTION public.sonalit_list_active_org_ids() TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_list_active_org_ids() TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_id(text,uuid) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_id(text,uuid) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_resolve_vehicle_context(uuid) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_resolve_vehicle_context(uuid) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT SELECT ON public.sonalit_active_convoys TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT SELECT ON public.sonalit_active_convoys TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_list_active_convoys(uuid,uuid,integer) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_list_active_convoys(uuid,uuid,integer) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_guardian_device_by_token(text) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_guardian_device_by_token(text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_guardian_device_token(text) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_lookup_guardian_device_token(text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_officer_badge(text,uuid) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_officer_badge(text,uuid) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device(text,text) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device(text,text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_claim_enrollment_code(text) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_claim_enrollment_code(text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 
 -- The db-migrate.js runner records this migration after its transaction commits.

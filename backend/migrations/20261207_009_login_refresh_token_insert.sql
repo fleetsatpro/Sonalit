@@ -27,5 +27,9 @@ END $$;
 ALTER FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) FROM sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_insert_refresh_token(uuid,text,timestamptz,inet,text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 -- The db-migrate.js runner records this migration after its transaction commits.

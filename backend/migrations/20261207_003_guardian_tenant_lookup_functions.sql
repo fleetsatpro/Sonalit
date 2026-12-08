@@ -52,6 +52,16 @@ ALTER FUNCTION public.sonalit_resolve_org_officer(uuid,text) OWNER TO sonalit;
 ALTER FUNCTION public.sonalit_recover_guardian_device_token(text,text) OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) TO sonalit_cf_runtime,sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) TO sonalit_cf_runtime,sonalit_app;
+GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_resolve_org_officer(uuid,text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
+GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) TO sonalit_app;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_recover_guardian_device_token(text,text) TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 -- The db-migrate.js runner records this migration after its transaction commits.

@@ -14,5 +14,9 @@ $$;
 ALTER FUNCTION public.sonalit_list_active_cds_org_ids() OWNER TO sonalit;
 REVOKE ALL ON FUNCTION public.sonalit_list_active_cds_org_ids() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_list_active_cds_org_ids() FROM sonalit_app;
-GRANT EXECUTE ON FUNCTION public.sonalit_list_active_cds_org_ids() TO sonalit_cf_runtime;
+DO $grant$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sonalit_cf_runtime') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sonalit_list_active_cds_org_ids() TO sonalit_cf_runtime;';
+  END IF;
+END $grant$;
 -- The db-migrate.js runner records this migration after its transaction commits.
