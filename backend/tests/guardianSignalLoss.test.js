@@ -30,20 +30,28 @@ describe('Guardian signal-loss action safety', () => {
   test('notify creates an operator alert and never inserts a physical command', async () => {
     const { query, calls } = makeQuery();
 
-    const result = await processSignalLostRule({ query, orgId, device, rule, logger: { info: jest.fn(), warn: jest.fn() } });
+    const notifyAdmins = jest.fn(async () => ({ queued: true }));
+    const publishAlert = jest.fn(async () => true);
+    const result = await processSignalLostRule({ query, orgId, device, rule, notifyAdmins, publishAlert, logger: { info: jest.fn(), warn: jest.fn() } });
 
     expect(result).toMatchObject({ kind: 'alert', alertId: 'alert-new', created: true });
     expect(calls.some(call => /INSERT INTO alerts/i.test(call.sql))).toBe(true);
     expect(calls.some(call => /INSERT INTO device_commands/i.test(call.sql))).toBe(false);
+    expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ alertId: 'alert-new', orgId, severity: 'medium' }));
+    expect(publishAlert).toHaveBeenCalledWith(expect.objectContaining({ alertId: 'alert-new', orgId, deviceId: device.id }));
   });
 
   test('deduplicates an unresolved operator alert', async () => {
     const { query, calls } = makeQuery({ existingAlert: true });
 
-    const result = await processSignalLostRule({ query, orgId, device, rule, logger: { info: jest.fn(), warn: jest.fn() } });
+    const notifyAdmins = jest.fn(async () => ({ queued: true }));
+    const publishAlert = jest.fn(async () => true);
+    const result = await processSignalLostRule({ query, orgId, device, rule, notifyAdmins, publishAlert, logger: { info: jest.fn(), warn: jest.fn() } });
 
-    expect(result).toMatchObject({ kind: 'deduped', alertId: 'alert-existing' });
+    expect(result).toMatchObject({ kind: 'deduped', alertId: 'alert-existing', notificationQueued: true });
     expect(calls).toHaveLength(1);
+    expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ alertId: 'alert-existing', orgId }));
+    expect(publishAlert).toHaveBeenCalledTimes(1);
   });
 
   test('issues a siren only when the configured action explicitly requests it', async () => {
