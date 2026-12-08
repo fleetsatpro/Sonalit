@@ -7,6 +7,7 @@ const { generateMissingPublicationPdfs } = require('../services/intelligencePubl
 const { buildWorldContext } = require('../services/spatial/worldContextService');
 const { providerCapabilities, startFabricHydration } = require('../utils/aiClient');
 const { withOrg } = require('../utils/orgScopedDb');
+const { getSpatialEyeTenantPage } = require('../services/spatial/spatialEyeTenantPage');
 const { publish } = require('../realtime/centrifugo');
 const { query, globalQuery, pool } = require('../config/database');
 const { withAdvisoryLock, startAdvisoryLeader } = require('../utils/workerExecutionGuard');
@@ -40,21 +41,24 @@ async function evaluateSpatialEyeUnsafe(reason = 'scheduled') {
     const cursor = spatialCursor.orgId && spatialCursor.convoyId
       ? { orgId: spatialCursor.orgId, convoyId: spatialCursor.convoyId }
       : null;
-    const baseSql = "SELECT id, org_id FROM convoys " +
-      "WHERE org_id IS NOT NULL AND status = 'active' AND deleted_at IS NULL ";
-    const page = cursor
-      ? await globalQuery(
-          baseSql +
-          "AND (org_id > $1 OR (org_id = $1 AND id > $2)) ORDER BY org_id, id LIMIT $3",
-          [cursor.orgId, cursor.convoyId, spatialMaxConvoys]
-        )
-      : await globalQuery(baseSql + "ORDER BY org_id, id LIMIT $1", [spatialMaxConvoys]);
-
+    let page = await getSpatialEyeTenantPage({
+      globalQuery,
+      query,
+      withOrg,
+      limit: spatialMaxConvoys,
+      cursor,
+    });
     let rows = page.rows || [];
     if (!rows.length && cursor) {
       spatialCursor = { orgId: null, convoyId: null };
-      const wrapped = await globalQuery(baseSql + "ORDER BY org_id, id LIMIT $1", [spatialMaxConvoys]);
-      rows = wrapped.rows || [];
+      page = await getSpatialEyeTenantPage({
+        globalQuery,
+        query,
+        withOrg,
+        limit: spatialMaxConvoys,
+        cursor: null,
+      });
+      rows = page.rows || [];
     }
     if (!rows.length) return { evaluated: 0, eventCount: 0, skipped: false };
 
