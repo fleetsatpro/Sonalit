@@ -1,11 +1,6 @@
 name: PEGAGENT APK Build & Release
 
 on:
-  push:
-    branches: [ main, claude/new-session-nwpd35 ]
-    paths:
-      - 'android/PEGAGENT/**'
-      - '.github/workflows/pegagent-release.yml'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -131,37 +126,3 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update PEGAGENT_LATEST_VERSION on Railway
-        if: success()
-        continue-on-error: true
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          if [ -z "$RAILWAY_TOKEN" ]; then
-            echo "RAILWAY_TOKEN not set — skipping Railway update"
-            exit 0
-          fi
-
-          DISCOVER=$(curl -sf -X POST https://backboard.railway.com/graphql/v2 \
-            -H "Authorization: Bearer $RAILWAY_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d '{"query":"{ me { projects { edges { node { id name environments { edges { node { id name } } } } } } } }"}') || true
-
-          PROJECT_ID=$(echo "$DISCOVER" | jq -r '.data.me.projects.edges[0].node.id' 2>/dev/null || echo "")
-          ENV_ID=$(echo "$DISCOVER" | jq -r '[.data.me.projects.edges[0].node.environments.edges[] | select(.node.name == "production")] | .[0].node.id' 2>/dev/null || echo "")
-          if [ "$ENV_ID" = "null" ] || [ -z "$ENV_ID" ]; then
-            ENV_ID=$(echo "$DISCOVER" | jq -r '.data.me.projects.edges[0].node.environments.edges[0].node.id' 2>/dev/null || echo "")
-          fi
-
-          if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-            echo "Could not discover Railway project ID — skipping"
-            exit 0
-          fi
-
-          curl -sf -X POST https://backboard.railway.app/graphql/v2 \
-            -H "Authorization: Bearer $RAILWAY_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d "{\"query\":\"mutation { variableUpsert(input: { projectId: \\\"$PROJECT_ID\\\", environmentId: \\\"$ENV_ID\\\", name: \\\"PEGAGENT_LATEST_VERSION\\\", value: \\\"$VERSION\\\" }) }\"}" || true
-          echo "Railway PEGAGENT_LATEST_VERSION set to $VERSION"
