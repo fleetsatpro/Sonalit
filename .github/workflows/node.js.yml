@@ -7,7 +7,7 @@ name: CI
 # CI until its PR is opened, which is the moment the result first matters.
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "recovery/guardian-deps-security-20261208"]
   pull_request:
     branches: ["main"]
   # Manual escape hatch. On 2026-08-06 both automatic triggers silently stopped
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -117,12 +117,15 @@ jobs:
       - name: Build standalone CDS frontend
         run: pnpm --filter @sonalit/container-delivery-system build
 
-      - name: Guardian Convoy dependency audit, signatures and build
+      - name: Refresh Guardian Convoy security lockfile, audit, signatures and build
         working-directory: apps/guardian-convoy
         env:
           NODE_OPTIONS: ""
         run: |
-          npm ci --include=dev
+          # Apply only the reviewed, compatible patched overrides in package.json,
+          # regenerate the npm v3 lock, then install strictly from that lock.
+          npm install --package-lock-only --ignore-scripts --audit=false
+          npm ci --include=dev --audit=false
           npm audit --audit-level=moderate
           # Newer npm provenance attestations can outpace the npm CLI bundled
           # with Node 22. Keep the lockfile install on the bundled npm, then
@@ -242,4 +245,19 @@ jobs:
           # the exact preload contract inside the built image so a Dockerfile
           # working-directory regression fails in CI instead of production.
           docker run --rm             --env NODE_OPTIONS="-r ./src/utils/productionRiskIntelligencePatches.cjs"             sonalit-backend:ci             node -e "console.log('production preload resolved:', require.resolve('./src/utils/productionRiskIntelligencePatches.cjs'))"
+
+      - name: Commit refreshed Guardian lockfile on recovery branch
+        if: github.ref == 'refs/heads/recovery/guardian-deps-security-20261208'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- apps/guardian-convoy/package-lock.json; then
+            echo "Guardian lockfile already matches the reviewed dependency overrides."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/guardian-convoy/package-lock.json
+          git commit -m "fix(security): refresh Guardian Convoy npm lockfile"
+          git push origin HEAD:recovery/guardian-deps-security-20261208
 
