@@ -612,6 +612,14 @@ describe('tenant isolation regression guards', () => {
     expect(worker).toContain('SONALIT_RUNTIME_PROVIDER: "cloudflare-workers"');
   });
 
+  test('API CORS preserves configured origins and allows only the fixed Capacitor WebView origins', () => {
+    const app = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+    expect(app).toContain("const mobileAppCorsOrigins = ['https://localhost', 'capacitor://localhost'];");
+    expect(app).toContain('const _corsOrigins = [...new Set([...configuredCorsOrigins, ...mobileAppCorsOrigins])];');
+    expect(app).toContain('app.use(cors({ origin: _corsOrigins, credentials: true }));');
+    expect(app).not.toContain('origin: true');
+  });
+
   test('Cloudflare intelligence jobs run as bounded tenant-scoped queue stages', () => {
     const processor = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareQueueProcessor.js'), 'utf8');
     const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
