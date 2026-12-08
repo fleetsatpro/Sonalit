@@ -9,16 +9,16 @@ const LEGACY_REALTIME_HOSTS = new Set([
 
 export function resolveRealtimeWsUrl(raw?: string | null): string {
   const value = String(raw ?? '').trim();
-  if (!value) return PLANETARY_REALTIME_WS_URL;
+  if (!value) return CANONICAL_REALTIME_WS_URL;
 
   try {
     const url = new URL(value);
     if (LEGACY_REALTIME_HOSTS.has(url.hostname.toLowerCase())) {
-      return PLANETARY_REALTIME_WS_URL;
+      return CANONICAL_REALTIME_WS_URL;
     }
     return value;
   } catch {
-    return PLANETARY_REALTIME_WS_URL;
+    return CANONICAL_REALTIME_WS_URL;
   }
 }
 
