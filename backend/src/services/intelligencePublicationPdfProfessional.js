@@ -1,7 +1,6 @@
 'use strict';
 
 const PDFDocument = require('pdfkit');
-const sharp = require('sharp');
 const { cleanPublicationText, dedupeSources: dedupePublicationSources, uniqueStrings } = require('../utils/publicationQuality');
 
 const PDF_RENDERER_VERSION = '2.5.0';
@@ -483,57 +482,93 @@ async function buildIncidentMap(country, events) {
   const bounds=countryBounds||projectBounds(pointsLonLat,null);
   const W=3200,H=1800,pad=150,mapBox=[pad,235,W-pad*2,H-390];
   const [minLon,minLat,maxLon,maxLat]=bounds;
-  const proj=p=>[
+  const project=p=>[
     mapBox[0]+((p.lon-minLon)/(maxLon-minLon))*mapBox[2],
     mapBox[1]+mapBox[3]-((p.lat-minLat)/(maxLat-minLat))*mapBox[3]
   ];
-  const paths=[];
+
+  // Keep the map as drawing instructions. PDFKit draws the geography directly
+  // into the PDF page, avoiding a native raster conversion that is unavailable
+  // in Cloudflare Workers. The evidence points, boundary and grid retain the
+  // same projection and are not replaced with illustrative placeholder art.
+  const countryPaths=[];
   for(const feature of geometryFeatures(geo)){
-    const d=svgPathForGeometry(feature.geometry,bounds,mapBox);
-    if(d)paths.push('<path d="'+d+'" fill="#19313b" stroke="#8ca3ad" stroke-width="3" fill-rule="evenodd"/>');
+    const path=svgPathForGeometry(feature.geometry,bounds,mapBox);
+    if(path)countryPaths.push(path);
   }
   const graticule=[];
   for(let i=1;i<4;i++){
     const gy=mapBox[1]+mapBox[3]*i/4;
     const gx=mapBox[0]+mapBox[2]*i/4;
-    graticule.push('<line x1="'+mapBox[0]+'" y1="'+gy+'" x2="'+(mapBox[0]+mapBox[2])+'" y2="'+gy+'" stroke="#cbd5e1" stroke-width="2" opacity=".45"/>');
-    graticule.push('<line x1="'+gx+'" y1="'+mapBox[1]+'" x2="'+gx+'" y2="'+(mapBox[1]+mapBox[3])+'" stroke="#cbd5e1" stroke-width="2" opacity=".45"/>');
+    graticule.push([mapBox[0],gy,mapBox[0]+mapBox[2],gy]);
+    graticule.push([gx,mapBox[1],gx,mapBox[1]+mapBox[3]]);
   }
-  const escXml=v=>text(v,220).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const markers=plotPoints.map(p=>{
-    const [x,y]=proj(p),c=severityColor(p.severity),r=9+severityScore(p.severity)*2;
-    const labelX=x+16,labelY=y-9;
-    return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+(r+9).toFixed(1)+'" fill="'+c+'" opacity=".11"/>'+
-      '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+c+'" stroke="#f8fafc" stroke-width="4"/>'+
-      '<text x="'+labelX.toFixed(1)+'" y="'+labelY.toFixed(1)+'" fill="#f8fafc" font-family="Arial" font-size="20" font-weight="700">#'+p.n+'</text>'+
-      '<text x="'+labelX.toFixed(1)+'" y="'+(labelY+20).toFixed(1)+'" fill="#b7c7cd" font-family="Arial" font-size="14">'+escXml(String(p.severity||"moderate").toUpperCase())+'</text>';
-  }).join('');
+    const [x,y]=project(p);
+    return {
+      n:p.n,
+      x,
+      y,
+      radius:9+severityScore(p.severity)*2,
+      severity:String(p.severity||'moderate').toUpperCase(),
+      color:severityColor(p.severity),
+      headline:p.headline
+    };
+  });
   const label=geo ? (COUNTRY_NAMES[country]||country)+' - INCIDENT GEOGRAPHY' : 'COORDINATE PLOT - GEOGRAPHIC COVERAGE';
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">'+
-    '<rect width="100%" height="100%" fill="#08131a"/>'+
-    '<rect x="55" y="30" width="'+(W-110)+'" height="'+(H-60)+'" rx="18" fill="#0d2028" stroke="#29414b"/>'+
-    '<text x="'+pad+'" y="64" font-family="Arial" font-size="48" font-weight="700" fill="#f4f7f8">'+escXml(label)+'</text>'+
-    '<text x="'+pad+'" y="104" font-family="Arial" font-size="23" fill="#9eb0b8">'+
-      escXml(geo?'Recorded event coordinates; marker numbers correspond to the spatial register.':'Usable event coordinates plotted without inventing a geographic boundary.')+'</text>'+
-    graticule.join('')+paths.join('')+markers+
-    '<text x="'+pad+'" y="'+(H-78)+'" font-family="Arial" font-size="19" fill="#64748b">Extent: '+minLon.toFixed(2)+' to '+maxLon.toFixed(2)+' longitude | '+minLat.toFixed(2)+' to '+maxLat.toFixed(2)+' latitude</text>'+
-    '<rect x="'+pad+'" y="'+(H-166)+'" width="510" height="78" rx="12" fill="#f5f7f8"/>'+
-    '<text x="'+(pad+18)+'" y="'+(H-142)+'" fill="#20313a" font-family="Arial" font-size="16" font-weight="700">LEGEND · SIZE = SEVERITY · NUMBER = REGISTERED EVENT</text>'+
-    '<circle cx="'+(pad+24)+'" cy="'+(H-113)+'" r="7" fill="#b91c1c"/>'+
-    '<text x="'+(pad+41)+'" y="'+(H-108)+'" fill="#5d7078" font-family="Arial" font-size="15">CRITICAL / HIGH PRIORITY</text>'+
-    '<circle cx="'+(pad+274)+'" cy="'+(H-113)+'" r="7" fill="#d97706"/>'+
-    '<text x="'+(pad+291)+'" y="'+(H-108)+'" fill="#5d7078" font-family="Arial" font-size="15">MODERATE</text>'+
-    '<text x="'+(pad+18)+'" y="'+(H-95)+'" fill="#6f858e" font-family="Arial" font-size="14">'+escXml('Position represents the recorded coordinate only; it does not establish an affected-area boundary.')+'</text>'+
-    '<text x="'+pad+'" y="'+(H-46)+'" font-family="Arial" font-size="18" fill="#64748b">'+
-      escXml(geo?'Boundary source: country GeoJSON | Event source: Sonalit evidence ledger':'Boundary source unavailable; this is a coordinate plot, not a country map.')+'</text>'+
-    '</svg>';
   return {
-    image:await sharp(Buffer.from(svg)).png().toBuffer(),
+    vector:{
+      width:W,
+      height:H,
+      pad,
+      mapBox,
+      bounds,
+      label,
+      hasCountryBoundary:Boolean(geo),
+      countryPaths,
+      graticule,
+      markers
+    },
     points:plotPoints,
     excludedPoints,
     totalPoints:allPoints.length,
     source:geo?'country GeoJSON boundary':'coordinate plot fallback'
   };
+}
+
+function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
+  const map=mapResult&&mapResult.vector;
+  if(!map) {
+    doc.fillColor(MUTED).font('Helvetica').fontSize(8)
+      .text('Coordinate plot unavailable; the structured map register below retains the source coordinates.',x,y,{width});
+    return;
+  }
+  const W=map.width,H=map.height,previousX=doc.x,previousY=doc.y;
+  doc.save();
+  doc.translate(x,y);
+  doc.scale(width/W,height/H);
+  doc.rect(0,0,W,H).fill('#08131a');
+  doc.roundedRect(55,30,W-110,H-60,18).fillAndStroke('#0d2028','#29414b');
+  const [left,top,mapWidth,mapHeight]=map.mapBox;
+  doc.rect(left,top,mapWidth,mapHeight).fillAndStroke('#102731','#46616d');
+  for(const line of map.graticule||[]){
+    doc.moveTo(line[0],line[1]).lineTo(line[2],line[3])
+      .lineWidth(2).strokeColor('#cbd5e1').strokeOpacity(0.28).stroke();
+  }
+  doc.strokeOpacity(1).fillOpacity(1);
+  for(const path of map.countryPaths||[]){
+    doc.path(path).fillAndStroke('#19313b','#8ca3ad');
+  }
+  for(const marker of map.markers||[]){
+    doc.circle(marker.x,marker.y,marker.radius+9)
+      .fillOpacity(0.11).fillColor(marker.color).fill();
+    doc.fillOpacity(1);
+    doc.circle(marker.x,marker.y,marker.radius)
+      .lineWidth(4).fillAndStroke(marker.color,'#f8fafc');
+  }
+  doc.restore();
+  doc.x=previousX;
+  doc.y=previousY;
 }
 
 function drawVectorAnalytics(doc,y,events,publication){
@@ -1016,9 +1051,11 @@ y=sectionHeading(doc,y,trendHasBaseline?'Emerging trends and key drivers':'Obser
   y=sectionHeading(doc,y,'Incident geography','A true country-outline map is attempted from a public country-boundary dataset; when unavailable, the renderer retains a labelled coordinate grid and explicitly discloses the fallback.');
   const mapCountry=publication.country_code || body.country_code || 'KE';
   const mapResult=await buildIncidentMap(mapCountry,mergedEvents);
-  card(doc,MARGIN,y,CONTENT_W,386);
-  doc.image(mapResult.image,MARGIN+8,y+8,{width:CONTENT_W-16,height:370,fit:[CONTENT_W-16,370]});
-  y+=398;
+  const mapWidth=CONTENT_W-16;
+  const mapHeight=mapWidth*9/16;
+  card(doc,MARGIN,y,CONTENT_W,mapHeight+16);
+  drawIncidentMapVector(doc,mapResult,MARGIN+8,y+8,mapWidth,mapHeight);
+  y+=mapHeight+28;
   const mapPoints=mapResult.points || [];
   if(mapResult.excludedPoints){
     y=paragraph(doc,y,'Excluded '+String(mapResult.excludedPoints)+' coordinate(s) outside the selected country boundary or map margin; these records remain in the evidence ledger.',{size:7.2,color:MUTED,max:500});
