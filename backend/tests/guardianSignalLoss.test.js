@@ -6,7 +6,7 @@ const device = {
   name: 'FO-01',
   last_seen: '2026-10-19T12:27:49.245Z',
 };
-const rule = { id: '7b6c9cb5-a112-4b6f-8d5d-91f155f4d12f', action: 'notify' };
+const rule = { id: '7b6c9cb5-a112-4b6f-8d5d-91f155f4d12f', action: 'notify_admins' };
 
 function makeQuery({ existingAlert = false, recentCommand = false } = {}) {
   const calls = [];
