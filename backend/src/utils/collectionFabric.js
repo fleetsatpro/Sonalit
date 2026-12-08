@@ -47,24 +47,37 @@ function normalize(provider,item){
   };
 }
 async function persist(orgId,source,items){
-  let inserted=0,duplicate=0,countryScopeUpdated=0;
-  const sql="INSERT INTO intel_observations (org_id,source_id,external_id,observed_at,published_at,title,body,url,language,country_code,latitude,longitude,content_hash,raw_metadata,credibility,manipulation_score) "+
-    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16) "+
-    "ON CONFLICT (org_id,source_id,external_id) DO UPDATE "+
-    "SET country_code=COALESCE(intel_observations.country_code,EXCLUDED.country_code), "+
-    "raw_metadata=COALESCE(intel_observations.raw_metadata,'{}'::jsonb)||EXCLUDED.raw_metadata||jsonb_build_object('country_scope_repaired',EXCLUDED.country_code) "+
-    "WHERE intel_observations.country_code IS NULL AND EXCLUDED.country_code IS NOT NULL "+
-    "RETURNING (xmax=0) AS inserted";
+  const payload=[];
   for(const item of items.slice(0,MAX_ITEMS)){
     const o=normalize(source.provider,item);
     if(!o.title&&!o.body)continue;
-    const r=await query(sql,[orgId,source.id,o.external_id,o.observed_at,o.published_at,o.title,o.body,o.url,o.language,o.country_code,o.latitude,o.longitude,o.content_hash,JSON.stringify(o.raw_metadata),o.credibility,o.manipulation_score]);
-    if(r.rowCount){
-      if(r.rows[0]?.inserted)inserted++;
-      else{duplicate++;countryScopeUpdated++;}
-    }else duplicate++;
+    payload.push({
+      external_id:o.external_id,observed_at:o.observed_at,published_at:o.published_at,
+      title:o.title,body:o.body,url:o.url,language:o.language,country_code:o.country_code,
+      latitude:o.latitude,longitude:o.longitude,content_hash:o.content_hash,
+      raw_metadata:o.raw_metadata,credibility:o.credibility,manipulation_score:o.manipulation_score
+    });
   }
-  return{inserted,duplicate,country_scope_updated:countryScopeUpdated};
+  if(!payload.length)return{inserted:0,duplicate:0,country_scope_updated:0};
+  const sql=`
+    INSERT INTO intel_observations
+      (org_id,source_id,external_id,observed_at,published_at,title,body,url,language,country_code,latitude,longitude,content_hash,raw_metadata,credibility,manipulation_score)
+    SELECT $1,$2,x.external_id,x.observed_at,x.published_at,x.title,x.body,x.url,x.language,x.country_code,x.latitude,x.longitude,x.content_hash,x.raw_metadata,x.credibility,x.manipulation_score
+      FROM jsonb_to_recordset($3::jsonb) AS x(
+        external_id text,observed_at timestamptz,published_at timestamptz,title text,body text,url text,
+        language text,country_code text,latitude double precision,longitude double precision,content_hash text,
+        raw_metadata jsonb,credibility numeric,manipulation_score numeric
+      )
+    ON CONFLICT (org_id,source_id,external_id) DO UPDATE
+      SET country_code=COALESCE(intel_observations.country_code,EXCLUDED.country_code),
+          raw_metadata=COALESCE(intel_observations.raw_metadata,'{}'::jsonb)||EXCLUDED.raw_metadata||jsonb_build_object('country_scope_repaired',EXCLUDED.country_code)
+      WHERE intel_observations.country_code IS NULL AND EXCLUDED.country_code IS NOT NULL
+    RETURNING (xmax=0) AS inserted
+  `;
+  const result=await query(sql,[orgId,source.id,JSON.stringify(payload)]);
+  const inserted=(result.rows||[]).filter(row=>row.inserted===true).length;
+  const changed=(result.rows||[]).length-inserted;
+  return{inserted,duplicate:payload.length-inserted,country_scope_updated:changed};
 }
 function parseGdeltDate(v){const s=String(v||'');return/^\d{14}$/.test(s)?`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}:${s.slice(12,14)}Z`:null;}
 async function fetchGdelt(q){const now=Date.now();if(now<gdeltCooldownUntil)throw new Error('GDELT cooldown active after a previous provider failure');const wait=GDELT_MIN_INTERVAL_MS-(now-gdeltLastRequestAt);if(wait>0)await new Promise(r=>setTimeout(r,wait));const url=`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=${MAX_ITEMS}&timespan=24h&format=json`;gdeltLastRequestAt=Date.now();try{const r=await timeoutFetch(url);if(r.status===429){gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;throw new Error('GDELT rate limited; circuit opened');}if(!r.ok)throw new Error(`GDELT HTTP ${r.status}`);const d=await r.json();return(d.articles||[]).map(a=>({external_id:a.url?`gdelt:${sha256(a.url)}`:null,title:a.title,body:a.title,url:a.url,published_at:parseGdeltDate(a.seendate),language:a.language||null,raw_metadata:{domain:a.domain,tone:a.tone,sourcecountry:a.sourcecountry}}));}catch(e){gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;logger.warn(`Collection Fabric: GDELT unavailable — ${e.message}`);throw e;}}
