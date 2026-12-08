@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://api.sonalit.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/:path*" },
     { "source": "/:path*", "destination": "/index.html" }
   ]
 }
