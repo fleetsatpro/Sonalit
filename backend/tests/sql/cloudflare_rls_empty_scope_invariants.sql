@@ -18,6 +18,21 @@ BEGIN
     RAISE EXCEPTION 'expected blank or absent tenant context after transaction reset';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+      FROM pg_policies
+     WHERE schemaname = 'public'
+       AND (
+         (coalesce(qual, '') LIKE '%current_setting%app.current_org_id%::uuid%'
+          AND position('NULLIF(current_setting' IN qual) = 0)
+         OR
+         (coalesce(with_check, '') LIKE '%current_setting%app.current_org_id%::uuid%'
+          AND position('NULLIF(current_setting' IN with_check) = 0)
+       )
+  ) THEN
+    RAISE EXCEPTION 'unsafe direct tenant UUID cast remains in a public RLS policy';
+  END IF;
+
   SELECT count(*) INTO visible_users FROM public.users;
   IF visible_users <> 0 THEN
     RAISE EXCEPTION 'unscoped runtime unexpectedly saw % users', visible_users;
