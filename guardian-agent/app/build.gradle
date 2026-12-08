@@ -16,7 +16,7 @@ android {
         versionCode 10
         versionName "3.2.0"
 
-        buildConfigField "String", "SERVER_URL", '"https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1"'
+        buildConfigField "String", "SERVER_URL", '"https://api.sonalit.com/api/v1"'
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
