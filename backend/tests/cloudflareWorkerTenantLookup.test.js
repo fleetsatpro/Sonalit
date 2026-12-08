@@ -72,6 +72,18 @@ describe('Cloudflare worker tenant discovery is RLS-safe', () => {
     }
   });
 
+  test('Cloudflare agents stage uses its supplied tenant ID and runs the aggressive mesh durably', () => {
+    const agents = source('src/utils/intelligenceAgents.js');
+    const mesh = source('src/utils/aggressiveIntelligenceAgents.js');
+    expect(agents).toContain('Array.isArray(options.orgIds)');
+    expect(agents).toContain('requestedOrgIds.map(org_id=>({org_id}))');
+    expect(agents).toContain("require('./aggressiveIntelligenceAgents')");
+    expect(agents).toContain('result.aggressive_mesh=await sweepOrg(org_id)');
+    expect(mesh).toContain("SONALIT_QUEUE_PROVIDER || '').trim().toLowerCase() === 'cloudflare'");
+    expect(mesh).toContain('if (!CLOUDFlare_QUEUE_RUNTIME');
+    expect(mesh).toContain('setInterval(() => runAggressiveMesh');
+  });
+
   test('the restored applied auth/empty-scope migration defines all live bootstrap helpers and RLS guards', () => {
     const migration = fs.readFileSync(
       path.join(__dirname, '../migrations/20261208_002_auth_lookup_and_empty_scope_rls_safety.sql'),
