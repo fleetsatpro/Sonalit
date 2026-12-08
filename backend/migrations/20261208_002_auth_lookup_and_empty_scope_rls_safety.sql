@@ -199,6 +199,51 @@ REVOKE ALL ON FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) TO sonalit_cf_runtime;
 
 
+
+-- Enrollment codes are the bootstrap credential for legacy/mobile enrollment.
+-- Lookup returns a candidate without consuming it; claim is a separate atomic
+-- one-time update after the caller has resolved and validated the tenant.
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_enrollment_code(
+  p_code text,
+  p_device_id text
+)
+RETURNS TABLE(id uuid, org_id uuid, used_at timestamptz, used_device_id text)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT e.id, e.org_id, e.used_at, e.used_device_id
+    FROM public.enrollment_codes e
+   WHERE e.code = p_code
+     AND e.org_id IS NOT NULL
+     AND (
+       (e.used_at IS NULL AND e.expires_at > NOW())
+       OR e.used_device_id = p_device_id
+     )
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_claim_enrollment_code(p_code text)
+RETURNS TABLE(id uuid, org_id uuid)
+LANGUAGE sql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  UPDATE public.enrollment_codes e
+     SET used_at = NOW()
+   WHERE e.code = p_code
+     AND e.used_at IS NULL
+     AND e.expires_at > NOW()
+     AND e.org_id IS NOT NULL
+  RETURNING e.id, e.org_id
+$function$;
+
+ALTER FUNCTION public.sonalit_lookup_enrollment_code(text,text) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_claim_enrollment_code(text) OWNER TO sonalit;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_enrollment_code(text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_claim_enrollment_code(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_enrollment_code(text,text) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_claim_enrollment_code(text) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_officer_badge(text,uuid) TO sonalit_cf_runtime;
+
 -- Resend's webhook is keyed by provider id before the tenant row is known.
 -- Resolve only its notification id and tenant, then continue inside withOrg.
 CREATE OR REPLACE FUNCTION public.sonalit_lookup_email_notification_by_provider_id(p_provider_email_id text)
