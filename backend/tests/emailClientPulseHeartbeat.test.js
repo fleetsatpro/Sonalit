@@ -1,5 +1,7 @@
 const mockEmailQueue={add:jest.fn().mockResolvedValue({})};
-jest.mock('../src/config/queue',()=>({getQueues:()=>({emailQueue:mockEmailQueue})}));
+let mockEmailQueueInitialized=false;
+const mockCreateQueues=jest.fn(()=>{mockEmailQueueInitialized=true;});
+jest.mock('../src/config/queue',()=>({createQueues:mockCreateQueues,getQueues:()=>({emailQueue:mockEmailQueueInitialized?mockEmailQueue:null})}));
 jest.mock('../src/utils/orgScopedDb',()=>({withOrg:async(_org,fn)=>fn({query:jest.fn().mockResolvedValue({rows:[{id:'00000000-0000-0000-0000-000000000001'}]})})}));
 jest.mock('../src/services/email/templates',()=>({
   alertTemplate:()=>({subject:'alert',text:'alert',html:'alert'}),
@@ -13,7 +15,7 @@ process.env.RESEND_API_KEY='test-key';
 const { queueClientPulseEmail } = require('../src/services/email/email.service');
 
 describe('Client Pulse heartbeat enqueue',()=>{
-  beforeEach(()=>mockEmailQueue.add.mockClear());
+  beforeEach(()=>{mockEmailQueue.add.mockClear();mockCreateQueues.mockClear();mockEmailQueueInitialized=false;});
 
   test('queues a pulse even when there are zero active bookings',async()=>{
     const result=await queueClientPulseEmail({
@@ -26,6 +28,7 @@ describe('Client Pulse heartbeat enqueue',()=>{
       correlationId:'cds-client-pulse:test',
       idempotencyKey:'cds-client-pulse:test'
     });
+    expect(mockCreateQueues).toHaveBeenCalledTimes(1);
     expect(result.queued).toBe(1);
     expect(mockEmailQueue.add).toHaveBeenCalledWith('email.send',{emailNotificationId:'00000000-0000-0000-0000-000000000001'},expect.any(Object));
   });
