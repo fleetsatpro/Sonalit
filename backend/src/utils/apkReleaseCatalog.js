@@ -86,11 +86,109 @@ const APPS = [
   }
 ];
 
+// Verified snapshot from the public GitHub release API. Used only when the API
+// is temporarily unavailable or rate-limited. Catalog responses identify this
+// snapshot as stale, but the exact published release URLs and APK checksums are
+// preserved so existing downloads remain usable without inventing new builds.
+const VERIFIED_RELEASE_FALLBACK_AS_OF = "2026-10-24T23:55:42Z";
+const VERIFIED_RELEASE_FALLBACK = [
+  {
+    tag_name: "sonalit-v706",
+    name: "Sonalit v706",
+    body: `Sonalit operator app — auto-built from commit 62e54ee9dfe83b0e3b0adc5535e7de39b447b654.
+
+**Android app version:** 1.0.706 (version code 706).
+**Package ID:** io.sonalit.app.
+**Minimum Android API:** 24+.
+**SHA-256:** 606136a1f72091a5fc1b96d04131c0b0a90d256925f3f423292f52d811a81080.
+
+<!-- SONALIT_APK_METADATA {"version_name":"1.0.706","version_code":706,"package_name":"io.sonalit.app","min_sdk":24,"sha256":"606136a1f72091a5fc1b96d04131c0b0a90d256925f3f423292f52d811a81080"} -->`,
+    draft: false,
+    prerelease: false,
+    published_at: "2026-10-24T23:52:38Z",
+    created_at: "2026-10-24T23:50:35Z",
+    assets: [{
+      name: "sonalit.apk",
+      size: 9665506,
+      browser_download_url: "https://github.com/fleetsatpro/Sonalit/releases/download/sonalit-v706/sonalit.apk",
+      url: "https://api.github.com/repos/fleetsatpro/Sonalit/releases/assets/673617060"
+    }]
+  },
+  {
+    tag_name: "sonalit-field-v623",
+    name: "Sonalit Field v623",
+    body: `Sonalit Field APK — Yard & Port teams — auto-built from commit 62e54ee9dfe83b0e3b0adc5535e7de39b447b654.
+
+**Android app version:** 1.0.623 (version code 623).
+**Package ID:** io.sonalit.field.
+**Minimum Android API:** 24+.
+**SHA-256:** aed604d31d8d0fca7bf7780b7b76c33c3fd2ea97dcd84341895b9521f1ef43e2.
+
+<!-- SONALIT_APK_METADATA {"version_name":"1.0.623","version_code":623,"package_name":"io.sonalit.field","min_sdk":24,"sha256":"aed604d31d8d0fca7bf7780b7b76c33c3fd2ea97dcd84341895b9521f1ef43e2"} -->`,
+    draft: false,
+    prerelease: false,
+    published_at: "2026-10-24T23:53:15Z",
+    created_at: "2026-10-24T23:50:35Z",
+    assets: [{
+      name: "sonalit-field.apk",
+      size: 9672735,
+      browser_download_url: "https://github.com/fleetsatpro/Sonalit/releases/download/sonalit-field-v623/sonalit-field.apk",
+      url: "https://api.github.com/repos/fleetsatpro/Sonalit/releases/assets/673618374"
+    }]
+  },
+  {
+    tag_name: "sonalit-handover-v616",
+    name: "Sonalit Handover v616",
+    body: `Sonalit Handover APK — Handover Officers — auto-built from commit 62e54ee9dfe83b0e3b0adc5535e7de39b447b654.
+
+**Android app version:** 1.0.616 (version code 616).
+**Package ID:** io.sonalit.handover.
+**Minimum Android API:** 24+.
+**SHA-256:** 4f27b8522d057fdc4b253bf3678972511e6eedc7c1256be8a6e0436cb67b9994.
+
+<!-- SONALIT_APK_METADATA {"version_name":"1.0.616","version_code":616,"package_name":"io.sonalit.handover","min_sdk":24,"sha256":"4f27b8522d057fdc4b253bf3678972511e6eedc7c1256be8a6e0436cb67b9994"} -->`,
+    draft: false,
+    prerelease: false,
+    published_at: "2026-10-24T23:53:02Z",
+    created_at: "2026-10-24T23:50:35Z",
+    assets: [{
+      name: "sonalit-handover.apk",
+      size: 3188916,
+      browser_download_url: "https://github.com/fleetsatpro/Sonalit/releases/download/sonalit-handover-v616/sonalit-handover.apk",
+      url: "https://api.github.com/repos/fleetsatpro/Sonalit/releases/assets/673617902"
+    }]
+  },
+  {
+    tag_name: "guardian-v1018",
+    name: "Sonalit Guardian 4.7.0 (release 1018)",
+    body: `Sonalit Guardian APK — auto-built from commit 62e54ee9dfe83b0e3b0adc5535e7de39b447b654.
+
+**Android app version:** 4.7.0 (version code 13).
+**Package ID:** io.sonalit.guardian.
+**Minimum Android API:** 29+.
+**SHA-256:** 896aebbb30650722a7e0db22b3cbf00fe3147e1d891c20603b5891a70783d50e.
+
+<!-- SONALIT_APK_METADATA {"version_name":"4.7.0","version_code":13,"package_name":"io.sonalit.guardian","min_sdk":29,"sha256":"896aebbb30650722a7e0db22b3cbf00fe3147e1d891c20603b5891a70783d50e"} -->`,
+    draft: false,
+    prerelease: false,
+    published_at: "2026-10-24T23:55:42Z",
+    created_at: "2026-10-24T23:50:35Z",
+    assets: [{
+      name: "app-release.apk",
+      size: 6851777,
+      browser_download_url: "https://github.com/fleetsatpro/Sonalit/releases/download/guardian-v1018/app-release.apk",
+      url: "https://api.github.com/repos/fleetsatpro/Sonalit/releases/assets/673622551"
+    }]
+  }
+];
+
+
 let _releasesCache = null;
 let _releasesCacheAt = 0;
 let _inFlight = null;
 let _lastFetchAttemptAt = 0;
 let _lastFetchError = null;
+let _releasesCacheSource = null;
 
 function getAppDefinitions() {
   return APPS.map(({ tagPrefix, assetNames, downloadPath, minimumSdkFallback, minimumAndroidFallback, ...publicFields }) => ({
@@ -213,6 +311,7 @@ async function fetchReleases(forceRefresh = false) {
 
     _releasesCache = collected;
     _releasesCacheAt = Date.now();
+    _releasesCacheSource = "github-releases";
     _lastFetchError = null;
     return collected;
   })();
@@ -222,6 +321,14 @@ async function fetchReleases(forceRefresh = false) {
     return await request;
   } catch (error) {
     _lastFetchError = error;
+    // If this Worker isolate has not yet fetched a live snapshot, use only the
+    // bundled release records independently verified from GitHub. Mark them
+    // stale so the App Hub never presents fallback metadata as a fresh check.
+    if (!_releasesCache && VERIFIED_RELEASE_FALLBACK.length) {
+      _releasesCache = VERIFIED_RELEASE_FALLBACK;
+      _releasesCacheAt = Date.parse(VERIFIED_RELEASE_FALLBACK_AS_OF);
+      _releasesCacheSource = "verified-fallback";
+    }
     // Serve the last known-good snapshot on transient upstream errors; never
     // replace it with fabricated data or make a burst of retries.
     if (_releasesCache) return _releasesCache;
@@ -324,7 +431,7 @@ function serializeApp(definition, selected) {
 
 async function getSonalitApkCatalog({ forceRefresh = false } = {}) {
   const releases = await fetchReleases(forceRefresh);
-  const sourceStale = Date.now() - _releasesCacheAt > RELEASE_CACHE_MS;
+  const sourceStale = _releasesCacheSource === "verified-fallback" || Date.now() - _releasesCacheAt > RELEASE_CACHE_MS;
   const apps = APPS
     .slice()
     .sort((a, b) => a.order - b.order)
@@ -334,7 +441,7 @@ async function getSonalitApkCatalog({ forceRefresh = false } = {}) {
       : app);
 
   return {
-    source: "github-releases",
+    source: _releasesCacheSource === "verified-fallback" ? "github-releases-fallback" : "github-releases",
     checkedAt: new Date().toISOString(),
     sourceCheckedAt: _releasesCacheAt ? new Date(_releasesCacheAt).toISOString() : null,
     stale: sourceStale,
