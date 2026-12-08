@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { globalQuery } = require('../config/database');
+const { withOrg } = require('../utils/orgScopedDb');
 const { attachOrgDb } = require('../utils/orgScopedDb');
 const { authenticate, authorize } = require('./auth');
 
@@ -42,10 +42,10 @@ async function authenticatePublicationPdfCapability(req, res, next) {
     const orgId = String(decoded.org_id || '');
     if (!userId || !orgId) return res.status(401).json({ error: 'Invalid PDF capability' });
 
-    const result = await globalQuery(
+    const result = await withOrg(orgId, (client) => client.query(
       'SELECT id, email, name, role, status, org_id FROM users WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL',
       [userId, orgId],
-    );
+    ));
     if (!result.rows.length) return res.status(401).json({ error: 'User not found' });
 
     const user = result.rows[0];
