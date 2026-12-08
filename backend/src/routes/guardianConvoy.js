@@ -135,7 +135,7 @@ router.post('/login', async (req, res, next) => {
       [cfo_id.trim(), convoy_id.trim()]
     );
 
-    const dummyHash = '$2a$10$dummyhashtopreventtimingattacks00000000000';
+    const dummyHash = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
     const hashToCompare = authResult.rows[0]?.password_hash || dummyHash;
     const valid = authResult.rows.length > 0 && await bcrypt.compare(pin, hashToCompare);
 
