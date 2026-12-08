@@ -9,6 +9,16 @@ const migration = fs.readFileSync(
   path.join(ROOT, 'migrations/20261208_002_auth_lookup_and_empty_scope_rls_safety.sql'),
   'utf8',
 );
+const source = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
+const fieldAuth = source('src/middleware/fieldAuth.js');
+const fieldRoutes = source('src/routes/field.js');
+const trackingRoutes = source('src/routes/trackingDriver.js');
+const clientAuth = source('src/middleware/clientAuth.js');
+const portalAuth = source('src/middleware/portalAuth.js');
+const portalRoutes = source('src/routes/portalAuth.js');
+const pdfCapability = source('src/middleware/publicationPdfCapability.js');
+const cfoRoutes = source('src/routes/guardianConvoy.js');
+const resendWebhook = source('src/routes/resendWebhook.js');
 
 describe('Cloudflare pre-authentication lookup and empty tenant context safety', () => {
   test('auth resolves a signed user UUID through the narrow database lookup', () => {
@@ -43,6 +53,33 @@ describe('Cloudflare pre-authentication lookup and empty tenant context safety',
       expect(migration).toContain(`CREATE OR REPLACE FUNCTION public.${fn}`);
       expect(migration).toContain(`GRANT EXECUTE ON FUNCTION public.${fn}`);
     }
+  });
+
+  test('Field tablet and driver bootstrap lookups use least-privilege functions', () => {
+    expect(fieldAuth).toContain('sonalit_lookup_field_device_by_token($1)');
+    expect(fieldRoutes).toContain('sonalit_lookup_field_device_by_pairing_code($1)');
+    expect(trackingRoutes).toContain('sonalit_lookup_tracking_qr($1)');
+    expect(trackingRoutes).toContain('sonalit_lookup_tracking_session($1)');
+  });
+
+  test('client and cargo-owner sessions never query RLS tables globally', () => {
+    expect(clientAuth).toContain('withOrg(claims.org_id');
+    expect(clientAuth).not.toContain('globalQuery(');
+    expect(portalAuth).toContain('sonalit_lookup_portal_token($1)');
+    expect(portalAuth).toContain('withOrg(row.org_id');
+    expect(portalRoutes).toContain('sonalit_lookup_cargo_client_for_magic_link($1)');
+    expect(portalRoutes).toContain('sonalit_consume_client_magic_link($1)');
+    expect(portalRoutes).toContain('withOrg(link.org_id');
+  });
+
+  test('PDF capability and CFO convoy endpoints validate identity and tenant scope', () => {
+    expect(pdfCapability).toContain('UUID_RE.test(userId)');
+    expect(pdfCapability).toContain('withOrg(orgId');
+    expect(cfoRoutes).toContain('sonalit_lookup_cfo_for_convoy($1, $2)');
+    expect(cfoRoutes).toContain('withOrg(orgId');
+    expect(cfoRoutes).toContain('withOrg(convoy.org_id');
+    expect(cfoRoutes).toContain('normalizeOrgId(payload.id)');
+    expect(resendWebhook).toContain('sonalit_lookup_email_notification_by_provider_id($1)');
   });
 
   test('legacy direct tenant UUID casts are rewritten with NULLIF', () => {
