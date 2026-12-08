@@ -538,6 +538,17 @@ async function scheduled(event, env, ctx) {
 
     tasks.push(send(env.DEVICE_QUEUE, "device:heartbeat_check"));
     tasks.push(send(env.DEVICE_QUEUE, "guardian:dms-monitor"));
+    const eatHour = (hour + 3) % 24;
+    if (
+      env.CDS_CLIENT_PULSE_ENABLED === "true"
+      && minute === 0
+      && [0, 4, 8, 12, 16, 20].includes(eatHour)
+    ) {
+      tasks.push(send(env.NOTIFICATION_QUEUE, "client-pulse:run", {
+        snapshotAt: now.toISOString(),
+        reason: "scheduled",
+      }));
+    }
     if (minute % 10 === 0) {
       tasks.push(send(env.DEVICE_QUEUE, "guardian:command-expiry"));
       tasks.push(send(env.INTELLIGENCE_QUEUE, "system:risk-zone-refresh"));
