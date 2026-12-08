@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { DayPlan, NewWaypoint } from '../types/ConvoyReport';
 
-const BASE = (import.meta.env.VITE_API_BASE ?? '') + '/api/v1/guardian/convoy';
+import { BASE } from './apiBase';
 
 function headers(token: string) {
   return { Authorization: `Bearer ${token}` };
