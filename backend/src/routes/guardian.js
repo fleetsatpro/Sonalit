@@ -1093,7 +1093,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
           AND org_id = $3
           AND (used_at IS NULL OR used_device_id = $2)
         RETURNING id, org_id`,
-      [code.id, safeAndroidId || safeImei || null, code.org_id],
+      [code.id, android_id && android_id !== 'unknown' ? android_id : null, code.org_id],
     );
     if (!codeClaim.rows.length) {
       return res.status(403).json({ error: 'Invalid or expired enrollment code' });
