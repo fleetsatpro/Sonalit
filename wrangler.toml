@@ -89,6 +89,7 @@ queue = "sonalit-gps"
 max_batch_size = 10
 max_batch_timeout = 2
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-gps-dlq"
 
 [[queues.consumers]]
@@ -96,6 +97,7 @@ queue = "sonalit-alert"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-alert-dlq"
 
 [[queues.consumers]]
@@ -103,6 +105,7 @@ queue = "sonalit-notification"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-notification-dlq"
 
 [[queues.consumers]]
@@ -110,6 +113,7 @@ queue = "sonalit-email"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-email-dlq"
 
 [[queues.consumers]]
@@ -117,6 +121,7 @@ queue = "sonalit-convoy-report"
 max_batch_size = 5
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-convoy-report-dlq"
 
 [[queues.consumers]]
@@ -124,6 +129,7 @@ queue = "sonalit-convoy-archive"
 max_batch_size = 2
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-convoy-archive-dlq"
 
 [[queues.consumers]]
@@ -131,6 +137,7 @@ queue = "sonalit-device"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-device-dlq"
 
 [[queues.consumers]]
@@ -138,6 +145,7 @@ queue = "sonalit-knox"
 max_batch_size = 5
 max_batch_timeout = 5
 max_retries = 5
+max_concurrency = 1
 dead_letter_queue = "sonalit-knox-dlq"
 
 [[queues.consumers]]
@@ -145,6 +153,7 @@ queue = "sonalit-intelligence"
 max_batch_size = 1
 max_batch_timeout = 5
 max_retries = 3
+max_concurrency = 1
 dead_letter_queue = "sonalit-intelligence-dlq"
 
 [[r2_buckets]]
