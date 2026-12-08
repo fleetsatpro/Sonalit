@@ -607,8 +607,8 @@ describe('tenant isolation regression guards', () => {
 
   test('Cloudflare Worker runtime indicators are defined once without duplicate object keys', () => {
     const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
-    expect((worker.match(/^\\s*CLOUDFLARE_WORKERS:\\s*"true",\\s*$/gm) || [])).toHaveLength(1);
-    expect((worker.match(/^\\s*RUNTIME_PROVIDER:\\s*"cloudflare-workers",\\s*$/gm) || [])).toHaveLength(1);
+    expect((worker.match(/^\s*CLOUDFLARE_WORKERS:\s*"true",\s*$/gm) || [])).toHaveLength(1);
+    expect((worker.match(/^\s*RUNTIME_PROVIDER:\s*"cloudflare-workers",\s*$/gm) || [])).toHaveLength(1);
     expect(worker).toContain('SONALIT_RUNTIME_PROVIDER: "cloudflare-workers"');
   });
 
