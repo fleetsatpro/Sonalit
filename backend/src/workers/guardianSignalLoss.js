@@ -1,6 +1,6 @@
 'use strict';
 
-const NOTIFY_ACTIONS = new Set(['notify', 'alert', 'escalate']);
+const NOTIFY_ACTIONS = new Set(['notify_admins', 'notify', 'alert', 'escalate']);
 const SIREN_ACTIONS = new Set(['siren', 'trigger_siren']);
 const { signCommand } = require('../utils/commandSigning');
 
