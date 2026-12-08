@@ -159,11 +159,7 @@ router.post('/refresh', async (req, res) => {
     if (!raw) return res.status(401).json({ error: 'No refresh token' });
     const hash = hashToken(raw);
     const result = await globalQuery(
-      `SELECT rt.*, u.id AS uid, u.email, u.name, u.role, u.org_id, u.status
-       FROM refresh_tokens rt
-       JOIN users u ON u.id = rt.user_id
-       WHERE rt.token_hash = $1 AND rt.used_at IS NULL AND COALESCE(rt.revoked_at, NULL) IS NULL AND rt.expires_at > NOW()
-         AND u.deleted_at IS NULL`,
+      'SELECT * FROM public.sonalit_lookup_refresh_token($1)',
       [hash]
     );
     if (!result.rows.length) {

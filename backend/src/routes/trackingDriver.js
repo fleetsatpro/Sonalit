@@ -66,7 +66,7 @@ const pingLimiter = rateLimit({
 async function resolveQr(token) {
   if (!token || typeof token !== 'string' || token.length < 32) return null;
   const result = await globalQuery(
-    `SELECT * FROM tracking_qr_codes WHERE token_hash = $1 AND deleted_at IS NULL`,
+    'SELECT * FROM public.sonalit_lookup_tracking_qr($1)',
     [T.sha256(token)]
   );
   return result.rows[0] || null;
@@ -82,7 +82,7 @@ async function resolveSession(req) {
     || (req.body && typeof req.body.session === 'string' ? req.body.session : null);
   if (!token || typeof token !== 'string') return null;
   const result = await globalQuery(
-    `SELECT * FROM tracking_sessions WHERE session_token_hash = $1 AND deleted_at IS NULL`,
+    'SELECT * FROM public.sonalit_lookup_tracking_session($1)',
     [T.sha256(token)]
   );
   return result.rows[0] || null;

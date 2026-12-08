@@ -13,6 +13,20 @@ const { haversine } = require('../utils/haversine');
 const logger = require('../utils/logger');
 const { getOrgId, runWithOrgContext } = require('../utils/tenantContext');
 
+async function resolveGuardianDevice(token) {
+  const lookup = await globalQuery(
+    'SELECT id, org_id, status FROM public.sonalit_lookup_guardian_device_token($1)',
+    [token],
+  );
+  const identity = lookup.rows[0];
+  if (!identity?.id || !identity.org_id) return null;
+  const details = await runWithOrgContext(identity.org_id, () => query(
+    'SELECT * FROM guardian_devices WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL',
+    [identity.id, identity.org_id],
+  ));
+  return details.rows[0] || null;
+}
+
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024; // 8 MB
 const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/webp'];
 
@@ -132,13 +146,8 @@ async function deviceAuth(req, res, next) {
     const token = req.headers['x-device-token'];
     if (!token) return res.status(401).json({ error: 'Missing X-Device-Token header' });
 
-    const result = await globalQuery(
-      `SELECT * FROM guardian_devices WHERE token = $1 AND deleted_at IS NULL`,
-      [token]
-    );
-    if (!result.rows.length) return res.status(401).json({ error: 'Invalid device token' });
-
-    const device = result.rows[0];
+    const device = await resolveGuardianDevice(token);
+    if (!device) return res.status(401).json({ error: 'Invalid device token' });
     if (device.status === 'revoked' || device.status === 'suspended') {
       return res.status(403).json({ error: `Device is ${device.status}` });
     }
@@ -157,12 +166,8 @@ async function optionalDeviceAuth(req, _res, next) {
     if (token) {
       // This lookup runs before the tenant is known; use the same explicit
       // bootstrap path as deviceAuth, then bind all later queries to device.org_id.
-      const result = await globalQuery(
-        `SELECT * FROM guardian_devices WHERE token = $1 AND deleted_at IS NULL`,
-        [token]
-      );
-      if (result.rows.length && !['revoked','suspended'].includes(result.rows[0].status)) {
-        const device = result.rows[0];
+      const device = await resolveGuardianDevice(token);
+      if (device && !['revoked','suspended'].includes(device.status)) {
         if (!device.org_id) return next();
         req.device = device;
         return runWithOrgContext(device.org_id, next);

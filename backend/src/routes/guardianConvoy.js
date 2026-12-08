@@ -11,6 +11,7 @@ const { query, globalQuery } = require('../config/database');
 const { publish } = require('../realtime/centrifugo');
 const logger = require('../utils/logger');
 const { normalizeOrgId, runWithOrgContext } = require('../utils/tenantContext');
+const { withOrg } = require('../utils/orgScopedDb');
 
 async function jwtAuth(req, res, next) {
   try {
@@ -32,8 +33,8 @@ async function jwtAuth(req, res, next) {
     if (!orgId || !userId || !convoyId) {
       return res.status(401).json({ error: 'Invalid CFO session claims' });
     }
-    const [userResult, convoyResult] = await Promise.all([
-      globalQuery(
+    const [userResult, convoyResult] = await withOrg(orgId, async (client) => Promise.all([
+      client.query(
         `SELECT u.id, u.name, u.email, u.org_id, u.status
            FROM users u
           WHERE u.id = $1
@@ -49,13 +50,13 @@ async function jwtAuth(req, res, next) {
             )`,
         [userId, orgId, convoyId],
       ),
-      globalQuery(
+      client.query(
         `SELECT id, org_id, status
            FROM convoys
           WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL`,
         [convoyId, orgId],
       ),
-    ]);
+    ]));
 
     if (!userResult.rows.length || !convoyResult.rows.length) {
       return res.status(401).json({ error: 'CFO session is not valid for this convoy' });
@@ -127,22 +128,8 @@ router.post('/login', async (req, res, next) => {
     // convoy, membership, and organization to agree before any convoy metadata
     // is returned or a session token can be minted.
     const authResult = await globalQuery(
-      `SELECT u.id, u.name, u.email, u.org_id, u.status, u.password_hash,
-              c.id AS convoy_id, c.name AS convoy_name, c.route_origin, c.route_destination,
-              c.status AS convoy_status
-         FROM users u
-         JOIN convoy_cfos cc
-           ON cc.cfo_user_id = u.id
-          AND cc.org_id = u.org_id
-         JOIN convoys c
-           ON c.id = cc.convoy_id
-          AND c.org_id = u.org_id
-        WHERE LOWER(u.email) = LOWER($1)
-          AND (c.id::text = $2 OR LOWER(c.name) = LOWER($2))
-          AND u.deleted_at IS NULL
-          AND c.deleted_at IS NULL
-        LIMIT 1`,
-      [cfo_id.trim(), convoy_id.trim()]
+      'SELECT * FROM public.sonalit_lookup_cfo_for_convoy($1,$2)',
+      [cfo_id.trim(), convoy_id.trim()],
     );
 
     const dummyHash = '$2a$10$dummyhashtopreventtimingattacks00000000000';
@@ -163,15 +150,15 @@ router.post('/login', async (req, res, next) => {
     if (user.status !== 'active')
       return res.status(200).json({ success: false, error: 'Account is not active' });
 
-    const [trucksResult, sealsResult] = await Promise.all([
-      globalQuery(
+    const [trucksResult, sealsResult] = await withOrg(convoy.org_id, async (client) => Promise.all([
+      client.query(
         `SELECT ct.id, ct.position, ct.driver_name, ct.driver_phone,
                 v.registration, v.make, v.model, v.color
          FROM convoy_trucks ct LEFT JOIN vehicles v ON v.id = ct.vehicle_id AND v.org_id = $2
          WHERE ct.convoy_id = $1 AND ct.org_id = $2 ORDER BY ct.position`,
         [convoy.id, convoy.org_id]
       ),
-      globalQuery(
+      client.query(
         `SELECT cs.id, cs.convoy_truck_id, cs.seal_position, cs.rfid_code, cs.session, cs.status
          FROM convoy_seals cs
          JOIN convoy_trucks ct ON ct.id = cs.convoy_truck_id AND ct.org_id = $2
@@ -179,7 +166,7 @@ router.post('/login', async (req, res, next) => {
          ORDER BY cs.convoy_truck_id, cs.seal_position`,
         [convoy.id, convoy.org_id]
       ),
-    ]);
+    ]));
 
     const nameParts = user.name ? user.name.split(' ') : ['?'];
     const initials = nameParts.length >= 2
