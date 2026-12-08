@@ -233,6 +233,25 @@ describe("Sonalit app-specific APK release catalogue", () => {
     expect(firstCatalog.apps).toHaveLength(4);
   });
 
+  test("uses the verified last-known release snapshot when GitHub rate-limits the Worker", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+
+    const { getSonalitApkCatalog, getAppReleaseById } = require("../src/utils/apkReleaseCatalog");
+    const catalog = await getSonalitApkCatalog({ forceRefresh: true });
+    const guardianRelease = await getAppReleaseById("guardian", "guardian-v1018");
+
+    expect(catalog.source).toBe("github-releases-fallback");
+    expect(catalog.stale).toBe(true);
+    expect(catalog.sourceCheckedAt).toBe("2026-10-24T23:55:42.000Z");
+    expect(catalog.apps).toHaveLength(4);
+    expect(catalog.apps.every(app => app.status === "stale" && app.downloadUrl)).toBe(true);
+    expect(catalog.apps.find(app => app.id === "sonalit").sha256).toBe("606136a1f72091a5fc1b96d04131c0b0a90d256925f3f423292f52d811a81080");
+    expect(guardianRelease.release.tag_name).toBe("guardian-v1018");
+    expect(guardianRelease.asset.name).toBe("app-release.apk");
+    expect(guardianRelease.asset.browser_download_url).toBe("https://github.com/fleetsatpro/Sonalit/releases/download/guardian-v1018/app-release.apk");
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   test("unverified catalog has no fabricated version or download links", () => {
     const { createUnverifiedCatalog } = require("../src/utils/apkReleaseCatalog");
     const catalog = createUnverifiedCatalog();
