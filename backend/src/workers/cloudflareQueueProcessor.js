@@ -76,7 +76,7 @@ async function processKnoxJob(job) {
   logger.info(`Knox session ${session_id} finalized`);
 }
 
-const INTELLIGENCE_TENANT_STAGES = ['news-mesh', 'collection', 'fusion', 'regional', 'agents', 'enrichment'];
+const INTELLIGENCE_TENANT_STAGES = ['news-mesh', 'collection', 'extended', 'fusion', 'regional', 'agents', 'enrichment'];
 
 async function dispatchIntelligenceCycle(env) {
   const queue = env?.INTELLIGENCE_QUEUE;
@@ -117,6 +117,10 @@ async function processIntelligenceTenantStage(job, env) {
       break;
     case 'collection':
       result = await require('../utils/collectionFabric').collectForOrg(orgId);
+      break;
+    case 'extended':
+      result = await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
+        require('../utils/intelligenceFusionRuntime').collectExtendedProviders(orgId));
       break;
     case 'fusion':
       result = await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
