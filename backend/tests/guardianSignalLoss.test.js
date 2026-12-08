@@ -34,7 +34,7 @@ describe('Guardian signal-loss action safety', () => {
     const publishAlert = jest.fn(async () => true);
     const result = await processSignalLostRule({ query, orgId, device, rule, notifyAdmins, publishAlert, logger: { info: jest.fn(), warn: jest.fn() } });
 
-    expect(result).toMatchObject({ kind: 'alert', alertId: 'alert-new', created: true });
+    expect(result).toMatchObject({ kind: 'alert', alertId: 'alert-new', created: true, notificationQueued: true });
     expect(calls.some(call => /INSERT INTO alerts/i.test(call.sql))).toBe(true);
     expect(calls.some(call => /INSERT INTO device_commands/i.test(call.sql))).toBe(false);
     expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ alertId: 'alert-new', orgId, severity: 'medium' }));
@@ -51,7 +51,7 @@ describe('Guardian signal-loss action safety', () => {
     expect(result).toMatchObject({ kind: 'deduped', alertId: 'alert-existing', notificationQueued: true });
     expect(calls).toHaveLength(1);
     expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ alertId: 'alert-existing', orgId }));
-    expect(publishAlert).toHaveBeenCalledTimes(1);
+    expect(publishAlert).not.toHaveBeenCalled();
   });
 
   test('issues a siren only when the configured action explicitly requests it', async () => {
