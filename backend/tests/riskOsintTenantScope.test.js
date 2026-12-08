@@ -1,28 +1,28 @@
 'use strict';
 
-jest.mock('../../src/config/database', () => ({
+jest.mock('../src/config/database', () => ({
   query: jest.fn(),
   globalQuery: jest.fn(),
 }));
-jest.mock('../../src/utils/telegramMtproto', () => ({
+jest.mock('../src/utils/telegramMtproto', () => ({
   fetchChannelMessages: jest.fn(),
   isConfigured: jest.fn(() => false),
   fetchPublicChannelPreview: jest.fn(),
   disconnect: jest.fn().mockResolvedValue(undefined),
 }));
-jest.mock('../../src/utils/aiClient', () => ({
+jest.mock('../src/utils/aiClient', () => ({
   hasAnyProvider: jest.fn(() => false),
   hasAnthropic: jest.fn(() => false),
   hasGroqFallback: jest.fn(() => false),
 }));
-jest.mock('../../src/utils/geocode', () => ({ geocodePlace: jest.fn() }));
-jest.mock('../../src/utils/countryContinent', () => ({ continentForCountry: jest.fn() }));
-jest.mock('../../src/realtime/centrifugo', () => ({ publish: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('../../src/utils/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
+jest.mock('../src/utils/geocode', () => ({ geocodePlace: jest.fn() }));
+jest.mock('../src/utils/countryContinent', () => ({ continentForCountry: jest.fn() }));
+jest.mock('../src/realtime/centrifugo', () => ({ publish: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../src/utils/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 
-const { query, globalQuery } = require('../../src/config/database');
-const telegramMtproto = require('../../src/utils/telegramMtproto');
-const { runOsintSweep } = require('../../src/utils/riskOsint');
+const { query, globalQuery } = require('../src/config/database');
+const telegramMtproto = require('../src/utils/telegramMtproto');
+const { runOsintSweep } = require('../src/utils/riskOsint');
 
 describe('Risk OSINT tenant enumeration under Cloudflare RLS', () => {
   const originalFetch = global.fetch;
