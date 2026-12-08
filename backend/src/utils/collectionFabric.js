@@ -65,7 +65,7 @@ async function persist(orgId,source,items){
     SELECT $1,$2,x.external_id,x.observed_at,x.published_at,x.title,x.body,x.url,x.language,x.country_code,x.latitude,x.longitude,x.content_hash,x.raw_metadata,x.credibility,x.manipulation_score
       FROM jsonb_to_recordset($3::jsonb) AS x(
         external_id text,observed_at timestamptz,published_at timestamptz,title text,body text,url text,
-        language text,country_code text,latitude double precision,longitude double precision,content_hash text,
+        language text,country_code text,latitude numeric,longitude numeric,content_hash text,
         raw_metadata jsonb,credibility numeric,manipulation_score numeric
       )
     ON CONFLICT (org_id,source_id,external_id) DO UPDATE
