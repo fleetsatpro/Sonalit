@@ -544,6 +544,7 @@ function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
     return;
   }
   const W=map.width,H=map.height,pad=map.pad;
+  const previousX=doc.x,previousY=doc.y;
   doc.save();
   doc.translate(x,y);
   doc.scale(width/W,height/H);
@@ -608,6 +609,8 @@ function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
       pad,H-46,{width:W-pad*2,lineBreak:false}
     );
   doc.restore();
+  doc.x=previousX;
+  doc.y=previousY;
 }
 
 function drawVectorAnalytics(doc,y,events,publication){
