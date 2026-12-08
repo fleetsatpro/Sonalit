@@ -240,7 +240,16 @@ async function runAggressiveMesh() {
   return output;
 }
 
-if (process.env.NODE_ENV !== 'test' && !global.__sonalitAggressiveIntelligenceMesh) {
+const CLOUDFlare_QUEUE_RUNTIME = String(process.env.SONALIT_QUEUE_PROVIDER || '').trim().toLowerCase() === 'cloudflare'
+  || String(process.env.SONALIT_RUNTIME_PROVIDER || '').trim().toLowerCase() === 'cloudflare-workers'
+  || String(process.env.RUNTIME_PROVIDER || '').trim().toLowerCase() === 'cloudflare-workers';
+
+// Cloudflare request lifetimes are not process lifetimes. The API imports
+// intelligenceEngine for request-time assessment, so a module-level interval
+// would launch promises outside a durable queue invocation. The Cloudflare
+// Worker already has a per-tenant "agents" queue stage; it invokes sweepOrg()
+// there. Retain the interval scheduler only for long-lived Node deployments.
+if (!CLOUDFlare_QUEUE_RUNTIME && process.env.NODE_ENV !== 'test' && !global.__sonalitAggressiveIntelligenceMesh) {
   global.__sonalitAggressiveIntelligenceMesh = true;
   runAggressiveMesh().catch(e => logger.warn(`Aggressive Intelligence Mesh startup failed: ${e.message}`));
   setInterval(() => runAggressiveMesh().catch(e => logger.warn(`Aggressive Intelligence Mesh sweep failed: ${e.message}`)), INTERVAL_MS);
