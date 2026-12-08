@@ -79,7 +79,7 @@ describe('authenticate middleware JWT identity boundary', () => {
     await authenticate(req, res, next);
 
     expect(globalQuery).toHaveBeenCalledWith(
-      'SELECT id, email, name, role, status, org_id FROM users WHERE id = $1 AND deleted_at IS NULL',
+      'SELECT id, email, name, role, status, org_id FROM public.sonalit_lookup_user_for_auth($1)',
       [VALID_USER_ID],
     );
     expect(attachOrgDb).toHaveBeenCalledWith(req, res, next);
