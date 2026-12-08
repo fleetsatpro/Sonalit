@@ -26,7 +26,7 @@ describe('same-origin CDS analytics preview proxy', () => {
   });
 
   it('forwards only the reporting window and supported auth headers to the HTTPS analytics endpoint', async () => {
-    process.env.CDS_ANALYTICS_PREVIEW_API_BASE_URL = 'https://cds-analytics-preview-production.up.railway.app/api/v1/cds';
+    process.env.CDS_ANALYTICS_PREVIEW_API_BASE_URL = 'https://cds-analytics-preview.example.test/api/v1/cds';
     global.fetch = jest.fn().mockResolvedValue({
       status: 200,
       headers: { get: () => 'application/json; charset=utf-8' },
@@ -49,7 +49,7 @@ describe('same-origin CDS analytics preview proxy', () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, options] = global.fetch.mock.calls[0];
-    expect(String(url)).toBe('https://cds-analytics-preview-production.up.railway.app/api/v1/cds/analytics?days=30');
+    expect(String(url)).toBe('https://cds-analytics-preview.example.test/api/v1/cds/analytics?days=30');
     expect(options.method).toBe('GET');
     expect(options.headers).toMatchObject({
       authorization: 'Bearer test-token',
@@ -64,7 +64,7 @@ describe('same-origin CDS analytics preview proxy', () => {
   });
 
   it('rejects unsupported windows without contacting the upstream', async () => {
-    process.env.CDS_ANALYTICS_PREVIEW_API_BASE_URL = 'https://cds-analytics-preview-production.up.railway.app/api/v1/cds';
+    process.env.CDS_ANALYTICS_PREVIEW_API_BASE_URL = 'https://cds-analytics-preview.example.test/api/v1/cds';
     global.fetch = jest.fn();
     const res = makeResponse();
 
@@ -85,7 +85,7 @@ describe('same-origin CDS analytics preview proxy', () => {
   });
 
   it('surfaces an upstream connectivity failure as an HTTP 502 instead of a browser network error', async () => {
-    process.env.CDS_ANALYTICS_PREVIEW_API_BASE_URL = 'https://cds-analytics-preview-production.up.railway.app/api/v1/cds';
+    process.env.CDS_ANALYTICS_PREVIEW_API_BASE_URL = 'https://cds-analytics-preview.example.test/api/v1/cds';
     global.fetch = jest.fn().mockRejectedValue(new Error('socket timeout'));
     const res = makeResponse();
 
