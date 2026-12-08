@@ -19,7 +19,8 @@ function makeQuery({ existingAlert = false, recentCommand = false } = {}) {
       return { rows: recentCommand ? [{ id: 'command-existing' }] : [] };
     }
     if (/INSERT INTO alerts/i.test(sql)) return { rows: [{ id: 'alert-new' }] };
-    if (/INSERT INTO device_commands/i.test(sql)) return { rows: [{ id: 'command-new' }] };
+    if (/INSERT INTO device_commands/i.test(sql)) return { rows: [{ id: 'command-new', issued_at: '2026-12-08T00:00:00.000Z', expires_at: '2026-12-08T01:00:00.000Z' }] };
+    if (/UPDATE device_commands SET signature/i.test(sql)) return { rowCount: 1, rows: [] };
     throw new Error(`Unexpected query: ${sql}`);
   });
   return { query, calls };
@@ -53,7 +54,8 @@ describe('Guardian signal-loss action safety', () => {
       logger: { info: jest.fn(), warn: jest.fn() },
     });
 
-    expect(result).toMatchObject({ kind: 'siren', commandId: 'command-new', created: true });
+    expect(result).toMatchObject({ kind: 'siren', commandId: 'command-new', created: true, signed: true });
+    expect(calls.some(call => /UPDATE device_commands SET signature/i.test(call.sql))).toBe(true);
     expect(calls.some(call => /INSERT INTO device_commands/i.test(call.sql))).toBe(true);
     expect(calls.some(call => /INSERT INTO alerts/i.test(call.sql))).toBe(false);
   });
