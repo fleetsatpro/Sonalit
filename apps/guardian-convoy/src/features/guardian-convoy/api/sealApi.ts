@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { SealVerification, SealStatus } from '../types/SealEntry';
 
-const BASE = (import.meta.env.VITE_API_BASE ?? '') + '/api/v1/guardian/convoy';
+import { BASE } from './apiBase';
 
 export const sealApi = {
   submitVerification: (
