@@ -67,7 +67,33 @@ async function collectForOrg(orgId){
   }
   const results=[];
   const concurrency=5;let index=0;
-  const worker=async()=>{while(index<tasks.length){const task=tasks[index++];try{const sourceId=await ensureSource(orgId,`News Mesh · ${task.name} · ${task.q}`,task.url,task.cred);const r=await get(task.url);if(!r.ok)throw new Error(`HTTP ${r.status}`);const x=parser.parse(await r.text()),raw=x?.rss?.channel?.item||x?.feed?.entry||[],items=(Array.isArray(raw)?raw:[raw]).slice(0,MAX_ITEMS_PER_QUERY).map(i=>{const title=clean(rssText(i.title),900),body=clean(rssText(i.description)||rssText(i.content)||title,6000),link=rssLink(i.link);let publishedAt=null;try{const p=rssText(i.pubDate)||rssText(i.published)||rssText(i.updated);publishedAt=p?new Date(p).toISOString():null}catch{}return{source_endpoint:task.url,external_id:`newsmesh:${sha(link||`${title}|${publishedAt||''}`)}`,title,body,url:link,published_at:publishedAt,language:'en',country_code:task.code,credibility:task.cred,raw_metadata:{discovery:'google-news-rss',query:task.q,aggregator_source:rssText(i.source)||null,local_discovery:true,focus_country:task.code}}});let inserted=0,duplicates=0;for(const item of items){const result=await query(`INSERT INTO intel_observations (org_id,source_id,external_id,observed_at,published_at,title,body,url,language,country_code,content_hash,raw_metadata,credibility,manipulation_score) VALUES ($1,$2,$3,NOW(),$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,0) ON CONFLICT (org_id,source_id,external_id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,url=COALESCE(EXCLUDED.url,intel_observations.url),published_at=COALESCE(EXCLUDED.published_at,intel_observations.published_at),raw_metadata=EXCLUDED.raw_metadata,credibility=EXCLUDED.credibility RETURNING (xmax=0) AS inserted`,[orgId,sourceId,item.external_id,item.published_at,item.title,item.body,item.url,item.language,item.country_code,sha(`${item.title}|${item.body}|${item.url||''}`.toLowerCase()),JSON.stringify(triageMetadata(item)),item.credibility]);if(result.rows?.[0]?.inserted)inserted++;else duplicates++;}results.push({country:task.code,query:task.q,source_id:sourceId,seen:items.length,inserted,duplicates,status:'success'});}catch(error){results.push({country:task.code,query:task.q,seen:0,inserted:0,status:'failed',error:error.message});logger.warn(`News Mesh: ${task.name} failed: ${error.message}`);}}};
+  const worker=async()=>{while(index<tasks.length){const task=tasks[index++];try{const sourceId=await ensureSource(orgId,`News Mesh · ${task.name} · ${task.q}`,task.url,task.cred);const r=await get(task.url);if(!r.ok)throw new Error(`HTTP ${r.status}`);const x=parser.parse(await r.text()),raw=x?.rss?.channel?.item||x?.feed?.entry||[],items=(Array.isArray(raw)?raw:[raw]).slice(0,MAX_ITEMS_PER_QUERY).map(i=>{const title=clean(rssText(i.title),900),body=clean(rssText(i.description)||rssText(i.content)||title,6000),link=rssLink(i.link);let publishedAt=null;try{const p=rssText(i.pubDate)||rssText(i.published)||rssText(i.updated);publishedAt=p?new Date(p).toISOString():null}catch{}return{source_endpoint:task.url,external_id:`newsmesh:${sha(link||`${title}|${publishedAt||''}`)}`,title,body,url:link,published_at:publishedAt,language:'en',country_code:task.code,credibility:task.cred,raw_metadata:{discovery:'google-news-rss',query:task.q,aggregator_source:rssText(i.source)||null,local_discovery:true,focus_country:task.code}}});let inserted=0,duplicates=0;
+      const payload=items.map(item=>({
+        external_id:item.external_id,published_at:item.published_at,title:item.title,body:item.body,url:item.url,
+        language:item.language,country_code:item.country_code,
+        content_hash:sha(`${item.title}|${item.body}|${item.url||''}`.toLowerCase()),
+        raw_metadata:triageMetadata(item),credibility:item.credibility
+      }));
+      if(payload.length){
+        const persisted=await query(`
+          INSERT INTO intel_observations
+            (org_id,source_id,external_id,observed_at,published_at,title,body,url,language,country_code,content_hash,raw_metadata,credibility,manipulation_score)
+          SELECT $1,$2,x.external_id,NOW(),x.published_at,x.title,x.body,x.url,x.language,x.country_code,
+                 x.content_hash,x.raw_metadata,x.credibility,0
+            FROM jsonb_to_recordset($3::jsonb) AS x(
+              external_id text,published_at timestamptz,title text,body text,url text,language text,
+              country_code text,content_hash text,raw_metadata jsonb,credibility numeric
+            )
+          ON CONFLICT (org_id,source_id,external_id) DO UPDATE
+            SET title=EXCLUDED.title,body=EXCLUDED.body,url=COALESCE(EXCLUDED.url,intel_observations.url),
+                published_at=COALESCE(EXCLUDED.published_at,intel_observations.published_at),
+                raw_metadata=EXCLUDED.raw_metadata,credibility=EXCLUDED.credibility
+          RETURNING (xmax=0) AS inserted
+        `,[orgId,sourceId,JSON.stringify(payload)]);
+        inserted=(persisted.rows||[]).filter(row=>row.inserted===true).length;
+        duplicates=payload.length-inserted;
+      }
+      results.push({country:task.code,query:task.q,source_id:sourceId,seen:items.length,inserted,duplicates,status:'success'});}catch(error){results.push({country:task.code,query:task.q,seen:0,inserted:0,status:'failed',error:error.message});logger.warn(`News Mesh: ${task.name} failed: ${error.message}`);}}};
   await Promise.all(Array.from({length:concurrency},worker));
   return{selectedCountries:selected.map(x=>x[0]),tasks:tasks.length,seen:results.reduce((n,r)=>n+(r.seen||0),0),inserted:results.reduce((n,r)=>n+(r.inserted||0),0),duplicates:results.reduce((n,r)=>n+(r.duplicates||0),0),failed:results.filter(r=>r.status==='failed').length,results};
 }
