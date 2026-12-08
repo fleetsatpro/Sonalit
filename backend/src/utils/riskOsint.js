@@ -330,9 +330,9 @@ async function fetchTelegramChannelMessages(channel, cutoffMs) {
 }
 function selectTelegramChannelsForSweep(channels) {
   if (!IS_CLOUDFLARE_RUNTIME || channels.length <= 4) return channels;
-  // A bounded four-channel slice keeps one scheduled Worker invocation below
-  // the external subrequest ceiling while all channels rotate over subsequent runs.
-  const batchSize = 4;
+  // One channel per invocation keeps Telegram retrieval and AI rewrite bounded;
+  // deterministic time rotation ensures all configured channels are revisited.
+  const batchSize = 1;
   const bucket = Math.floor(Date.now() / (2 * 60 * 60 * 1000));
   const start = (bucket * batchSize) % channels.length;
   return Array.from({ length: batchSize }, (_, offset) => channels[(start + offset) % channels.length]);
@@ -344,7 +344,7 @@ async function fetchAllTelegramMessages(channels) {
     try {
       const messages = await fetchTelegramChannelMessages(channel, cutoffMs);
       for (const msg of messages) {
-        if (IS_CLOUDFLARE_RUNTIME && candidates.length >= 8) break;
+        if (IS_CLOUDFLARE_RUNTIME && candidates.length >= 2) break;
         if (!HIGH_KEYWORDS.test(msg.text) && !MEDIUM_KEYWORDS.test(msg.text)) continue;
         candidates.push({ channel, text: msg.text, source_url: `https://t.me/${msg.id}`, external_id: `telegram:${msg.id}` });
       }
@@ -373,7 +373,7 @@ function parseModelJsonArray(raw) {
 }
 async function rewriteAndLocateTelegramMessages(candidates) {
   if (!candidates.length) return [];
-  const batch = candidates.slice(0, IS_CLOUDFLARE_RUNTIME ? 8 : TELEGRAM_REWRITE_MAX_MESSAGES);
+  const batch = candidates.slice(0, IS_CLOUDFLARE_RUNTIME ? 2 : TELEGRAM_REWRITE_MAX_MESSAGES);
   const list = batch.map((c, i) => `${i}. [channel: ${c.channel}] ${c.text}`).join('\n');
   const response = await aiClient.createMessage({
     model: MODEL, max_tokens: 5000,
@@ -507,7 +507,7 @@ async function runOsintSweep() {
 
         const zonesForOrg = zones.slice();
 
-        const claudeEnabled = process.env.RISK_INTEL_ENABLE_CLAUDE === 'true';
+        const claudeEnabled = !IS_CLOUDFLARE_RUNTIME && process.env.RISK_INTEL_ENABLE_CLAUDE === 'true';
         const claudeByZone = {};
         if (claudeEnabled && aiClient.hasAnthropic()) {
           try {
@@ -546,8 +546,8 @@ async function runOsintSweep() {
         }
         totalTelegramProcessed += telegramProcessedForOrg;
 
-        const zonesToSweep = IS_CLOUDFLARE_RUNTIME && zonesForOrg.length > 4
-          ? Array.from({ length: 4 }, (_, offset) => zonesForOrg[(Math.floor(Date.now() / (2 * 60 * 60 * 1000)) * 4 + offset) % zonesForOrg.length])
+        const zonesToSweep = IS_CLOUDFLARE_RUNTIME && zonesForOrg.length > 1
+          ? [zonesForOrg[Math.floor(Date.now() / (2 * 60 * 60 * 1000)) % zonesForOrg.length]]
           : zonesForOrg;
         for (const zone of zonesToSweep) {
           const found = [];
@@ -579,7 +579,7 @@ async function runOsintSweep() {
           await sleep(500);
         }
 
-        totalZonesChanged += await recomputeZoneLevels(zonesForOrg);
+        totalZonesChanged += await recomputeZoneLevels(IS_CLOUDFLARE_RUNTIME ? zonesToSweep : zonesForOrg);
       });
     }
 
