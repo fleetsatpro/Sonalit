@@ -1090,13 +1090,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
     }
 
     const codeClaim = await globalQuery(
-      `UPDATE enrollment_codes
-          SET used_at = NOW()
-        WHERE code = $1
-          AND used_at IS NULL
-          AND expires_at > NOW()
-          AND org_id IS NOT NULL
-        RETURNING id, org_id`,
+      'SELECT * FROM public.sonalit_claim_enrollment_code($1)',
       [enrollment_code.trim().toUpperCase()],
     );
     if (!codeClaim.rows.length) {
@@ -1116,7 +1110,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
     let existingDev = null;
 
     if (safeImei || safeAndroidId) {
-      const r = await globalQuery(
+      const r = await scopedQuery(
+        orgId,
         `SELECT id, token, status, enrolled_at FROM guardian_devices
          WHERE deleted_at IS NULL
            AND org_id = $3
@@ -1134,7 +1129,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
     // Legacy fallback: records enrolled before android_id tracking have both hardware IDs null,
     // OR when a device reports unknown hardware IDs. Match by name + model.
     if (!existingDev) {
-      const r = await globalQuery(
+      const r = await scopedQuery(
+        orgId,
         `SELECT id, token, status, enrolled_at FROM guardian_devices
          WHERE deleted_at IS NULL AND org_id = $3 AND android_id IS NULL AND imei IS NULL
            AND name = $1 AND (model = $2 OR $2 IS NULL)
@@ -1145,7 +1141,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       if (r.rows.length) {
         existingDev = r.rows[0];
         // Backfill hardware IDs so the fast path works on every subsequent enrollment
-        await globalQuery(
+        await scopedQuery(
+          orgId,
           `UPDATE guardian_devices SET android_id = $1, imei_hash = $2, manufacturer = $3 WHERE id = $4 AND org_id = $5`,
           [safeAndroidId, safeImei, manufacturer || null, existingDev.id, orgId]
         );
@@ -1159,7 +1156,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         return res.status(403).json({ error: `Device is ${dev.status} — contact your administrator` });
       }
       // Re-enrollment: refresh metadata, keep token
-      await globalQuery(
+      await scopedQuery(
+        orgId,
         `UPDATE guardian_devices
          SET name = $1, os_version = $2, app_version = $3,
              manufacturer = $4, model = $5, updated_at = NOW()
@@ -1167,7 +1165,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         [name, os_version || null, app_version || null, manufacturer || null, model || null, dev.id, orgId]
       );
       // Soft-delete any other PENDING records for the same physical device
-      await globalQuery(
+      await scopedQuery(
+        orgId,
         `UPDATE guardian_devices SET deleted_at = NOW()
          WHERE id <> $1 AND org_id = $6 AND status = 'pending' AND deleted_at IS NULL
            AND (
@@ -1193,7 +1192,8 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       });
     }
 
-    const result = await globalQuery(
+    const result = await scopedQuery(
+      orgId,
       `INSERT INTO guardian_devices
          (org_id, name, imei_hash, android_id, manufacturer, model, os_version, app_version, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
