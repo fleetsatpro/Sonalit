@@ -2,6 +2,8 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env'
 const { Worker } = require('bullmq');
 const { query, globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');
+const { getQueues } = require('../config/queue');
+const { publish } = require('../realtime/centrifugo');
 const logger = require('../utils/logger');
 const { processSignalLostRule } = require('./guardianSignalLoss');
 
@@ -62,6 +64,27 @@ function startGuardianWorkers() {
             device,
             rule: rule.rows[0],
             logger,
+            notifyAdmins: async ({ alertId, orgId, severity }) => {
+              const { notificationQueue } = getQueues();
+              if (!notificationQueue) throw new Error('Guardian admin notification queue is unavailable');
+              await notificationQueue.add('notify', { alertId, severity, org_id: orgId }, {
+                jobId: `guardian-signal-lost-${alertId}`,
+                attempts: 8,
+                backoff: { type: 'exponential', delay: 2000 },
+                removeOnFail: false,
+              });
+              return { queued: true };
+            },
+            publishAlert: async ({ orgId, alertId, deviceId, alertType, severity, message }) => {
+              await publish(`org#${orgId}`, {
+                type: 'alert.new',
+                alertId,
+                deviceId,
+                alertType,
+                severity,
+                message,
+              });
+            },
           });
         });
       }
