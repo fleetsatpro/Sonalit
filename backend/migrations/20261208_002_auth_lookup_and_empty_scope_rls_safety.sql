@@ -141,6 +141,59 @@ GRANT EXECUTE ON FUNCTION public.sonalit_lookup_portal_token(text) TO sonalit_cf
 GRANT EXECUTE ON FUNCTION public.sonalit_lookup_cargo_client_for_magic_link(text) TO sonalit_cf_runtime;
 GRANT EXECUTE ON FUNCTION public.sonalit_consume_client_magic_link(text) TO sonalit_cf_runtime;
 
+
+-- CFO mobile sign-in is another pre-tenant boundary. Resolve one unambiguous
+-- email+convoy assignment, and return only the claims/PIN hash required to
+-- authenticate that exact pairing.
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_cfo_for_convoy(
+  p_email text,
+  p_convoy_identifier text
+)
+RETURNS TABLE(
+  id uuid,
+  name character varying,
+  email character varying,
+  org_id uuid,
+  status character varying,
+  password_hash character varying,
+  convoy_id uuid,
+  convoy_name character varying,
+  route_origin character varying,
+  route_destination character varying,
+  convoy_status character varying
+)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  WITH matches AS (
+    SELECT
+      u.id, u.name, u.email, u.org_id, u.status, u.password_hash,
+      c.id AS convoy_id, c.name AS convoy_name,
+      c.route_origin, c.route_destination, c.status AS convoy_status
+    FROM public.users u
+    JOIN public.convoy_cfos cc
+      ON cc.cfo_user_id = u.id
+     AND cc.org_id = u.org_id
+    JOIN public.convoys c
+      ON c.id = cc.convoy_id
+     AND c.org_id = u.org_id
+    WHERE lower(u.email) = lower(p_email)
+      AND (c.id::text = p_convoy_identifier OR lower(c.name) = lower(p_convoy_identifier))
+      AND u.role = 'cfo'
+      AND u.deleted_at IS NULL
+      AND c.deleted_at IS NULL
+    LIMIT 2
+  )
+  SELECT m.*
+    FROM matches m
+   WHERE (SELECT count(*) FROM matches) = 1
+   LIMIT 1
+$function$;
+
+ALTER FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) OWNER TO sonalit;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_cfo_for_convoy(text,text) TO sonalit_cf_runtime;
+
 -- Preserve each policy's existing roles, permissive/restrictive mode and
 -- command scope. Change only legacy direct casts of the tenant GUC.
 DO $rls_empty_scope$
