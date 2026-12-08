@@ -57,6 +57,9 @@ describe('Resend webhook delivery projection and retry idempotency', () => {
         if (/SELECT id FROM communication_delivery_events/i.test(sql)) {
           return { rows: existingProjection ? [{ id: 'audit-row-1' }] : [] };
         }
+        if (/SELECT correlation_id FROM email_notifications/i.test(sql)) {
+          return { rows: [{ correlation_id: 'correlation-1' }] };
+        }
         if (/SELECT id, status, correlation_id FROM email_notifications WHERE id=\$1 FOR UPDATE/i.test(sql)) {
           return {
             rows: notificationExists ? [{
