@@ -16,6 +16,23 @@ const geoEnv = require('../services/geo/providerEnv');
 
 router.use(authenticate);
 
+const GUARDIAN_ONLINE_WINDOW_MS = 10 * 60 * 1000;
+
+// Present database enrollment status separately from observed connectivity.
+// A stale active/enrolled device must never be represented as live.
+function deriveGuardianConnectivity(device, now = Date.now()) {
+  const observed = [device.telemetry_at, device.last_checkin_at, device.last_seen, device.created_at]
+    .filter(Boolean)
+    .map(value => new Date(value).getTime())
+    .filter(Number.isFinite);
+  const lastActivity = observed.length ? Math.max(...observed) : null;
+  const recentlySeen = lastActivity != null && now - lastActivity <= GUARDIAN_ONLINE_WINDOW_MS;
+  if (['active', 'enrolled'].includes(device.status) && !recentlySeen) {
+    return { ...device, status: 'offline', connectivity: 'stale', last_activity_at: lastActivity == null ? null : new Date(lastActivity).toISOString() };
+  }
+  return { ...device, connectivity: recentlySeen ? 'online' : 'unknown', last_activity_at: lastActivity == null ? null : new Date(lastActivity).toISOString() };
+}
+
 // show_message: display an operator text on the device as a high-priority
 // notification (the Live Fleet "Msg" action) — payload: { text }
 // play_voice_message: play a dispatch voice recording out loud on the device
@@ -48,7 +65,7 @@ router.get('/devices', async (req, res, next) => {
         [orgId]
       );
       await client.query('COMMIT');
-      res.json({ data: rows });
+      res.json({ data: rows.map(device => deriveGuardianConnectivity(device)) });
     } finally { client.release(); }
   } catch (err) { next(err); }
 });
@@ -72,7 +89,7 @@ router.get('/devices/:id', async (req, res, next) => {
       );
       await client.query('COMMIT');
       if (!rows[0]) return res.status(404).json({ error: 'Not found' });
-      res.json({ data: rows[0] });
+      res.json({ data: deriveGuardianConnectivity(rows[0]) });
     } finally { client.release(); }
   } catch (err) { next(err); }
 });
