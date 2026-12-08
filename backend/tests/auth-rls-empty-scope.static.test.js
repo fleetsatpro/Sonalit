@@ -28,6 +28,23 @@ describe('Cloudflare pre-authentication lookup and empty tenant context safety',
     expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.sonalit_lookup_user_for_auth(uuid) TO sonalit_cf_runtime');
   });
 
+  test('pre-tenant lookups are narrow SECURITY DEFINER functions', () => {
+    for (const fn of [
+      'sonalit_lookup_field_device_by_token',
+      'sonalit_lookup_field_device_by_pairing_code',
+      'sonalit_lookup_tracking_qr',
+      'sonalit_lookup_tracking_session',
+      'sonalit_lookup_portal_token',
+      'sonalit_lookup_cargo_client_for_magic_link',
+      'sonalit_consume_client_magic_link',
+      'sonalit_lookup_cfo_for_convoy',
+      'sonalit_lookup_email_notification_by_provider_id',
+    ]) {
+      expect(migration).toContain(`CREATE OR REPLACE FUNCTION public.${fn}`);
+      expect(migration).toContain(`GRANT EXECUTE ON FUNCTION public.${fn}`);
+    }
+  });
+
   test('legacy direct tenant UUID casts are rewritten with NULLIF', () => {
     expect(migration).toContain('NULLIF(current_setting(');
     expect(migration).toContain('ALTER POLICY');
