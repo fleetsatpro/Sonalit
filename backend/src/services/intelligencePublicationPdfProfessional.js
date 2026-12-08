@@ -567,12 +567,14 @@ function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
     doc.moveTo(line[0],line[1]).lineTo(line[2],line[3])
       .lineWidth(2).strokeColor('#cbd5e1').strokeOpacity(0.28).stroke();
   }
+  doc.strokeOpacity(1).fillOpacity(1);
   for(const path of map.countryPaths||[]){
     doc.path(path).fillAndStroke('#19313b','#8ca3ad');
   }
   for(const marker of map.markers||[]){
     doc.circle(marker.x,marker.y,marker.radius+9)
       .fillOpacity(0.11).fillColor(marker.color).fill();
+    doc.fillOpacity(1);
     doc.circle(marker.x,marker.y,marker.radius)
       .lineWidth(4).fillAndStroke(marker.color,'#f8fafc');
     doc.fillOpacity(1).fillColor('#f8fafc').font('Helvetica-Bold').fontSize(20)
