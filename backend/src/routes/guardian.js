@@ -534,12 +534,23 @@ async function runCommandExpiryJob() {
     logger.error(`Command expiry job error: ${err.message}`);
   }
 
-  // This function is SECURITY DEFINER in the validation schema and only removes
-  // replay-protection nonces older than their fixed 24h window.
-  try {
-    await globalQuery('SELECT cleanup_command_nonces()');
-  } catch (err) {
-    logger.error(`Nonce cleanup job error: ${err.message}`);
+  // Purge replay-protection nonces within each tenant scope. The legacy
+  // cleanup_command_nonces() helper is not SECURITY DEFINER and, when called
+  // globally by the Cloudflare runtime role, could not see RLS-protected rows.
+  for (const { org_id: orgId } of orgs.rows) {
+    try {
+      const result = await runWithOrgContext(orgId, () => query(
+        `DELETE FROM guardian_command_nonces
+          WHERE org_id = $1
+            AND seen_at < NOW() - INTERVAL '24 hours'`,
+        [orgId]
+      ));
+      if (result.rowCount) {
+        logger.info(`Command nonce cleanup: removed ${result.rowCount} old rows org=${orgId}`);
+      }
+    } catch (err) {
+      logger.error(`Nonce cleanup job error org=${orgId}: ${err.message}`);
+    }
   }
 }
 
