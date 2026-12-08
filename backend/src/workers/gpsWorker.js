@@ -80,8 +80,8 @@ async function processGPS(job) {
   // Resolve tenant ownership before any tenant-bearing operation. Queue payloads
   // are not authoritative for tenant selection.
   const ownership = await globalQuery(
-    'SELECT org_id FROM vehicles WHERE id = $1 AND deleted_at IS NULL',
-    [vehicle_id],
+    'SELECT public.sonalit_resolve_org_id($1,$2) AS org_id',
+    ['vehicle', vehicle_id],
   );
   const orgId = ownership.rows[0]?.org_id;
   if (!orgId) throw new Error(`GPS vehicle has no tenant scope: ${vehicle_id}`);
