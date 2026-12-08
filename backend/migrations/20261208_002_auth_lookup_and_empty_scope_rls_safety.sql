@@ -101,10 +101,17 @@ RETURNS TABLE(id uuid, org_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
-  SELECT c.id, c.org_id
-    FROM public.cargo_clients c
-   WHERE c.email = p_email
-     AND c.deleted_at IS NULL
+  WITH matches AS (
+    SELECT c.id, c.org_id
+      FROM public.cargo_clients c
+     WHERE lower(c.email) = lower(p_email)
+       AND c.deleted_at IS NULL
+     ORDER BY c.org_id, c.id
+     LIMIT 2
+  )
+  SELECT m.id, m.org_id
+    FROM matches m
+   WHERE (SELECT count(*) FROM matches) = 1
    LIMIT 1
 $function$;
 
