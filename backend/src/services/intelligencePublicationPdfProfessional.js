@@ -574,7 +574,7 @@ function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
     doc.circle(marker.x,marker.y,marker.radius+9)
       .fillOpacity(0.11).fillColor(marker.color).fill();
     doc.circle(marker.x,marker.y,marker.radius)
-      .fillAndStroke(marker.color,'#f8fafc',4);
+      .lineWidth(4).fillAndStroke(marker.color,'#f8fafc');
     doc.fillOpacity(1).fillColor('#f8fafc').font('Helvetica-Bold').fontSize(20)
       .text('#'+marker.n,marker.x+16,marker.y-9,{width:80,lineBreak:false});
     doc.fillColor('#b7c7cd').font('Helvetica').fontSize(14)
