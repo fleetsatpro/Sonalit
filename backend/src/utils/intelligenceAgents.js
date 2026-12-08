@@ -18,8 +18,9 @@ const COUNTRY_NAMES={KE:'Kenya',SO:'Somalia',ET:'Ethiopia',UG:'Uganda',TZ:'Tanza
 const DAILY_COUNTRIES=(process.env.INTEL_PUBLICATION_COUNTRIES||Object.keys(COUNTRY_NAMES).join(',')).split(',').map(x=>x.trim().toUpperCase()).filter(x=>COUNTRY_NAMES[x]);
 const DEEP_RESEARCH_VERSION='2.2'; // Revalidate stored dossiers against the substantive-source and discovery-budget contract.
 const PUBLICATION_EVIDENCE_VERSION='1.1';
-const MAX_TRANSLATE=24;
-const MAX_SYNTHESIS=10;
+const IS_CLOUDFLARE_RUNTIME = process.env.CLOUDFLARE_WORKERS === 'true' || process.env.RUNTIME_PROVIDER === 'cloudflare-workers' || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
+const MAX_TRANSLATE=IS_CLOUDFLARE_RUNTIME?5:24;
+const MAX_SYNTHESIS=IS_CLOUDFLARE_RUNTIME?3:10;
 const PUBLICATION_TIMEZONE=process.env.INTEL_PUBLICATION_TIMEZONE||'Africa/Nairobi';
 const DEFAULT_COUNTRY_TIMEZONES={
   KE:'Africa/Nairobi',SO:'Africa/Mogadishu',ET:'Africa/Addis_Ababa',UG:'Africa/Kampala',TZ:'Africa/Dar_es_Salaam',
@@ -829,7 +830,12 @@ async function runIntelligenceAgents(options={}){
  const includePublications=Boolean(options.includePublications);
  const forceDailyPublications=Boolean(options.forceDailyPublications);
  const now=options.now instanceof Date?options.now:new Date();
- const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids()');
+ const scopedOrgIds=Array.isArray(options.orgIds)
+   ? [...new Set(options.orgIds.map(value=>String(value||'').trim()).filter(value=>/^[0-9a-f-]{36}$/i.test(value)))]
+   : null;
+ const orgs=scopedOrgIds===null
+   ? (await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids()')).rows
+   : scopedOrgIds.map(org_id=>({org_id}));
  const output=[];
  for(const {org_id} of orgs){
    try{
