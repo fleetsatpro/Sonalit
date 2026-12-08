@@ -97,9 +97,13 @@ app.use(helmet({
   },
   strictTransportSecurity: { maxAge: 63072000, includeSubDomains: true, preload: true },
 }));
-const _corsOrigins = process.env.CORS_ORIGINS
-  ? process.env.CORS_ORIGINS.split(',').map(o => o.trim())
+const configuredCorsOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
   : ['http://localhost:3000', 'http://localhost:5173'];
+// Capacitor runs the packaged Android WebView on these fixed local origins.
+// Keep the allowlist exact: never use wildcard CORS for authenticated device APIs.
+const mobileAppCorsOrigins = ['https://localhost', 'capacitor://localhost'];
+const _corsOrigins = [...new Set([...configuredCorsOrigins, ...mobileAppCorsOrigins])];
 app.use(cors({ origin: _corsOrigins, credentials: true }));
 app.use(cookieParser());
 
