@@ -47,4 +47,43 @@ describe('ultra publication PDF invariants',()=>{
     expect(access).toContain("AND status='published' AND pdf_status='ready' AND pdf_key=$4");
     expect(s).toContain("pdf_error LIKE 'Publication PDF object not found%'");
   });
+  test('Cloudflare publication PDFs use the private intelligence R2 capability proxy rather than placeholder S3 credentials',()=>{
+    const s=source();
+    expect(s).toContain("bucket:'intelligence',key,mimeType:'application/pdf',ttlSeconds:300");
+    expect(s).toContain("bucket:'intelligence',key,ttlSeconds:300,fileName:filename,download");
+    expect(s).toContain("bucket:'intelligence',key,ttlSeconds:120,fileName:'sonalit-intelligence-publication.pdf',download:false");
+    expect(s).toContain("'x-sonalit-internal-key':proxy.secret");
+    expect(s).toContain("process.env.R2_INTELLIGENCE_BUCKET");
+    const proxy = fs.readFileSync(path.join(__dirname, '../src/utils/r2ProxyBootstrap.cjs'), 'utf8');
+    expect(proxy).toContain("bucket === 'sonalit-intelligence-publications' || bucket === process.env.R2_INTELLIGENCE_BUCKET");
+    expect(proxy).toContain("return 'intelligence'");
+    const worker=fs.readFileSync(path.join(__dirname,'../../cloudflare/worker.mjs'),'utf8');
+    expect(worker).toContain('env.INTELLIGENCE_PUBLICATIONS');
+    expect(worker).toContain('"intelligence"');
+    const wrangler=fs.readFileSync(path.join(__dirname,'../../wrangler.toml'),'utf8');
+    expect(wrangler).toContain('bucket_name = "sonalit-intelligence-publications"');
+  });
+
+
+  test('Cloudflare PDF consumers load the browserified PDFKit bundle with inlined standard fonts',()=>{
+    const wrapper=fs.readFileSync(path.join(__dirname,'../src/utils/pdfkit.js'),'utf8');
+    expect(wrapper).toContain("require('pdfkit/js/pdfkit.standalone.js')");
+    expect(wrapper).toContain("require('pdfkit')");
+    expect(wrapper).toContain("process.env.CLOUDFLARE_WORKERS === 'true'");
+    const sources=[
+      '../src/routes/reports.js',
+      '../src/routes/claims.js',
+      '../src/routes/secureJourneyManagement.js',
+      '../src/utils/custodyPdfGenerator.js',
+      '../src/utils/convoyPdfGenerator.js',
+      '../src/services/intelligencePublicationPdf.js',
+      '../src/services/intelligencePublicationPdfProfessional.js',
+    ];
+    for(const relative of sources){
+      const source=fs.readFileSync(path.join(__dirname,relative),'utf8');
+      expect(source).toContain('pdfkit');
+      expect(source).not.toContain("require('pdfkit')");
+    }
+  });
+
 });

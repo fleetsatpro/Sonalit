@@ -27,8 +27,11 @@ buildConfigField "String", "SERVER_URL", '"https://your-backend-url.com"'
 
 1. Install the APK on the field device
 2. Open the app — the Enrollment screen appears on first launch
-3. Enter the server URL and organisation token (`GUARDIAN_ORG_TOKEN` env var on the backend, default: `fleet-guardian-2024`)
-4. Tap **ENROLL DEVICE** — the device receives a token and starts the tracking service
+3. In the Sonalit Guardian console, generate a one-time, organisation-scoped enrollment code (valid for 60 minutes)
+4. Scan the console QR code to open the app with server setup prefilled, then enter the one-time code; alternatively paste the quick-enrollment JSON
+5. Review the details and tap **ENROLL DEVICE** — the server atomically consumes the code and returns the device credential
+
+The legacy organisation token is a compatibility field only; the one-time code is the tenant-scoped enrollment credential. Never publish or reuse enrollment codes.
 
 ## Features
 

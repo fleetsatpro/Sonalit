@@ -3,7 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const TEMPLATE_PATH = path.resolve(__dirname, '../../../CDS_Client_Pulse_Active_Bookings_BOOKING_OVERVIEW.xlsx');
+const TEMPLATE_PATH = process.env.CLOUDFLARE_WORKERS === 'true'
+  ? null
+  : path.resolve(__dirname, '../../../CDS_Client_Pulse_Active_Bookings_BOOKING_OVERVIEW.xlsx');
 const TZ = () => process.env.CDS_CLIENT_PULSE_TIMEZONE || 'Africa/Nairobi';
 
 const COLUMNS = [
@@ -478,15 +480,19 @@ function writeZip(entries) {
 }
 
 async function buildManifestWorkbook(rows, snapshotAt = new Date()) {
-  if (!fs.existsSync(TEMPLATE_PATH)) throw new Error(`CDS Client Pulse template not found: ${TEMPLATE_PATH}`);
   const snapshot = snapshotAt instanceof Date ? snapshotAt : new Date(snapshotAt);
   if (Number.isNaN(snapshot.getTime())) throw new Error('Invalid Client Pulse snapshot time');
   const normalized = normalizeRows(rows || []);
   let entries;
-  try {
-    entries = readZip(fs.readFileSync(TEMPLATE_PATH));
-  } catch (templateError) {
-    logger.warn(`CDS Client Pulse template unreadable; using generated compatibility workbook: ${templateError.message}`);
+  if (TEMPLATE_PATH && fs.existsSync(TEMPLATE_PATH)) {
+    try {
+      entries = readZip(fs.readFileSync(TEMPLATE_PATH));
+    } catch (templateError) {
+      logger.warn(`CDS Client Pulse template unreadable; using generated compatibility workbook: ${templateError.message}`);
+      entries = compatibleTemplateEntries();
+    }
+  } else {
+    logger.info('CDS Client Pulse template file unavailable in this runtime; using generated compatibility workbook');
     entries = compatibleTemplateEntries();
   }
   const sheet1 = entries.find(e => e.name === 'xl/worksheets/sheet1.xml');

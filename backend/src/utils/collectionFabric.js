@@ -10,6 +10,16 @@ const xmlParser=new XMLParser({ignoreAttributes:true});
 const TIMEOUT_MS=20000,MAX_ITEMS=50;
 let gdeltCooldownUntil=0,gdeltLastRequestAt=0;
 const GDELT_MIN_INTERVAL_MS=15000,GDELT_COOLDOWN_MS=10*60*1000;
+const isCloudflareRuntime=process.env.CLOUDFLARE_WORKERS==='true'||process.env.RUNTIME_PROVIDER==='cloudflare-workers'||process.env.SONALIT_RUNTIME_PROVIDER==='cloudflare-workers';
+function rotateProviders(items,limit,key){
+  if(!Array.isArray(items)||!items.length||limit<=0)return[];
+  const count=Math.min(items.length,limit);
+  if(!isCloudflareRuntime)return items.slice(0,count);
+  // Time-bucket rotation is durable across Cloudflare isolate restarts and retries.
+  const bucket=Math.floor(Date.now()/(30*60*1000));
+  const start=(bucket*count)%items.length;
+  return Array.from({length:count},(_,offset)=>items[(start+offset)%items.length]);
+}
 function sha256(v){return crypto.createHash('sha256').update(String(v||'')).digest('hex');}
 function clean(v,n=5000){return String(v||'').replace(/\s+/g,' ').trim().slice(0,n);}
 function timeoutFetch(url,options={}){return fetch(url,{...options,signal:AbortSignal.timeout(TIMEOUT_MS)});}
@@ -37,24 +47,37 @@ function normalize(provider,item){
   };
 }
 async function persist(orgId,source,items){
-  let inserted=0,duplicate=0,countryScopeUpdated=0;
-  const sql="INSERT INTO intel_observations (org_id,source_id,external_id,observed_at,published_at,title,body,url,language,country_code,latitude,longitude,content_hash,raw_metadata,credibility,manipulation_score) "+
-    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16) "+
-    "ON CONFLICT (org_id,source_id,external_id) DO UPDATE "+
-    "SET country_code=COALESCE(intel_observations.country_code,EXCLUDED.country_code), "+
-    "raw_metadata=COALESCE(intel_observations.raw_metadata,'{}'::jsonb)||EXCLUDED.raw_metadata||jsonb_build_object('country_scope_repaired',EXCLUDED.country_code) "+
-    "WHERE intel_observations.country_code IS NULL AND EXCLUDED.country_code IS NOT NULL "+
-    "RETURNING (xmax=0) AS inserted";
+  const payload=[];
   for(const item of items.slice(0,MAX_ITEMS)){
     const o=normalize(source.provider,item);
     if(!o.title&&!o.body)continue;
-    const r=await query(sql,[orgId,source.id,o.external_id,o.observed_at,o.published_at,o.title,o.body,o.url,o.language,o.country_code,o.latitude,o.longitude,o.content_hash,JSON.stringify(o.raw_metadata),o.credibility,o.manipulation_score]);
-    if(r.rowCount){
-      if(r.rows[0]?.inserted)inserted++;
-      else{duplicate++;countryScopeUpdated++;}
-    }else duplicate++;
+    payload.push({
+      external_id:o.external_id,observed_at:o.observed_at,published_at:o.published_at,
+      title:o.title,body:o.body,url:o.url,language:o.language,country_code:o.country_code,
+      latitude:o.latitude,longitude:o.longitude,content_hash:o.content_hash,
+      raw_metadata:o.raw_metadata,credibility:o.credibility,manipulation_score:o.manipulation_score
+    });
   }
-  return{inserted,duplicate,country_scope_updated:countryScopeUpdated};
+  if(!payload.length)return{inserted:0,duplicate:0,country_scope_updated:0};
+  const sql=`
+    INSERT INTO intel_observations
+      (org_id,source_id,external_id,observed_at,published_at,title,body,url,language,country_code,latitude,longitude,content_hash,raw_metadata,credibility,manipulation_score)
+    SELECT $1,$2,x.external_id,x.observed_at,x.published_at,x.title,x.body,x.url,x.language,x.country_code,x.latitude,x.longitude,x.content_hash,x.raw_metadata,x.credibility,x.manipulation_score
+      FROM jsonb_to_recordset($3::jsonb) AS x(
+        external_id text,observed_at timestamptz,published_at timestamptz,title text,body text,url text,
+        language text,country_code text,latitude numeric,longitude numeric,content_hash text,
+        raw_metadata jsonb,credibility numeric,manipulation_score numeric
+      )
+    ON CONFLICT (org_id,source_id,external_id) DO UPDATE
+      SET country_code=COALESCE(intel_observations.country_code,EXCLUDED.country_code),
+          raw_metadata=COALESCE(intel_observations.raw_metadata,'{}'::jsonb)||EXCLUDED.raw_metadata||jsonb_build_object('country_scope_repaired',EXCLUDED.country_code)
+      WHERE intel_observations.country_code IS NULL AND EXCLUDED.country_code IS NOT NULL
+    RETURNING (xmax=0) AS inserted
+  `;
+  const result=await query(sql,[orgId,source.id,JSON.stringify(payload)]);
+  const inserted=(result.rows||[]).filter(row=>row.inserted===true).length;
+  const changed=(result.rows||[]).length-inserted;
+  return{inserted,duplicate:payload.length-inserted,country_scope_updated:changed};
 }
 function parseGdeltDate(v){const s=String(v||'');return/^\d{14}$/.test(s)?`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}:${s.slice(12,14)}Z`:null;}
 async function fetchGdelt(q){const now=Date.now();if(now<gdeltCooldownUntil)throw new Error('GDELT cooldown active after a previous provider failure');const wait=GDELT_MIN_INTERVAL_MS-(now-gdeltLastRequestAt);if(wait>0)await new Promise(r=>setTimeout(r,wait));const url=`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=${MAX_ITEMS}&timespan=24h&format=json`;gdeltLastRequestAt=Date.now();try{const r=await timeoutFetch(url);if(r.status===429){gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;throw new Error('GDELT rate limited; circuit opened');}if(!r.ok)throw new Error(`GDELT HTTP ${r.status}`);const d=await r.json();return(d.articles||[]).map(a=>({external_id:a.url?`gdelt:${sha256(a.url)}`:null,title:a.title,body:a.title,url:a.url,published_at:parseGdeltDate(a.seendate),language:a.language||null,raw_metadata:{domain:a.domain,tone:a.tone,sourcecountry:a.sourcecountry}}));}catch(e){gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;logger.warn(`Collection Fabric: GDELT unavailable — ${e.message}`);throw e;}}
@@ -83,22 +106,21 @@ async function fetchRss(url){
 }
 function buildQuery(watchlists){const terms=[];for(const w of watchlists){const t=w.target||{};if(w.watch_type==='keyword'&&t.keyword)terms.push(t.keyword);if(w.watch_type==='topic'&&t.query)terms.push(t.query);if(w.watch_type==='country'&&t.country)terms.push(t.country);if(w.watch_type==='region'&&t.region)terms.push(t.region);if(w.watch_type==='entity'&&t.name)terms.push(t.name);}const u=[...new Set(terms.map(clean).filter(Boolean))].slice(0,12);return u.length?`(${u.map(t=>`\"${t.replace(/\"/g,'')}\"`).join(' OR ')})`:'(Africa OR Kenya OR Tanzania OR Uganda OR Rwanda OR DRC OR Somalia OR Ethiopia OR Sudan OR conflict OR security OR transport)';}
 function defaultRssFeeds(){return[{provider:'rss',name:'BBC World RSS',endpoint:'https://feeds.bbci.co.uk/news/world/rss.xml',url:'https://feeds.bbci.co.uk/news/world/rss.xml',reliability:82},{provider:'rss',name:'DW World RSS',endpoint:'https://rss.dw.com/rdf/rss-en-world',url:'https://rss.dw.com/rdf/rss-en-world',reliability:80},{provider:'rss',name:'Al Jazeera RSS',endpoint:'https://www.aljazeera.com/xml/rss/all.xml',url:'https://www.aljazeera.com/xml/rss/all.xml',reliability:78}];}
-async function collectForOrg(orgId){return runWithOrgContext(orgId, async () => {const{rows:watchlists}=await query(`SELECT name,watch_type,target FROM intel_watchlists WHERE org_id=$1 AND active=true ORDER BY updated_at DESC LIMIT 100`,[orgId]);const q=buildQuery(watchlists);const adapters=[];adapters.push({provider:'gdelt',name:'GDELT Global News',endpoint:'https://api.gdeltproject.org/api/v2/doc/doc',reliability:72,run:()=>fetchGdelt(q)});for(const f of defaultRssFeeds())adapters.push({...f,run:()=>fetchRss(f.url)});if(process.env.X_BEARER_TOKEN||process.env.TWITTER_BEARER_TOKEN)adapters.push({provider:'x',name:'X Recent Search',endpoint:'https://api.x.com/2/tweets/search/recent',reliability:45,run:()=>fetchX(q)});let pages=[];try{pages=JSON.parse(process.env.RISK_INTEL_FACEBOOK_PAGES||'[]');}catch{}for(const p of Array.isArray(pages)?pages.slice(0,20):[])if(p?.page_id)adapters.push({provider:'facebook',name:`Facebook Page ${p.page_id}`,endpoint:`page:${p.page_id}`,reliability:Number(p.reliability)||48,run:()=>fetchFacebook(p)});const configuredFeedUrls=new Set(adapters.filter(a=>a.provider==='rss').map(a=>String(a.endpoint||a.url||'').trim().toLowerCase()).filter(Boolean));
-  let configuredFeedCount=0;
+async function collectForOrg(orgId){return runWithOrgContext(orgId, async () => {const{rows:watchlists}=await query(`SELECT name,watch_type,target FROM intel_watchlists WHERE org_id=$1 AND active=true ORDER BY updated_at DESC LIMIT 100`,[orgId]);const q=buildQuery(watchlists);const adapters=[];adapters.push({provider:'gdelt',name:'GDELT Global News',endpoint:'https://api.gdeltproject.org/api/v2/doc/doc',reliability:72,run:()=>fetchGdelt(q)});for(const f of rotateProviders(defaultRssFeeds(),isCloudflareRuntime?1:3,'default-rss'))adapters.push({...f,run:()=>fetchRss(f.url)});if(process.env.X_BEARER_TOKEN||process.env.TWITTER_BEARER_TOKEN)adapters.push({provider:'x',name:'X Recent Search',endpoint:'https://api.x.com/2/tweets/search/recent',reliability:45,run:()=>fetchX(q)});let pages=[];try{pages=JSON.parse(process.env.RISK_INTEL_FACEBOOK_PAGES||'[]');}catch{}for(const p of rotateProviders(Array.isArray(pages)?pages:[],isCloudflareRuntime?1:20,'facebook-pages'))if(p?.page_id)adapters.push({provider:'facebook',name:`Facebook Page ${p.page_id}`,endpoint:`page:${p.page_id}`,reliability:Number(p.reliability)||48,run:()=>fetchFacebook(p)});const configuredFeedUrls=new Set(adapters.filter(a=>a.provider==='rss').map(a=>String(a.endpoint||a.url||'').trim().toLowerCase()).filter(Boolean));
+  const configuredFeedCandidates=[];
   for(const rawFeeds of [process.env.INTEL_RSS_FEEDS,process.env.RISK_INTEL_EXTRA_RSS_FEEDS]){
     if(!String(rawFeeds||'').trim())continue;
     let feeds;
     try{feeds=JSON.parse(rawFeeds)}catch(_){logger.warn('Collection Fabric: configured RSS feeds contain invalid JSON; one feed list was skipped.');continue;}
-    if(!Array.isArray(feeds))continue;
-    for(const feed of feeds){
-      if(!feed?.url||configuredFeedCount>=30)continue;
-      const endpoint=String(feed.url).trim();
-      const key=endpoint.toLowerCase();
-      if(!endpoint||configuredFeedUrls.has(key))continue;
-      configuredFeedUrls.add(key);
-      configuredFeedCount++;
-      adapters.push({...feed,provider:'rss',name:feed.name||('RSS '+endpoint),endpoint,reliability:Number(feed.reliability||feed.credibility)||60,run:()=>fetchRss(endpoint)});
-    }
+    if(Array.isArray(feeds))configuredFeedCandidates.push(...feeds);
+  }
+  for(const feed of rotateProviders(configuredFeedCandidates,isCloudflareRuntime?2:30,'configured-rss')){
+    if(!feed?.url)continue;
+    const endpoint=String(feed.url).trim();
+    const key=endpoint.toLowerCase();
+    if(!endpoint||configuredFeedUrls.has(key))continue;
+    configuredFeedUrls.add(key);
+    adapters.push({...feed,provider:'rss',name:feed.name||('RSS '+endpoint),endpoint,reliability:Number(feed.reliability||feed.credibility)||60,run:()=>fetchRss(endpoint)});
   }
   const results=[];for(const a of adapters){let runId=null,seen=0,inserted=0,duplicate=0;try{const source=await ensureSource(orgId,{...a,metadata:{query:q,...((a.country_code||a.country)?{country_hint:normalizeCountryCode(a.country_code||a.country),country_hint_authoritative:false}:{})}});runId=await startRun(orgId,source.id,{query:q,adapter:a.provider});const items=await a.run();seen=items.length;const p=await persist(orgId,source,items);inserted=p.inserted;duplicate=p.duplicate;await finishRun(runId,{status:'success',seen,inserted,duplicate,metadata:{query:q}});logger.info(`Collection Fabric: provider=${a.name} status=success seen=${seen} inserted=${inserted} duplicate=${duplicate}`);results.push({provider:a.provider,name:a.name,seen,inserted,duplicate,status:'success'});}catch(e){if(runId)await finishRun(runId,{status:seen?'partial':'failed',seen,inserted,duplicate,errors:1,errorMessage:String(e.message).slice(0,500)}).catch(()=>{});logger.warn(`Collection Fabric: provider=${a.name} status=failed seen=${seen} inserted=${inserted} error=${e.message}`);results.push({provider:a.provider,name:a.name,seen,inserted,duplicate,status:'failed',error:e.message});}}
   return{orgId,query:q,results,totalSeen:results.reduce((s,r)=>s+(r.seen||0),0),totalInserted:results.reduce((s,r)=>s+(r.inserted||0),0)};
@@ -114,7 +136,7 @@ async function runCollectionFabric({ orgIds } = {}) {
     locked = Boolean(lock.rows[0]?.acquired);
     if (!locked) return { skipped: true, reason: 'cluster_run_in_progress' };
     const orgs = scopedOrgIds === null
-      ? (await client.query(`SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`)).rows
+      ? (await client.query(`SELECT org_id FROM public.sonalit_list_active_org_ids()`)).rows
       : scopedOrgIds.map(org_id => ({ org_id }));
     const { fuseOrg } = require('./intelligenceFusionRuntime');
     const { enrichOrg } = require('./intelligenceAdvancedRuntime');
@@ -132,7 +154,7 @@ module.exports={runCollectionFabric,collectForOrg,severityHint,buildQuery,fetchG
 // Regional Incident Fabric scheduler. The API process already imports this module
 // and runs runCollectionFabric, so this scheduler guarantees the regional sweep
 // is active in the deployed npm-start process without requiring a separate worker.
-if(!process.env.GENERATE_OPENAPI&&process.env.NODE_ENV!=='test'&&String(process.env.SONALIT_STANDBY||'').toLowerCase()!=='true'&&!global.__sonalitRegionalIncidentScheduler){
+if(!process.env.GENERATE_OPENAPI&&process.env.NODE_ENV!=='test'&&!isCloudflareRuntime&&String(process.env.SONALIT_STANDBY||'').toLowerCase()!=='true'&&!global.__sonalitRegionalIncidentScheduler){
   global.__sonalitRegionalIncidentScheduler=true;
   const regionalIntervalMs=Math.max(5,Number(process.env.INTEL_REGIONAL_INTERVAL_MINUTES||5))*60*1000;
   let regionalSweepRunning=false;

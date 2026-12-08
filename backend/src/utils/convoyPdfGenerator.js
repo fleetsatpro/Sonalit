@@ -1,4 +1,4 @@
-const PDFDocument = require('pdfkit');
+const PDFDocument = require('./pdfkit');
 const sharp = require('sharp');
 const logger = require('./logger');
 const { geocode, renderRouteMapImage, renderCorridorMapImage } = require('./routeMapRenderer');

@@ -751,14 +751,45 @@ function CommandsPanel({ device, onClose }) {
 }
 
 function EnrollmentModal({ onClose }) {
-  const enrollmentUrl = `fleetops://enroll?token=${ORG_TOKEN}&server=${window.location.origin}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(enrollmentUrl)}`;
+  const [enrollment, setEnrollment] = useState(null);
+  const [creatingCode, setCreatingCode] = useState(true);
+  const [codeError, setCodeError] = useState('');
 
-  // Build the APK URL pointing at the BACKEND, not the frontend static host.
-  // VITE_API_URL is e.g. "https://api.sonalit.com/api/v1" — strip the path suffix
-  // to get the backend root, then append the full route.
+  const createEnrollmentCode = useCallback(async () => {
+    setCreatingCode(true);
+    setCodeError('');
+    setEnrollment(null);
+    try {
+      const response = await guardianAPI.enrollmentCodeCreate({ expires_in_minutes: 60 });
+      const data = response?.data?.data || response?.data || {};
+      if (!data.code || !data.expires_at) throw new Error('The server did not return a valid enrollment code.');
+      setEnrollment({ code: data.code, expiresAt: data.expires_at });
+    } catch (error) {
+      setCodeError(error?.response?.data?.error || error?.message || 'Could not generate an enrollment code.');
+    } finally {
+      setCreatingCode(false);
+    }
+  }, []);
+
+  useEffect(() => { createEnrollmentCode(); }, [createEnrollmentCode]);
+
+  // The QR opens the actual Kotlin Guardian app. It contains no credential,
+  // so the one-time code is never sent to the external QR image provider.
+  const enrollmentUrl = 'sonalit://guardian/enroll';
+  const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(enrollmentUrl);
+
   const apiBase = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/api\/v1\/?$/, '');
-  const apkUrl = `${apiBase}/api/v1/guardian/apk/download`;
+  const apkUrl = apiBase + '/api/v1/guardian/apk/download';
+
+  const copyEnrollmentConfig = async () => {
+    if (!enrollment) return;
+    try {
+      await navigator.clipboard.writeText(enrollment.code);
+      toast.success('One-time enrollment code copied');
+    } catch {
+      toast.error('Clipboard access unavailable on this device');
+    }
+  };
 
   return (
     <>
@@ -790,27 +821,45 @@ function EnrollmentModal({ onClose }) {
           </button>
         </div>
 
-        {/* Token */}
-        <div style={{ background: G.goldBg, border: `1px solid ${G.gold}25`, borderRadius: 10, padding: '10px 14px', marginBottom: 18 }}>
-          <p style={{ fontSize: 9, color: G.muted, fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.12em', marginBottom: 4 }}>ORG TOKEN</p>
-          <p style={{ fontSize: 13, fontFamily: 'IBM Plex Mono, monospace', fontWeight: 700, color: G.gold, letterSpacing: '0.06em' }}>{ORG_TOKEN}</p>
+        {/* Tenant-bound, single-use enrollment credential */}
+        <div style={{ background: G.goldBg, border: '1px solid rgba(240,180,41,0.25)', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
+          <p style={{ fontSize: 9, color: G.muted, fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.12em', marginBottom: 5 }}>ONE-TIME ENROLLMENT CODE</p>
+          {creatingCode ? (
+            <p style={{ fontSize: 12, color: G.muted }}>Generating a tenant-scoped code…</p>
+          ) : codeError ? (
+            <div>
+              <p style={{ fontSize: 11, color: G.red, marginBottom: 8 }}>{codeError}</p>
+              <button onClick={createEnrollmentCode} style={{ background: G.gold, color: '#0A0F1A', border: 0, borderRadius: 7, padding: '7px 11px', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}>TRY AGAIN</button>
+            </div>
+          ) : enrollment ? (
+            <>
+              <p style={{ fontSize: 20, fontFamily: 'IBM Plex Mono, monospace', fontWeight: 800, color: G.gold, letterSpacing: '0.12em', overflowWrap: 'anywhere' }}>{enrollment.code}</p>
+              <p style={{ fontSize: 10, color: G.muted, marginTop: 6 }}>Expires {new Date(enrollment.expiresAt).toLocaleString()}</p>
+            </>
+          ) : null}
         </div>
-
-        {/* QR Code */}
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-          <div style={{
-            background: '#fff', borderRadius: 12, padding: 10,
-            border: `3px solid ${G.gold}40`,
-          }}>
-            <img
-              src={qrUrl}
-              alt="Enrollment QR Code"
-              width={200}
-              height={200}
-              style={{ display: 'block', borderRadius: 4 }}
-            />
+        <p style={{ fontSize: 10, lineHeight: 1.5, color: G.muted, margin: '0 0 14px' }}>
+          This code is tied to your organisation and can enrol one device once. The compatibility token below is not an access credential.
+        </p>
+        <div style={{ background: G.card, border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '9px 12px', marginBottom: 14 }}>
+          <p style={{ fontSize: 9, color: G.muted, fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.12em', marginBottom: 4 }}>LEGACY COMPATIBILITY TOKEN</p>
+          <p style={{ fontSize: 12, fontFamily: 'IBM Plex Mono, monospace', fontWeight: 700, color: G.text, overflowWrap: 'anywhere' }}>{ORG_TOKEN}</p>
+        </div>
+        {/* Public QR data contains no enrollment credential. */}
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+          <div style={{ background: '#fff', borderRadius: 12, padding: 10, border: '3px solid rgba(240,180,41,0.25)' }}>
+            <img src={qrUrl} alt='Guardian server setup QR code' width={240} height={240} style={{ display: 'block', borderRadius: 4 }} />
           </div>
         </div>
+        {enrollment && (
+          <button onClick={copyEnrollmentConfig} style={{
+            width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+            background: 'rgba(240,180,41,0.12)', border: '1px solid rgba(240,180,41,0.45)', color: G.gold,
+            borderRadius: 9, padding: '10px 12px', marginBottom: 18, fontSize: 11, fontWeight: 800, cursor: 'pointer',
+          }}>
+            COPY ONE-TIME CODE
+          </button>
+        )}
 
         {/* Download APK — plain anchor pointing directly at the backend.
             Using a real <a href> (not a fetch/click trick) so the browser
@@ -837,7 +886,7 @@ function EnrollmentModal({ onClose }) {
           {[
             'Install the Guardian Agent APK on the Android device',
             'Open the app and tap "Enroll Device"',
-            'Scan the QR code above, or enter the org token manually',
+            'Scan the QR to open Guardian, then enter the officer badge number and one-time code shown above',
           ].map((step, i) => (
             <div key={i} style={{ display: 'flex', gap: 10, marginBottom: i < 2 ? 8 : 0 }}>
               <div style={{

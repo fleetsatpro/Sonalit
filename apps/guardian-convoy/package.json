@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "android": "cap run android"
+    "android": "cap run android",
+    "build:android": "CAPACITOR_BUILD=true npm run build && node scripts/verify-capacitor-assets.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
@@ -28,5 +29,11 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "cross-spawn": "^7.1.2",
+    "glob": "^14.0.8",
+    "minimatch": "^11.0.10"
   }
 }

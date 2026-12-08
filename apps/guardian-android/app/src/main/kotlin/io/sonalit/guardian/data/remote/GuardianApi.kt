@@ -10,6 +10,7 @@ data class EnrollRequest(
     val device_id: String,
     val operator_code: String,
     val play_integrity_token: String,
+    val enrollment_code: String? = null,
     val platform: String = "android",
     val fcm_token: String? = null,
     val app_version: String? = null,

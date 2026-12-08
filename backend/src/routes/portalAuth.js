@@ -28,7 +28,7 @@ const requestLinkLimiter = rateLimit({
 
 // Returns true if email was sent, false if no provider configured, throws on send failure.
 async function sendMagicLinkEmail(to, magicLink) {
-  const from = process.env.SMTP_FROM || 'SONALIT <noreply@sonalit.io>';
+  const from = process.env.SMTP_FROM || 'SONALIT <noreply@sonalit.com>';
   const subject = 'Your SONALIT portal login link';
   const text = `Click the link below to log in to your SONALIT cargo portal.\nThis link expires in 15 minutes.\n\n${magicLink}\n\nIf you did not request this, ignore this email.`;
 
@@ -92,7 +92,7 @@ router.post('/request-link', requestLinkLimiter, asyncHandler(async (req, res) =
     // Never derive an authentication URL from the request Host header. A hostile
     // Host value could turn the emailed credential into a link to an attacker
     // controlled origin. Production therefore requires an explicit trusted origin.
-    const configuredPortalUrl = String(process.env.PORTAL_URL || '').trim().replace(/\/$/, '');
+    const configuredPortalUrl = String(process.env.PORTAL_URL || process.env.FRONTEND_URL || '').trim().replace(/\/$/, '');
     if (!configuredPortalUrl) {
       logger.error('Portal magic-link delivery skipped: PORTAL_URL is not configured');
       return res.json({ message: 'If that email is registered, a login link has been sent.' });

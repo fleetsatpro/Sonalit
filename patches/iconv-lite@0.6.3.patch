@@ -1,0 +1,8 @@
+diff --git a/package.json b/package.json
+index d351115..0000000 100644
+--- a/package.json
++++ b/package.json
+@@ -28,3 +28,0 @@
+-    "browser": {
+-        "stream": false
+-    },

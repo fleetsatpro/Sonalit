@@ -1,4 +1,6 @@
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+if (process.env.CLOUDFLARE_WORKERS !== 'true') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const { Worker } = require('bullmq');
 const { query, globalQuery } = require('../config/database');
 const { getQueues } = require('../config/queue');
@@ -186,13 +188,7 @@ async function processAlert(job) {
   // tenant-bearing read/write. A queue payload may carry an org hint, but it
   // never gets to select the tenant.
   const owner = await globalQuery(
-    `SELECT v.org_id AS vehicle_org_id,
-            c.org_id AS convoy_org_id,
-            c.id AS active_convoy_id
-       FROM vehicles v
-       LEFT JOIN convoys c
-         ON c.id = v.assigned_convoy_id AND c.deleted_at IS NULL
-      WHERE v.id = $1 AND v.deleted_at IS NULL`,
+    `SELECT * FROM public.sonalit_resolve_vehicle_context($1)`,
     [vehicle_id],
   );
   if (!owner.rows.length || !owner.rows[0].vehicle_org_id) {
@@ -204,7 +200,7 @@ async function processAlert(job) {
   }
   if (convoy_id) {
     const convoyCheck = await globalQuery(
-      'SELECT org_id FROM convoys WHERE id=$1 AND deleted_at IS NULL',
+      "SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id",
       [convoy_id],
     );
     const convoyOrg = convoyCheck.rows[0]?.org_id;
@@ -264,4 +260,4 @@ function startAlertWorker() {
   return worker;
 }
 
-module.exports = { startAlertWorker };
+module.exports = { startAlertWorker, processAlert };

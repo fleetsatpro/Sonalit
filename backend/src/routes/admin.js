@@ -33,6 +33,17 @@ router.use('/communications', require('./communications'));
 router.get('/queues', async (req, res, next) => {
   try {
     const queues = getQueues();
+    if (process.env.SONALIT_QUEUE_PROVIDER === 'cloudflare') {
+      const names = Object.keys(queues).filter((name) => Boolean(queues[name]));
+      return res.json({
+        data: {
+          provider: 'cloudflare_queues',
+          metrics_available: false,
+          note: 'Queue depth and delivery metrics are reported by Cloudflare; no BullMQ counts are fabricated.',
+          queues: Object.fromEntries(names.map((name) => [name, { provider: 'cloudflare_queues', metrics_available: false }]))
+        }
+      });
+    }
     const stats = {};
     for (const [name, q] of Object.entries(queues)) {
       if (!q) { stats[name] = null; continue; }

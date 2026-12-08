@@ -1,4 +1,6 @@
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+if (process.env.CLOUDFLARE_WORKERS !== 'true') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const { Worker } = require('bullmq');
 const { query, globalQuery } = require('../config/database');
 const { getQueues } = require('../config/queue');
@@ -80,19 +82,39 @@ async function processGPS(job) {
   // Resolve tenant ownership before any tenant-bearing operation. Queue payloads
   // are not authoritative for tenant selection.
   const ownership = await globalQuery(
-    'SELECT org_id FROM vehicles WHERE id = $1 AND deleted_at IS NULL',
+    "SELECT public.sonalit_resolve_org_id('vehicle', $1) AS org_id",
     [vehicle_id],
   );
   const orgId = ownership.rows[0]?.org_id;
   if (!orgId) throw new Error(`GPS vehicle has no tenant scope: ${vehicle_id}`);
 
-  return withOrg(orgId, async () => {
+  const acceptedResult = await withOrg(orgId, async () => {
     const fixDate = new Date(timestamp ?? Date.now());
     if (!Number.isFinite(fixDate.getTime())) throw new Error('GPS job has an invalid fix timestamp');
     const fixTimestamp = fixDate.toISOString();
     const currentFix = { lat, lng, speed: speed ?? 0, heading: heading ?? null, timestamp: fixTimestamp };
     const cacheKey = `${orgId}:${vehicle_id}`;
-    const prevFix = _prevFixCache.get(cacheKey) ?? null;
+    let prevFix = _prevFixCache.get(cacheKey) ?? null;
+    if (!prevFix) {
+      const previousFix = await query(
+        `SELECT lat, lng, speed, timestamp
+           FROM public.gps_logs
+          WHERE org_id = $1 AND vehicle_id = $2 AND timestamp < $3
+          ORDER BY timestamp DESC
+          LIMIT 1`,
+        [orgId, vehicle_id, fixTimestamp],
+      );
+      if (previousFix.rows.length) {
+        const previous = previousFix.rows[0];
+        prevFix = {
+          lat: Number(previous.lat),
+          lng: Number(previous.lng),
+          speed: Number(previous.speed),
+          heading: null,
+          timestamp: new Date(previous.timestamp).toISOString(),
+        };
+      }
+    }
 
     // Atomically accept the fix and persist its history. A delayed worker
     // completion can neither roll the current point backwards nor leave a
@@ -169,6 +191,8 @@ async function processGPS(job) {
      WHERE v.id = $1 AND v.deleted_at IS NULL`,
     [vehicle_id]
   );
+  const geofenceConvoyId = convoyResult.rows[0]?.convoy_id ?? activeConvoyId;
+
 
   if (convoyResult.rows.length && alertQueue) {
     const convoy = convoyResult.rows[0];
@@ -230,21 +254,35 @@ async function processGPS(job) {
     }
   }
 
-  // 7. Smart geofence + corridor evaluation (already inside tenant scope)
-    evaluateVehiclePosition(orgId, vehicle_id, null, convoyResult.rows[0]?.convoy_id ?? null, { lat, lng, speed })
-      .catch(err => logger.warn(`geofenceEngine error: ${err.message}`));
-
-  // 8. Driver behaviour scoring
+  // 8. Resolve driver identity and return evaluation inputs for post-commit work.
     const driverRes = await query(
       `SELECT assigned_driver_id FROM vehicles WHERE id = $1`, [vehicle_id],
     ).catch(() => ({ rows: [] }));
     const driverId = driverRes.rows[0]?.assigned_driver_id ?? null;
-    detectBehaviourEvents(orgId, driverId, vehicle_id, currentFix, prevFix)
-      .then(events => storeBehaviourEvents(orgId, events))
-      .catch(err => logger.warn(`behaviourDetector error: ${err.message}`));
 
     logger.info(`GPS processed: vehicle=${vehicle_id} org=${orgId} lat=${lat} lng=${lng} speed=${speed}`);
+    return { accepted: true, convoyId: geofenceConvoyId, driverId, currentFix, prevFix };
   });
+
+  // Run geofence evaluation only after the GPS transaction commits. A detached
+  // nested withOrg call must not reuse the parent transaction's released client.
+  if (acceptedResult?.accepted) {
+    try {
+      await evaluateVehiclePosition(orgId, vehicle_id, null, acceptedResult.convoyId, { lat, lng, speed });
+    } catch (err) {
+      logger.warn(`geofenceEngine error: ${err.message}`);
+    }
+    try {
+      const events = await detectBehaviourEvents(
+        orgId, acceptedResult.driverId, vehicle_id, acceptedResult.currentFix, acceptedResult.prevFix,
+      );
+      await storeBehaviourEvents(orgId, events);
+    } catch (err) {
+      logger.warn(`behaviourDetector error: ${err.message}`);
+    }
+    return;
+  }
+  return acceptedResult;
 }
 
 function startGPSWorker() {
@@ -259,4 +297,4 @@ function startGPSWorker() {
   return worker;
 }
 
-module.exports = { startGPSWorker };
+module.exports = { startGPSWorker, processGPS };

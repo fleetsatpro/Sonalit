@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { PhotoType, Phase, PhotoUpload } from '../types/ConvoyReport';
 
-const BASE = (import.meta.env.VITE_API_BASE ?? '') + '/api/v1/guardian/convoy';
+import { BASE } from './apiBase';
 
 export const uploadApi = {
   uploadPhoto: (

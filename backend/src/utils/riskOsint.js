@@ -15,6 +15,7 @@ const logger = require('./logger');
 const MODEL = 'claude-sonnet-5';
 const HIGH_KEYWORDS = /attack|ambush|kill|kidnap|abduct|bomb|explos|gunfire|shoot|terroris|insurgen|massacre|raid/i;
 const MEDIUM_KEYWORDS = /protest|unrest|roadblock|strike|clash|robbery|bandit|checkpoint|tension|militia|curfew/i;
+const IS_CLOUDFLARE_RUNTIME = process.env.CLOUDFLARE_WORKERS === 'true' || process.env.RUNTIME_PROVIDER === 'cloudflare-workers' || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
 
 function classifyLevelFromKeywords(text) {
   if (HIGH_KEYWORDS.test(text)) return 'high';
@@ -327,6 +328,15 @@ async function fetchTelegramChannelMessages(channel, cutoffMs) {
   }
   return fetchTelegramChannelViaScrape(channel, cutoffMs);
 }
+function selectTelegramChannelsForSweep(channels) {
+  if (!IS_CLOUDFLARE_RUNTIME || channels.length <= 1) return channels;
+  // One channel per invocation keeps Telegram retrieval and AI rewrite bounded;
+  // deterministic time rotation ensures all configured channels are revisited.
+  const batchSize = 1;
+  const bucket = Math.floor(Date.now() / (2 * 60 * 60 * 1000));
+  const start = (bucket * batchSize) % channels.length;
+  return Array.from({ length: batchSize }, (_, offset) => channels[(start + offset) % channels.length]);
+}
 async function fetchAllTelegramMessages(channels) {
   const cutoffMs = Date.now() - 2 * 24 * 3600 * 1000;
   const candidates = [];
@@ -334,6 +344,7 @@ async function fetchAllTelegramMessages(channels) {
     try {
       const messages = await fetchTelegramChannelMessages(channel, cutoffMs);
       for (const msg of messages) {
+        if (IS_CLOUDFLARE_RUNTIME && candidates.length >= 2) break;
         if (!HIGH_KEYWORDS.test(msg.text) && !MEDIUM_KEYWORDS.test(msg.text)) continue;
         candidates.push({ channel, text: msg.text, source_url: `https://t.me/${msg.id}`, external_id: `telegram:${msg.id}` });
       }
@@ -362,7 +373,7 @@ function parseModelJsonArray(raw) {
 }
 async function rewriteAndLocateTelegramMessages(candidates) {
   if (!candidates.length) return [];
-  const batch = candidates.slice(0, TELEGRAM_REWRITE_MAX_MESSAGES);
+  const batch = candidates.slice(0, IS_CLOUDFLARE_RUNTIME ? 2 : TELEGRAM_REWRITE_MAX_MESSAGES);
   const list = batch.map((c, i) => `${i}. [channel: ${c.channel}] ${c.text}`).join('\n');
   const response = await aiClient.createMessage({
     model: MODEL, max_tokens: 5000,
@@ -420,16 +431,24 @@ async function fetchClaudeForZones(zones) {
 }
 
 async function insertEvents(zone, items) {
-  let inserted = 0;
-  for (const item of items) {
-    if (!item?.description) continue;
-    const externalId = item.external_id || (item.source_url ? crypto.createHash('sha1').update(item.source_url).digest('hex') : null);
-    if (!externalId) continue;
-    const level = ['high','medium','low'].includes(item.level) ? item.level : 'medium';
-    const { rowCount } = await query(`INSERT INTO risk_events (org_id, zone_id, description, level, source, external_url, external_id) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (zone_id, external_id) WHERE external_id IS NOT NULL DO NOTHING`, [zone.org_id, zone.id, item.description.slice(0,500), level, item.source || 'osint', item.source_url || null, externalId]);
-    inserted += rowCount;
-  }
-  return inserted;
+  const payload = items.filter(item => item?.description).map(item => ({
+    description: String(item.description).slice(0, 500),
+    level: ['high','medium','low'].includes(item.level) ? item.level : 'medium',
+    source: item.source || 'osint',
+    source_url: item.source_url || null,
+    external_id: item.external_id || (item.source_url ? crypto.createHash('sha1').update(item.source_url).digest('hex') : null),
+  })).filter(item => item.external_id);
+  if (!payload.length) return 0;
+  const result = await query(`
+    INSERT INTO risk_events (org_id, zone_id, description, level, source, external_url, external_id)
+    SELECT $1, $2, x.description, x.level, x.source, x.source_url, x.external_id
+      FROM jsonb_to_recordset($3::jsonb) AS x(
+        description text, level text, source text, source_url text, external_id text
+      )
+    ON CONFLICT (zone_id, external_id) WHERE external_id IS NOT NULL DO NOTHING
+    RETURNING id
+  `, [zone.org_id, zone.id, JSON.stringify(payload)]);
+  return result.rowCount || 0;
 }
 
 let sweeping = false;
@@ -440,17 +459,23 @@ async function runOsintSweep() {
   sweeping = true;
   try {
     const { rows: orgRows } = await globalQuery(
-      `SELECT DISTINCT org_id FROM risk_zones WHERE is_active = true AND org_id IS NOT NULL`
+      'SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id'
     );
     if (!orgRows.length) return { zonesChecked: 0 };
+    const scopedOrgRows = IS_CLOUDFLARE_RUNTIME && orgRows.length > 1
+      ? [orgRows[Math.floor(Date.now() / (2 * 60 * 60 * 1000)) % orgRows.length]]
+      : orgRows;
 
     let gdacsFeatures = [];
     try { gdacsFeatures = await fetchGdacsEvents(); }
     catch (e) { logger.warn(`Risk Intel OSINT: GDACS sweep failed: ${e.message}`); }
 
-    const extraRssFeeds = loadExtraRssFeeds();
+    const loadedExtraRssFeeds = loadExtraRssFeeds();
+    const extraRssFeeds = IS_CLOUDFLARE_RUNTIME && loadedExtraRssFeeds.length > 1
+      ? [loadedExtraRssFeeds[Math.floor(Date.now() / (2 * 60 * 60 * 1000)) % loadedExtraRssFeeds.length]]
+      : loadedExtraRssFeeds;
 
-    const telegramChannels = loadTelegramChannels();
+    const telegramChannels = selectTelegramChannelsForSweep(loadTelegramChannels());
     let telegramCandidates = [];
     try { telegramCandidates = await fetchAllTelegramMessages(telegramChannels); }
     catch (e) { logger.warn(`Risk Intel OSINT: Telegram fetch failed: ${e.message}`); }
@@ -475,7 +500,7 @@ async function runOsintSweep() {
 
     // Tenant ids are the only global metadata enumerated. All customer data
     // reads/writes remain inside that customer's AsyncLocalStorage + RLS context.
-    for (const { org_id: orgId } of orgRows) {
+    for (const { org_id: orgId } of scopedOrgRows) {
       await withOrg(orgId, async () => {
         const { rows: zones } = await query(
           `SELECT id, org_id, name, region, continent, level, confidence, velocity, level_source, lat, lng
@@ -488,7 +513,7 @@ async function runOsintSweep() {
 
         const zonesForOrg = zones.slice();
 
-        const claudeEnabled = process.env.RISK_INTEL_ENABLE_CLAUDE === 'true';
+        const claudeEnabled = !IS_CLOUDFLARE_RUNTIME && process.env.RISK_INTEL_ENABLE_CLAUDE === 'true';
         const claudeByZone = {};
         if (claudeEnabled && aiClient.hasAnthropic()) {
           try {
@@ -527,7 +552,10 @@ async function runOsintSweep() {
         }
         totalTelegramProcessed += telegramProcessedForOrg;
 
-        for (const zone of zonesForOrg) {
+        const zonesToSweep = IS_CLOUDFLARE_RUNTIME && zonesForOrg.length > 1
+          ? [zonesForOrg[Math.floor(Date.now() / (2 * 60 * 60 * 1000)) % zonesForOrg.length]]
+          : zonesForOrg;
+        for (const zone of zonesToSweep) {
           const found = [];
           try { found.push(...await fetchGdeltForZone(zone)); }
           catch (e) {
@@ -557,7 +585,7 @@ async function runOsintSweep() {
           await sleep(500);
         }
 
-        totalZonesChanged += await recomputeZoneLevels(zonesForOrg);
+        totalZonesChanged += await recomputeZoneLevels(IS_CLOUDFLARE_RUNTIME ? zonesToSweep : zonesForOrg);
       });
     }
 

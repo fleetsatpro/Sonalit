@@ -1,0 +1,351 @@
+name: Cloudflare Staging Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/cloudflare-container-runtime-20261206
+    paths:
+      - 'backend/**'
+      - 'vercel.json'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'patches/**'
+      - 'scripts/cloudflare-standby-check.mjs'
+      - '.github/workflows/cloudflare-staging-validate.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'vercel.json'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'patches/**'
+      - 'scripts/cloudflare-standby-check.mjs'
+      - '.github/workflows/cloudflare-staging-validate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-staging-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.28.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Verify patched iconv-lite resolution
+        run: |
+          mapfile -t ICONV_PACKAGES < <(find node_modules/.pnpm -path '*/node_modules/iconv-lite/package.json' -print)
+          test "${#ICONV_PACKAGES[@]}" -gt 0
+          for package_json in "${ICONV_PACKAGES[@]}"; do
+            node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('./'+process.argv[1],'utf8')); console.log(process.argv[1],p.version,'browserMapping='+Boolean(p.browser)); if(!['0.6.3','0.7.2'].includes(p.version)||p.browser) process.exit(1)" "$package_json"
+          done
+          test -f patches/iconv-lite@0.7.2.patch
+      - name: Bundle Worker without deploying
+        run: pnpm dlx wrangler@4 deploy --dry-run --outdir .wrangler/staging-validation --config wrangler.toml
+      - name: Reject broken stream shim in Worker bundle
+        run: |
+          if grep -R -n -E 'require_streams[[:space:]]*=[[:space:]]*false|iconv-lite@0\.4\.24' .wrangler/staging-validation; then
+            echo 'Incompatible iconv-lite stream shim found in Worker bundle'
+            exit 1
+          fi
+
+      - name: Preserve complete Wrangler bundle for direct Cloudflare deployment
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonalit-cloudflare-worker-bundle
+          path: .wrangler/staging-validation/
+          if-no-files-found: error
+          retention-days: 1
+      - name: JavaScript syntax checks
+        run: |
+          node --check cloudflare/worker.mjs
+          node --check cloudflare/requestLifecycle.mjs
+          node --check scripts/cloudflare-request-lifecycle-check.mjs
+          node --check scripts/cloudflare-standby-check.mjs
+          node --check backend/src/routes/guardian.js
+          node --check backend/src/routes/guardianCfo.js
+          node --check backend/src/app.js
+          node --check backend/src/workers/worker.guardian.js
+          node --check backend/src/utils/regionalIncidentFabric.js
+          node --check backend/src/utils/intelligenceNewsMesh.js
+          node --check backend/src/utils/collectionFabric.js
+          node --check backend/src/workers/worker.intelligence.js
+          node --check backend/src/workers/worker.notification.js
+          node --check backend/src/utils/aggressiveIntelligenceAgents.js
+          node --check backend/src/utils/intelligenceAgents.js
+          node --check backend/src/workers/gpsWorker.js
+          node --check backend/src/workers/alertWorker.js
+          node --check backend/src/workers/notificationWorker.js
+          node --check backend/src/workers/convoyReportWorker.js
+          node --check backend/src/workers/cloudflareQueueProcessor.js
+          node --check backend/src/workers/clientPulseScheduler.js
+          node --check backend/src/workers/resendEmailWorker.js
+      - name: Standby safety regression test
+        run: node scripts/cloudflare-standby-check.mjs
+      - name: Worker request lifecycle regression test
+        run: node scripts/cloudflare-request-lifecycle-check.mjs
+      - name: Tenant isolation regression tests
+        run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js
+      - name: Deploy validated staging Worker
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206') || github.event_name == 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f045c058c56890d76c10f78f0edfe679
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo 'CLOUDFLARE_API_TOKEN is not configured; staging deployment skipped.'
+            exit 0
+          fi
+          pnpm dlx wrangler@4 deploy --config wrangler.toml
+      - name: Staging health probe
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206') || github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          health_ok=false
+          for attempt in 1 2 3 4; do
+            response_file="$(mktemp)"
+            http_code="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: application/json" --header "Origin: https://sonalit.com" --output "$response_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/health || true)"
+            body="$(cat "$response_file")"
+            rm -f "$response_file"
+            if printf '%s' "$body" | HEALTH_HTTP_STATUS="$http_code" node -e '
+              let raw = "";
+              process.stdin.on("data", chunk => raw += chunk);
+              process.stdin.on("end", () => {
+                let health;
+                try { health = JSON.parse(raw); }
+                catch {
+                  console.error("Health endpoint returned invalid JSON:", raw.slice(0, 1000));
+                  process.exit(1);
+                  return;
+                }
+                console.log(JSON.stringify({
+                  http_status: process.env.HEALTH_HTTP_STATUS,
+                  status: health.status,
+                  database: health.database,
+                  redis: health.redis,
+                  realtime: health.realtime,
+                  background_jobs: health.background_jobs,
+                  partitions_ok: health.partitions_ok,
+                  error: health.error
+                }, null, 2));
+                if (process.env.HEALTH_HTTP_STATUS !== "200" ||
+                    health.status !== "ok" || health.database !== "ok" || health.realtime !== "ok" ||
+                    !["configured", "configured_standby"].includes(health.background_jobs) ||
+                    health.partitions_ok !== true) process.exit(1);
+              });
+            '; then
+              health_ok=true
+              break
+            fi
+            echo "Health probe attempt $attempt did not reach ready state; retrying."
+            sleep $((attempt * 3))
+          done
+          test "$health_ok" = true
+
+      - name: Android Capacitor API CORS preflight smoke test
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        run: |
+          set -euo pipefail
+          endpoint="https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/guardian/convoy/login"
+          for origin in "https://localhost" "capacitor://localhost"; do
+            headers="$(mktemp)"
+            status="$(curl --silent --show-error --max-time 20 --request OPTIONS "$endpoint" \
+              --header "Origin: $origin" \
+              --header "Access-Control-Request-Method: POST" \
+              --header "Access-Control-Request-Headers: content-type,authorization" \
+              --dump-header "$headers" --output /dev/null --write-out "%{http_code}")"
+            allow_origin="$(grep -i '^access-control-allow-origin:' "$headers" | tail -1 | sed 's/^[^:]*:[[:space:]]*//;s/\r$//')"
+            allow_credentials="$(grep -i '^access-control-allow-credentials:' "$headers" | tail -1 | sed 's/^[^:]*:[[:space:]]*//;s/\r$//')"
+            rm -f "$headers"
+            printf 'origin=%s status=%s allow_origin=%s allow_credentials=%s\n' "$origin" "$status" "$allow_origin" "$allow_credentials"
+            test "$status" = "204" || test "$status" = "200"
+            test "$allow_origin" = "$origin"
+            test "$allow_credentials" = "true"
+          done
+
+      - name: Production frontend API proxy smoke test
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        run: |
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://sonalit.com/api/v1/auth/me)"
+          body="$(cat "$response_file")"
+          rm -f "$response_file"
+          printf '%s' "$body" | API_HTTP_STATUS="$http_code" node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let payload;
+              try { payload = JSON.parse(raw); }
+              catch {
+                console.error("Production frontend API proxy returned non-JSON:", raw.slice(0, 1000));
+                process.exit(1);
+                return;
+              }
+              console.log(JSON.stringify({
+                http_status: process.env.API_HTTP_STATUS,
+                error: payload.error || null,
+                message: payload.message || null,
+                response_keys: Object.keys(payload)
+              }, null, 2));
+              // /auth/me is protected; 401 proves the request reached the API auth
+              // middleware without needing or exposing a user credential.
+              if (process.env.API_HTTP_STATUS !== "401") process.exit(1);
+            });
+          '
+
+      - name: Production login database lookup smoke test
+        if: always() && ((github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206'))
+        run: |
+          set -euo pipefail
+          probe_login() {
+            local label="$1"
+            local url="$2"
+            local response_file http_code body
+            response_file="$(mktemp)"
+            http_code="$(curl --silent --show-error --location --retry 2 --retry-all-errors --retry-delay 2 --max-time 35 --output "$response_file" --write-out "%{http_code}" \
+              --header "Content-Type: application/json" \
+              --header "Origin: https://sonalit.com" \
+              --data '{"email":"runtime-probe@invalid.example","password":"not-a-real-password"}' \
+              "$url")"
+            body="$(cat "$response_file")"
+            rm -f "$response_file"
+            printf '%s' "$body" | LOGIN_HTTP_STATUS="$http_code" LOGIN_PROBE_LABEL="$label" node -e '
+              let raw = "";
+              process.stdin.on("data", chunk => raw += chunk);
+              process.stdin.on("end", () => {
+                let payload;
+                try { payload = JSON.parse(raw); }
+                catch {
+                  console.error("Login lookup returned non-JSON:", raw.slice(0, 1000));
+                  process.exit(1);
+                  return;
+                }
+                console.log(JSON.stringify({
+                  probe: process.env.LOGIN_PROBE_LABEL,
+                  http_status: process.env.LOGIN_HTTP_STATUS,
+                  error: payload.error || null,
+                  message: payload.message || null
+                }, null, 2));
+                if (process.env.LOGIN_HTTP_STATUS !== "401" ||
+                    payload.error !== "Invalid credentials") process.exit(1);
+              });
+            '
+          }
+
+          # Run all targets even when an earlier target fails so the routing boundary is clear.
+          failures=0
+          probe_login "direct-worker" "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/auth/login" || failures=$((failures + 1))
+          probe_login "apex-production-proxy" "https://sonalit.com/api/v1/auth/login" || failures=$((failures + 1))
+          if [ "$failures" -ne 0 ]; then
+            echo "::error::$failures login route probe(s) failed"
+            exit 1
+          fi
+
+      - name: Production realtime WebSocket handshake smoke test
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        run: |
+          set -euo pipefail
+          for origin in "https://sonalit.com" "https://localhost" "capacitor://localhost"; do
+            headers="$(mktemp)"
+            set +e
+            curl --silent --show-error --http1.1 --max-time 3 --output /dev/null --dump-header "$headers" \
+              --header "Connection: Upgrade" \
+              --header "Upgrade: websocket" \
+              --header "Sec-WebSocket-Version: 13" \
+              --header "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+              --header "Origin: $origin" \
+              https://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket
+            curl_status="$?"
+            set -e
+            status_line="$(head -n 1 "$headers" | tr -d '\r')"
+            rm -f "$headers"
+            printf 'origin=%s curl_exit=%s status_line=%s\n' "$origin" "$curl_status" "$status_line"
+            if [[ ! "$status_line" =~ ^HTTP/1\.[01]\ 101 ]]; then
+              echo "::error::Realtime endpoint failed the WebSocket upgrade for $origin"
+              exit 1
+            fi
+          done
+
+      - name: Download hub content smoke test
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download)"
+          html="$(cat "$response_file")"
+          rm -f "$response_file"
+          printf '%s' "$html" | DOWNLOAD_HTTP_STATUS="$http_code" node -e '
+            let html = "";
+            process.stdin.on("data", chunk => html += chunk);
+            process.stdin.on("end", () => {
+              console.log(JSON.stringify({
+                http_status: process.env.DOWNLOAD_HTTP_STATUS,
+                hasHubTitle: html.includes("Sonalit App Hub"),
+                hasAppGrid: html.includes("id=\"app-grid\""),
+                hasReleaseScript: html.includes("/download/release.js"),
+                hasDownloadCatalog: html.includes("/download/catalog.json")
+              }, null, 2));
+              if (process.env.DOWNLOAD_HTTP_STATUS !== "200" ||
+                  !html.includes("Sonalit App Hub") ||
+                  !html.includes("id=\"app-grid\"") ||
+                  !html.includes("/download/release.js")) process.exit(1);
+            });
+          '
+          release_file="$(mktemp)"
+          release_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$release_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download/release.js)"
+          release_js="$(cat "$release_file")"
+          rm -f "$release_file"
+          printf '%s' "$release_js" | RELEASE_HTTP_STATUS="$release_code" node -e '
+            let source = "";
+            process.stdin.on("data", chunk => source += chunk);
+            process.stdin.on("end", () => {
+              console.log(JSON.stringify({
+                http_status: process.env.RELEASE_HTTP_STATUS,
+                hasFieldApp: source.includes("Sonalit Field"),
+                hasHandoverApp: source.includes("Sonalit Handover")
+              }, null, 2));
+              if (process.env.RELEASE_HTTP_STATUS !== "200" ||
+                  !source.includes("Sonalit Field") ||
+                  !source.includes("Sonalit Handover")) process.exit(1);
+            });
+          '
+          catalog_file="$(mktemp)"
+          catalog_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$catalog_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download/catalog.json)"
+          catalog="$(cat "$catalog_file")"
+          rm -f "$catalog_file"
+          printf '%s' "$catalog" | CATALOG_HTTP_STATUS="$catalog_code" node -e '
+            let raw = "";
+            process.stdin.on("data", chunk => raw += chunk);
+            process.stdin.on("end", () => {
+              let data;
+              try { data = JSON.parse(raw); }
+              catch { console.error("Download catalog returned invalid JSON:", raw.slice(0, 1000)); process.exit(1); return; }
+              const apps = Array.isArray(data.apps) ? data.apps : (Array.isArray(data) ? data : []);
+              console.log(JSON.stringify({
+                http_status: process.env.CATALOG_HTTP_STATUS,
+                app_count: apps.length,
+                app_names: apps.map(app => app.name)
+              }, null, 2));
+              if (process.env.CATALOG_HTTP_STATUS !== "200" || apps.length < 3) process.exit(1);
+            });
+          '

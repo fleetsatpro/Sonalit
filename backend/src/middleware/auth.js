@@ -4,6 +4,8 @@ const { attachOrgDb } = require('../utils/orgScopedDb');
 const { getOrgId } = require('../utils/tenantContext');
 const logger = require('../utils/logger');
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 // The office ladder only. Scoped field roles (yard_agent, port_agent,
 // response_crew, handover_officer) are deliberately absent: they reach their
 // own routes by exact match, and an entry here would also hand them every route
@@ -37,6 +39,15 @@ async function authenticate(req, res, next) {
       return res.status(401).json({ error: message });
     }
 
+    // JWTs are signed configuration, not proof that the identity claim is
+    // well-formed. Validate it before passing the value to PostgreSQL's UUID
+    // parameter parser; malformed/legacy tokens must fail as 401, not generate
+    // a database error or noisy error telemetry.
+    const userId = typeof decoded?.id === 'string' ? decoded.id : '';
+    if (!UUID_RE.test(userId)) {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+
     // Authentication can be reached more than once when a legacy router
     // falls through to another compatibility surface. Once a tenant context
     // exists, a second user lookup MUST remain tenant-scoped; calling
@@ -45,11 +56,11 @@ async function authenticate(req, res, next) {
     const result = tenantOrgId
       ? await query(
         'SELECT id, email, name, role, status, org_id FROM users WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL',
-        [decoded.id, tenantOrgId],
+        [userId, tenantOrgId],
       )
       : await globalQuery(
         'SELECT id, email, name, role, status, org_id FROM users WHERE id = $1 AND deleted_at IS NULL',
-        [decoded.id],
+        [userId],
       );
     if (!result.rows.length) {
       return res.status(401).json({ error: 'User not found' });

@@ -4,6 +4,7 @@ const logger = require('./logger');
 
 const TIMEOUT_MS = 9000;
 const MAX_ITEMS = 50;
+const IS_CLOUDFLARE_RUNTIME = process.env.CLOUDFLARE_WORKERS === 'true' || process.env.RUNTIME_PROVIDER === 'cloudflare-workers' || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
 
 function clean(v, n = 7000) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, n); }
 function timeoutFetch(url, options = {}) { return fetch(url, { ...options, signal: AbortSignal.timeout(TIMEOUT_MS) }); }
@@ -30,7 +31,11 @@ function countriesFromWatchlists(watchlists) {
     if (COUNTRY[upper]) out.add(upper);
     else if (ISO[raw]) out.add(ISO[raw]);
   }
-  return [...out].slice(0, 30);
+  const ordered = [...out];
+  if (!IS_CLOUDFLARE_RUNTIME || ordered.length <= 1) return ordered.slice(0, 30);
+  const batchSize = 1;
+  const start = Math.floor(Date.now() / (30 * 60 * 1000)) % ordered.length;
+  return [ordered[start]];
 }
 
 async function collectReliefWeb(countries) {

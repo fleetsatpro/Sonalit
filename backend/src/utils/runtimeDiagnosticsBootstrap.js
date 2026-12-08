@@ -40,13 +40,18 @@ function stringifyArgs(args) {
 }
 
 function install() {
+  // Cloudflare Workers stream structured logs to Cloudflare Observability.
+  // runtime_diagnostics is tenant-scoped by RLS and must never receive
+  // unscoped process-wide records (org_id=NULL).
+  const persistTenantDiagnostics = String(process.env.SONALIT_RUNTIME_PLATFORM || '').toLowerCase() !== 'cloudflare';
+
   for (const level of [...levels, 'info']) {
     if (typeof logger[level] !== 'function') continue;
     original[level] = logger[level].bind(logger);
     logger[level] = (...args) => {
       const message = stringifyArgs(args);
       const shouldPersist = level !== 'info' || infoSignals.some(re => re.test(message));
-      if (shouldPersist) {
+      if (shouldPersist && persistTenantDiagnostics) {
         recordRuntimeDiagnostic({
           level,
           event: inferEvent(message),
@@ -60,7 +65,7 @@ function install() {
 
   // Capture process failures even if the application later installs its own
   // listeners. We do not exit here; app.js remains the owner of shutdown policy.
-  process.on('uncaughtExceptionMonitor', err => {
+  if (persistTenantDiagnostics) process.on('uncaughtExceptionMonitor', err => {
     recordRuntimeDiagnostic({
       level: 'fatal',
       event: 'process.uncaught_exception',
@@ -69,7 +74,7 @@ function install() {
     }).catch(() => {});
   });
 
-  process.on('unhandledRejection', reason => {
+  if (persistTenantDiagnostics) process.on('unhandledRejection', reason => {
     recordRuntimeDiagnostic({
       level: 'fatal',
       event: 'process.unhandled_rejection',
@@ -78,7 +83,7 @@ function install() {
     }).catch(() => {});
   });
 
-  recordRuntimeDiagnostic({
+  if (persistTenantDiagnostics) recordRuntimeDiagnostic({
     level: 'info',
     event: 'process.bootstrap',
     message: 'Runtime diagnostics bootstrap installed',
@@ -87,7 +92,7 @@ function install() {
 
   // Best-effort retention. Failure is deliberately silent because this hook
   // must never prevent the API from starting.
-  purgeRuntimeDiagnostics(process.env.RUNTIME_DIAGNOSTICS_RETENTION_DAYS || 30).catch(() => {});
+  if (persistTenantDiagnostics) purgeRuntimeDiagnostics(process.env.RUNTIME_DIAGNOSTICS_RETENTION_DAYS || 30).catch(() => {});
 }
 
 install();

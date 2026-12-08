@@ -25,7 +25,7 @@ describe('Intelligence manual collection tenant boundary', () => {
     expect(fabric).toContain('const scopedOrgIds = orgIds === undefined ? null');
     expect(fabric).toContain('const orgs = scopedOrgIds === null');
     expect(fabric).toContain('scopedOrgIds.map(org_id => ({ org_id }))');
-    expect(fabric).toContain('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+    expect(fabric).toContain('SELECT org_id FROM public.sonalit_list_active_org_ids()');
   });
 
   test('the scheduled platform runner retains its explicit unscoped default invocation', () => {

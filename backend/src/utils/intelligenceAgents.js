@@ -18,8 +18,9 @@ const COUNTRY_NAMES={KE:'Kenya',SO:'Somalia',ET:'Ethiopia',UG:'Uganda',TZ:'Tanza
 const DAILY_COUNTRIES=(process.env.INTEL_PUBLICATION_COUNTRIES||Object.keys(COUNTRY_NAMES).join(',')).split(',').map(x=>x.trim().toUpperCase()).filter(x=>COUNTRY_NAMES[x]);
 const DEEP_RESEARCH_VERSION='2.2'; // Revalidate stored dossiers against the substantive-source and discovery-budget contract.
 const PUBLICATION_EVIDENCE_VERSION='1.1';
-const MAX_TRANSLATE=24;
-const MAX_SYNTHESIS=10;
+const IS_CLOUDFLARE_RUNTIME = process.env.CLOUDFLARE_WORKERS === 'true' || process.env.RUNTIME_PROVIDER === 'cloudflare-workers' || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
+const MAX_TRANSLATE=IS_CLOUDFLARE_RUNTIME?5:24;
+const MAX_SYNTHESIS=IS_CLOUDFLARE_RUNTIME?3:10;
 const PUBLICATION_TIMEZONE=process.env.INTEL_PUBLICATION_TIMEZONE||'Africa/Nairobi';
 const DEFAULT_COUNTRY_TIMEZONES={
   KE:'Africa/Nairobi',SO:'Africa/Mogadishu',ET:'Africa/Addis_Ababa',UG:'Africa/Kampala',TZ:'Africa/Dar_es_Salaam',
@@ -61,7 +62,7 @@ function shiftedCalendarParts(parts,days){
 function localWeekday(parts){return new Date(Date.UTC(parts.year,parts.month-1,parts.day)).getUTCDay();}
 function publicationWindow(now=new Date(),type='daily',timeZone=PUBLICATION_TIMEZONE){
   const local=zonedParts(now,timeZone);
-  const endParts={year:local.year,month:local.month,day:local.day,hour:0,minute:0,second:0};
+  let endParts={year:local.year,month:local.month,day:local.day,hour:0,minute:0,second:0};
   let startParts;
   if(type==='daily'){
     const previous=shiftedCalendarParts(local,-1);
@@ -693,6 +694,7 @@ function publicationEvidenceBasis(originalEvidenceContract, research, publicatio
 async function recoverStalledPublications(orgId,now=new Date(),options={}){
   const staleMinutes=Math.max(5,Math.min(180,Number(options.staleMinutes||process.env.INTEL_PUBLICATION_RECOVERY_STALE_MINUTES)||15));
   const limit=Math.max(1,Math.min(8,Number(options.limit||process.env.INTEL_PUBLICATION_RECOVERY_BATCH)||4));
+  const maxPeriodAgeHours=Math.max(24,Math.min(720,Number(options.maxPeriodAgeHours||process.env.INTEL_PUBLICATION_RECOVERY_MAX_AGE_HOURS)||48));
   const maxAttempts=Math.max(1,Math.min(8,Number(options.maxAttempts||process.env.INTEL_PUBLICATION_RECOVERY_MAX_ATTEMPTS)||3));
   const recoveryCooldownMinutes=Math.max(5,Math.min(1440,Number(options.cooldownMinutes||process.env.INTEL_PUBLICATION_RESEARCH_RETRY_MINUTES)||60));
   const nextAttemptAt=new Date(now.getTime()+recoveryCooldownMinutes*60*1000).toISOString();
@@ -702,6 +704,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
       WHERE org_id=$1
         AND status IN ('draft','review')
         AND period_end <= $2
+        AND period_end >= NOW()-($5::int*INTERVAL '1 hour')
         AND updated_at < NOW()-($3::int*INTERVAL '1 minute')
         AND CASE
           WHEN NULLIF(body->'deep_research'->>'next_attempt_at','') IS NULL THEN TRUE
@@ -724,7 +727,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
         END,
         updated_at ASC
       LIMIT $4`,
-    [orgId,now,staleMinutes,limit]
+    [orgId,now,staleMinutes,limit,maxPeriodAgeHours]
   ));
   if(!rows.length)return{processed:0,published:0,drafts:0,failed:0,results:[]};
   const results=[];
@@ -758,6 +761,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
             updated_at=NOW()
           WHERE id=$1 AND org_id=$2
             AND status IN ('draft','review')
+            AND period_end >= NOW()-($9::int*INTERVAL '1 hour')
             AND updated_at < NOW()-($6::int*INTERVAL '1 minute')
             AND CASE
               WHEN NULLIF(body->'deep_research'->>'recovery_attempts','') IS NULL THEN 0
@@ -766,7 +770,7 @@ async function recoverStalledPublications(orgId,now=new Date(),options={}){
               ELSE 999999
             END = $7
           RETURNING id`,
-        [row.id,orgId,nextAttempt,maxAttempts,now.toISOString(),staleMinutes,storedAttempts,nextAttemptAt]
+        [row.id,orgId,nextAttempt,maxAttempts,now.toISOString(),staleMinutes,storedAttempts,nextAttemptAt,maxPeriodAgeHours]
       ));
       if(!claim.rows.length){
         results.push({id:String(row.id),country,type,status:'skipped',reason:'publication_changed_before_recovery_claim'});
@@ -826,7 +830,12 @@ async function runIntelligenceAgents(options={}){
  const includePublications=Boolean(options.includePublications);
  const forceDailyPublications=Boolean(options.forceDailyPublications);
  const now=options.now instanceof Date?options.now:new Date();
- const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+ const scopedOrgIds=Array.isArray(options.orgIds)
+   ? [...new Set(options.orgIds.map(value=>String(value||'').trim()).filter(value=>/^[0-9a-f-]{36}$/i.test(value)))]
+   : null;
+ const orgs=scopedOrgIds===null
+   ? (await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids()')).rows
+   : scopedOrgIds.map(org_id=>({org_id}));
  const output=[];
  for(const {org_id} of orgs){
    try{

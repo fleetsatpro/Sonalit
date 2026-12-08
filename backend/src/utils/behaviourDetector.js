@@ -62,7 +62,7 @@ async function detectBehaviourEvents(orgId, driverId, vehicleId, fix, prevFix) {
     events.push({ event_type: 'speeding', severity: Math.min(5, Math.ceil(overage / 20)), speed_kmh: speed, extra: { limit_kmh: speedLimit, over_by: overage } });
   }
 
-  // Prolonged idle — requires consecutive fixes all slow; detect via Redis state or approximate
+  // Prolonged idle — derive the idle window from tenant-scoped GPS history.
   if (speed <= IDLE_SPEED_KMH && prevSpeed <= IDLE_SPEED_KMH) {
     const idleAt = await getIdleStart(orgId, vehicleId, fix.timestamp, prevFix.timestamp);
     if (idleAt) {
@@ -95,29 +95,46 @@ async function getSpeedLimit(orgId, vehicleId) {
   } catch (_) { return SPEED_LIMIT_DEFAULT_KMH; }
 }
 
-// Approximate idle start from Redis (key: beh:idle:{vehicleId})
-// Falls back to using prevFix timestamp if Redis not available
+// The durable GPS ledger replaces the old Redis idle marker. The first slow fix
+// after the most recent moving fix is the start of the current idle interval.
 async function getIdleStart(orgId, vehicleId, nowTs, prevTs) {
   if (!vehicleId) return null;
   try {
-    const redis = require('../config/redis').getClient();
-    const key = `beh:idle:${vehicleId}`;
-    const stored = await redis.get(key);
-    if (stored) return parseInt(stored);
-    // Start tracking
-    await redis.set(key, new Date(prevTs).getTime(), 'EX', 3600);
-    return null;
+    const result = await withOrg(orgId, (db) => db.query(
+      `WITH last_motion AS (
+         SELECT MAX(timestamp) AS last_motion_at
+           FROM public.gps_logs
+          WHERE org_id = $1
+            AND vehicle_id = $2
+            AND speed > $3
+            AND timestamp <= $4
+       )
+       SELECT MIN(g.timestamp) AS idle_started_at
+         FROM public.gps_logs g
+        WHERE g.org_id = $1
+          AND g.vehicle_id = $2
+          AND g.speed <= $3
+          AND g.timestamp <= $4
+          AND g.timestamp > COALESCE(
+            (SELECT last_motion_at FROM last_motion),
+            '-infinity'::timestamptz
+          )`,
+      [orgId, vehicleId, IDLE_SPEED_KMH, nowTs],
+    ));
+    const stored = result.rows[0]?.idle_started_at;
+    if (stored) return new Date(stored).getTime();
+    const fallback = new Date(prevTs).getTime();
+    return Number.isFinite(fallback) ? fallback : null;
   } catch (_) {
-    return null;
+    const fallback = new Date(prevTs).getTime();
+    return Number.isFinite(fallback) ? fallback : null;
   }
 }
 
-async function clearIdleState(vehicleId) {
-  if (!vehicleId) return;
-  try {
-    const redis = require('../config/redis').getClient();
-    await redis.del(`beh:idle:${vehicleId}`);
-  } catch (_) {}
+// Kept as a compatibility export. Idle state is now derived from GPS history,
+// so there is no volatile per-vehicle key to clear.
+async function clearIdleState() {
+  return undefined;
 }
 
 /**

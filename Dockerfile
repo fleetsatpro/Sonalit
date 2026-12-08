@@ -12,6 +12,7 @@ WORKDIR /app
 # Sonalit is a pnpm workspace. The root lockfile is the single authoritative
 # production dependency graph; do not create a second npm lock contract.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches/ ./patches/
 COPY backend/package.json backend/package.json
 
 RUN npm install --global pnpm@11.28.4 --no-audit --fund=false \

@@ -9,8 +9,13 @@ import api from './api';
 // apps/web already uses successfully.
 
 let client = null;
-const DEFAULT_WS_URL = 'wss://centrifugo-production-c103.up.railway.app/connection/websocket';
-const LEGACY_WS_HOSTS = new Set(['rt.sonalit.io', 'centrifugo.sonalit.io']);
+const DEFAULT_WS_URL = 'wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket';
+const LEGACY_WS_HOSTS = new Set([
+  'rt.sonalit.io',
+  'centrifugo.sonalit.io',
+  'centrifugo-production-c103.up.railway.app',
+  'rt.sonalit.com',
+]);
 
 function resolveWsUrl(raw) {
   const value = String(raw || '').trim();

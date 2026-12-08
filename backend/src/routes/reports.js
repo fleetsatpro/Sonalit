@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const Joi = require('joi');
-const PDFDocument = require('pdfkit');
+const PDFDocument = require('../utils/pdfkit');
 const { authenticate } = require('../middleware/auth');
 const { attachOrgDb } = require('../utils/orgScopedDb');
 const { asyncHandler } = require('../middleware/error');

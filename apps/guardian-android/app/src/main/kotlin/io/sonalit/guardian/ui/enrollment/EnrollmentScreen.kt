@@ -23,6 +23,7 @@ fun EnrollmentScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     var operatorCode by remember { mutableStateOf("") }
+    var enrollmentCode by remember { mutableStateOf("") }
 
     LaunchedEffect(state) {
         if (state is EnrollUiState.Enrolled) onEnrolled()
@@ -68,36 +69,62 @@ fun EnrollmentScreen(
             is EnrollUiState.Error -> {
                 Text(s.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
-                enrollForm(operatorCode, onCodeChange = { operatorCode = it }) {
+                enrollForm(
+                    operatorCode = operatorCode,
+                    onCodeChange = { operatorCode = it },
+                    enrollmentCode = enrollmentCode,
+                    onEnrollmentCodeChange = { enrollmentCode = it },
+                ) {
                     val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
-                    viewModel.enroll(deviceId, operatorCode, "integrity_token_placeholder")
+                    viewModel.enroll(deviceId, operatorCode, enrollmentCode, "integrity_token_placeholder")
                 }
             }
             is EnrollUiState.Loading -> CircularProgressIndicator()
-            else -> enrollForm(operatorCode, onCodeChange = { operatorCode = it }) {
+            else -> enrollForm(
+                    operatorCode = operatorCode,
+                    onCodeChange = { operatorCode = it },
+                    enrollmentCode = enrollmentCode,
+                    onEnrollmentCodeChange = { enrollmentCode = it },
+                ) {
                 val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
-                viewModel.enroll(deviceId, operatorCode, "integrity_token_placeholder")
+                viewModel.enroll(deviceId, operatorCode, enrollmentCode, "integrity_token_placeholder")
             }
         }
     }
 }
 
 @Composable
-private fun enrollForm(code: String, onCodeChange: (String) -> Unit, onEnroll: () -> Unit) {
+private fun enrollForm(
+    operatorCode: String,
+    onCodeChange: (String) -> Unit,
+    enrollmentCode: String,
+    onEnrollmentCodeChange: (String) -> Unit,
+    onEnroll: () -> Unit,
+) {
     Text(
-        "Enter the badge number your dispatcher gave you to link this phone to your officer profile.",
+        "Enter your officer badge number and the one-time enrollment code issued by your dispatcher.",
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(16.dp))
-    OutlinedTextField(value = code, onValueChange = onCodeChange,
-        label = { Text("Badge Number") },
+    OutlinedTextField(value = operatorCode, onValueChange = onCodeChange,
+        label = { Text("Officer Badge Number") },
         placeholder = { Text("e.g. KPS-2024-001") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(value = enrollmentCode, onValueChange = onEnrollmentCodeChange,
+        label = { Text("One-time Enrollment Code") },
+        placeholder = { Text("Enter the code from your dispatcher") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(16.dp))
-    Button(onClick = onEnroll, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+    Button(
+        onClick = onEnroll,
+        enabled = operatorCode.isNotBlank() && enrollmentCode.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Text("Enroll Device")
     }
 }

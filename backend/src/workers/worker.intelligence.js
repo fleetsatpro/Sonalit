@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.CLOUDFLARE_WORKERS !== 'true') require('dotenv').config();
 const { runNewsMesh } = require('../utils/intelligenceNewsMesh');
 const { runCollectionFabric } = require('../utils/collectionFabric');
 const { runRegionalIncidentSweep } = require('../utils/regionalIncidentFabric');
@@ -12,10 +12,16 @@ const { query, globalQuery, pool } = require('../config/database');
 const { withAdvisoryLock, startAdvisoryLeader } = require('../utils/workerExecutionGuard');
 const logger = require('../utils/logger');
 
+const isCloudflareRuntime = process.env.CLOUDFLARE_WORKERS === 'true'
+  || process.env.RUNTIME_PROVIDER === 'cloudflare-workers'
+  || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
+
 const intervalMs = Math.max(5, Number(process.env.INTEL_COLLECTION_INTERVAL_MINUTES || 5)) * 60 * 1000;
 const spatialIntervalMs = Math.max(15, Number(process.env.SPATIAL_EYE_INTERVAL_SECONDS || 60)) * 1000;
-const spatialMaxConvoys = Math.max(1, Math.min(100, Number(process.env.SPATIAL_EYE_MAX_CONVOYS_PER_CYCLE || 25)));
-const spatialConcurrency = Math.max(1, Math.min(6, Number(process.env.SPATIAL_EYE_CONCURRENCY || 3)));
+// Free Workers have a 50 ms legacy CPU cap. The cursor makes a one-convoy
+// batch resumable; a single bounded evaluation is safer than a large fan-out.
+const spatialMaxConvoys = Math.max(1, Math.min(100, Number(process.env.SPATIAL_EYE_MAX_CONVOYS_PER_CYCLE || (isCloudflareRuntime ? 1 : 25))));
+const spatialConcurrency = Math.max(1, Math.min(6, Number(process.env.SPATIAL_EYE_CONCURRENCY || (isCloudflareRuntime ? 1 : 3))));
 const publicationRecoveryIntervalMs = Math.max(5, Math.min(60, Number(process.env.INTEL_PUBLICATION_RECOVERY_INTERVAL_MINUTES || 15))) * 60 * 1000;
 let stopping = false;
 let timer = null;
@@ -40,8 +46,7 @@ async function evaluateSpatialEyeUnsafe(reason = 'scheduled') {
     const cursor = spatialCursor.orgId && spatialCursor.convoyId
       ? { orgId: spatialCursor.orgId, convoyId: spatialCursor.convoyId }
       : null;
-    const baseSql = "SELECT id, org_id FROM convoys " +
-      "WHERE org_id IS NOT NULL AND status = 'active' AND deleted_at IS NULL ";
+    const baseSql = "SELECT id, org_id FROM public.sonalit_active_convoys ";
     const page = cursor
       ? await globalQuery(
           baseSql +
@@ -75,7 +80,7 @@ async function evaluateSpatialEyeUnsafe(reason = 'scheduled') {
             db: (sql, params) => withOrg(row.org_id, (scopedClient) => scopedClient.query(sql, params)),
             subject: { kind: 'convoy', id: String(row.id) },
             layers: ['aircraft','weather','maritime','traffic','hazards','security','infrastructure','incidents','alerts'],
-            maxEntitiesPerLayer: 100,
+            maxEntitiesPerLayer: isCloudflareRuntime ? 40 : 100,
             requestId: 'spatial-eye:' + reason + ':' + String(row.id),
             persistEvents: true,
             publish
@@ -175,14 +180,14 @@ async function runPublicationRecovery(reason='scheduled-recovery'){
   const guarded=await withAdvisoryLock('sonalit:intelligence:publication-recovery',async()=>{
     const started=Date.now();
     const now=new Date();
-    const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+    const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids()');
     const results=[];
     const pdfs=[];
-    const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || 8)));
+    const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || (isCloudflareRuntime ? 1 : 8))));
     for(const org of orgs){
       if(!org?.org_id)continue;
       try{
-        const recovered=await recoverStalledPublications(org.org_id,now,{limit:Number(process.env.INTEL_PUBLICATION_RECOVERY_BATCH)||4});
+        const recovered=await recoverStalledPublications(org.org_id,now,{limit:Number(process.env.INTEL_PUBLICATION_RECOVERY_BATCH)||(isCloudflareRuntime ? 1 : 4)});
         results.push({org_id:org.org_id,...recovered});
       }catch(error){
         logger.warn('Publication recovery failed org='+org.org_id+': '+error.message);
@@ -223,7 +228,7 @@ async function runPublicationBoundary(reason='scheduled-local-midnight'){
       for(const org of result?.results||[]){
         if(!org?.org_id)continue;
         try{
-          const generated=await generateMissingPublicationPdfs(org.org_id,Number(process.env.INTEL_PUBLICATION_PDF_BATCH||8));
+          const generated=await generateMissingPublicationPdfs(org.org_id,Number(process.env.INTEL_PUBLICATION_PDF_BATCH||(isCloudflareRuntime ? 1 : 8)));
           pdfs.push(...generated.map(x=>({org_id:org.org_id,...x})));
         }catch(error){logger.warn('Publication boundary PDF cycle failed org='+org.org_id+': '+error.message);}
       }
@@ -309,17 +314,22 @@ async function shutdown(signal) {
   process.exit(0);
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+// Cloudflare queue jobs run under a deliberately small Free-plan CPU budget.
+// Keep the exported job module bounded and leave process-owned timers disabled.
+// Cloudflare invokes exported jobs through queue/scheduled events. Never start
+// process-owned timers or the advisory-leader loop from a request-scoped import.
+if (require.main === module && !isCloudflareRuntime) {
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 
-(async () => {
+  (async () => {
   logger.info(`Intelligence worker online; collection cadence=${intervalMs / 60000}m; spatial cadence=${spatialIntervalMs / 1000}s; news mesh + synthesis agents enabled`);
   // Do not publish a startup readiness snapshot until persisted circuit state is hydrated.
   await startFabricHydration();
   logger.info(`Intelligence AI provider readiness: ${JSON.stringify(providerCapabilities())}`);
   try {
-    const context = await globalQuery(`SELECT current_user, session_user, current_setting('app.current_org_id', true) AS rls_org, (SELECT count(*)::int FROM users WHERE deleted_at IS NULL) AS visible_users`);
-    logger.info(`Intelligence worker DB context: current_user=${context.rows[0]?.current_user} session_user=${context.rows[0]?.session_user} rls_org=${context.rows[0]?.rls_org || 'unset'} visible_users=${context.rows[0]?.visible_users ?? 0}`);
+    const context = await globalQuery(`SELECT current_user, session_user, current_setting('app.current_org_id', true) AS rls_org, (SELECT count(*)::int FROM public.sonalit_list_active_org_ids()) AS visible_orgs`);
+    logger.info(`Intelligence worker DB context: current_user=${context.rows[0]?.current_user} session_user=${context.rows[0]?.session_user} rls_org=${context.rows[0]?.rls_org || 'unset'} visible_orgs=${context.rows[0]?.visible_orgs ?? 0}`);
   } catch (error) {
     logger.warn(`Intelligence worker DB context probe failed: ${error.message}`);
   }
@@ -396,4 +406,8 @@ process.on('SIGINT', () => shutdown('SIGINT'));
     logger.error(`Intelligence advisory leader loop stopped unexpectedly: ${error.message}`);
     if (!stopping) void shutdown('LEADER_LOOP_FAILURE');
   });
-})();
+  })();
+}
+
+module.exports = { cycle, evaluateSpatialEye, runPublicationRecovery, runPublicationBoundary };
+;

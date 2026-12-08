@@ -97,9 +97,13 @@ app.use(helmet({
   },
   strictTransportSecurity: { maxAge: 63072000, includeSubDomains: true, preload: true },
 }));
-const _corsOrigins = process.env.CORS_ORIGINS
-  ? process.env.CORS_ORIGINS.split(',').map(o => o.trim())
+const configuredCorsOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
   : ['http://localhost:3000', 'http://localhost:5173'];
+// Capacitor runs the packaged Android WebView on these fixed local origins.
+// Keep the allowlist exact: never use wildcard CORS for authenticated device APIs.
+const mobileAppCorsOrigins = ['https://localhost', 'capacitor://localhost'];
+const _corsOrigins = [...new Set([...configuredCorsOrigins, ...mobileAppCorsOrigins])];
 app.use(cors({ origin: _corsOrigins, credentials: true }));
 app.use(cookieParser());
 
@@ -111,6 +115,7 @@ app.use(rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },
+  skip: (req) => process.env.SONALIT_QUEUE_PROVIDER === "cloudflare" && req.path === "/internal/queue/process",
   message: { error: "Too many requests" },
 }));
 
@@ -121,25 +126,119 @@ const authRefreshLimiter = rateLimit({ windowMs: 900_000, max: 30, standardHeade
 app.use("/api/v1/auth/login", authLoginLimiter);
 app.use("/api/v1/auth/refresh", authRefreshLimiter);
 
-// CDS document extraction sends base64-encoded files — needs a higher limit
-// than the global 64KB. Mount this BEFORE the global parser so the body is
-// consumed at the larger limit; the global parser then skips the already-read stream.
-app.use("/api/v1/cds/bookings/extract", express.json({
-  limit: "20mb",
-  verify: (req, _res, buf) => { req.rawBody = buf; },
-}));
+// Cloudflare's Node compatibility layer currently trips iconv-lite's
+// CommonJS stream loader when Express lazily loads body-parser. Use a small
+// IncomingMessage event-based parser only on Workers; conventional Node hosts
+// retain Express/body-parser's full parser implementation.
+const isCloudflareRuntime = process.env.CLOUDFLARE_WORKERS === "true"
+  || process.env.RUNTIME_PROVIDER === "cloudflare-workers"
+  || process.env.SONALIT_RUNTIME_PROVIDER === "cloudflare-workers";
 
-// Body parser AFTER rate limit. Capture the raw body so HMAC webhook signature
-// checks (e.g. the WhatsApp webhook's X-Hub-Signature-256 verification) can hash
-// exactly what was received — express.json otherwise discards it.
-app.use(express.json({
-  limit: "64kb",
-  verify: (req, _res, buf) => { req.rawBody = buf; },
-}));
-app.use(responseEnvelope);
-app.use(express.urlencoded({ extended: true }));
+function cloudflareBodyParser(req, res, next) {
+  const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const isJson = contentType === "application/json" || contentType.endsWith("+json");
+  const isForm = contentType === "application/x-www-form-urlencoded";
+  if (!isJson && !isForm) return next();
+
+  const extractionPath = req.path === "/api/v1/cds/bookings/extract";
+  const limit = extractionPath ? 20 * 1024 * 1024 : 64 * 1024;
+  const chunks = [];
+  let total = 0;
+  let settled = false;
+  const fail = (error) => {
+    if (settled) return;
+    settled = true;
+    next(error);
+  };
+  req.on("data", (chunk) => {
+    if (settled) return;
+    const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += part.length;
+    if (total > limit) {
+      const error = new Error("request entity too large");
+      error.status = 413;
+      fail(error);
+      return;
+    }
+    chunks.push(part);
+  });
+  req.on("error", fail);
+  req.on("aborted", () => {
+    const error = new Error("request aborted");
+    error.status = 400;
+    fail(error);
+  });
+  req.on("end", () => {
+    if (settled) return;
+    settled = true;
+    const raw = Buffer.concat(chunks, total);
+    req.rawBody = raw;
+    try {
+      const source = raw.toString("utf8");
+      req.body = isJson ? (source.length ? JSON.parse(source) : {}) : Object.fromEntries(new URLSearchParams(source));
+      next();
+    } catch (error) {
+      error.status = 400;
+      next(error);
+    }
+  });
+}
+
+// CDS document extraction has a larger body allowance; the general API remains
+// capped at 64 KiB. Preserve raw bytes for webhook HMAC verification.
+if (isCloudflareRuntime) {
+  app.use(cloudflareBodyParser);
+  app.use(responseEnvelope);
+} else {
+  app.use("/api/v1/cds/bookings/extract", express.json({
+    limit: "20mb",
+    verify: (req, _res, buf) => { req.rawBody = buf; },
+  }));
+  app.use(express.json({
+    limit: "64kb",
+    verify: (req, _res, buf) => { req.rawBody = buf; },
+  }));
+  app.use(responseEnvelope);
+  app.use(express.urlencoded({ extended: true }));
+}
+
+// Authenticated internal queue ingress. This route is mounted before CSRF and
+// user-session middleware because only the Cloudflare Queue consumer may call it.
+app.post("/internal/queue/process", async (req, res) => {
+  const configured = String(process.env.SONALIT_QUEUE_INGEST_SECRET || "");
+  const supplied = String(req.headers["x-sonalit-internal-key"] || "");
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(configured);
+  if (!configured || !a.length || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: "internal_queue_auth_required" });
+  }
+  if (process.env.SONALIT_QUEUE_PROVIDER !== "cloudflare") {
+    return res.status(404).json({ error: "queue_transport_not_enabled" });
+  }
+  const { queue, job } = req.body || {};
+  if (typeof queue !== "string" || !job || typeof job.name !== "string") {
+    return res.status(400).json({ error: "invalid_queue_job" });
+  }
+  try {
+    const { processQueueJob } = require("./workers/cloudflareQueueProcessor");
+    await processQueueJob(queue, job);
+    return res.status(204).end();
+  } catch (error) {
+    logger.error({ queue, jobId: job.id, jobName: job.name, err: error }, "Cloudflare queue job processing failed");
+    return res.status(500).json({ error: "queue_job_processing_failed" });
+  }
+});
+
 app.use(csrf);
-app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", { stream: { write: m => logger.info(m.trim()) } }));
+app.use(morgan((tokens, req, res) => [
+  tokens.method(req, res),
+  tokens.url(req, res),
+  tokens.status(req, res),
+  tokens.res(req, res, "content-length") || "-",
+  "-",
+  tokens["response-time"](req, res),
+  "ms reqId=" + (req.get("x-request-id") || "-"),
+].join(" "), { stream: { write: m => logger.info(m.trim()) } }));
 
 // During a Railway zero-downtime replacement, the new deployment boots before
 // it is routed. It may answer the platform health probe, but it must not expose
@@ -152,21 +251,33 @@ app.use((req, res, next) => {
 // ─── Health & metrics ─────────────────────────────────────────────────────────
 app.get("/health", async (req, res) => {
   try {
-    const [db, redis] = await Promise.all([dbHealth(), redisHealth()]);
+    const cloudflareQueues = process.env.SONALIT_QUEUE_PROVIDER === "cloudflare"
+      && Boolean(process.env.SONALIT_QUEUE_INGEST_URL)
+      && Boolean(process.env.SONALIT_QUEUE_INGEST_SECRET);
+    const [db, redis] = await Promise.all([
+      dbHealth(),
+      cloudflareQueues ? Promise.resolve("replaced_by_cloudflare_queues") : redisHealth(),
+    ]);
     let partitions_ok = true;
     try {
       const ph = await dbQuery(`SELECT partitions_ok FROM partition_health WHERE partitions_ok = false LIMIT 1`);
       if (ph.rows.length) partitions_ok = false;
     } catch (_) {}
     const mem = process.memoryUsage();
-    if (!db || !redis) {
-      return res.status(503).json({ status: "error", database: db ? "ok" : "error", redis });
+    if (!db || (!cloudflareQueues && !redis)) {
+      return res.status(503).json({
+        status: "error",
+        database: db ? "ok" : "error",
+        redis: cloudflareQueues ? "replaced_by_cloudflare_queues" : redis,
+        background_jobs: cloudflareQueues ? "configured" : "disabled",
+      });
     }
     const status = partitions_ok ? "ok" : "degraded";
-    res.status(200).json({
+    return res.status(status === "ok" ? 200 : 503).json({
       status,
       database: db ? "ok" : "error",
-      redis,
+      redis: cloudflareQueues ? "replaced_by_cloudflare_queues" : redis,
+      background_jobs: cloudflareQueues ? "configured" : (redis ? "bullmq" : "disabled"),
       partitions_ok,
       uptime_seconds: Math.floor(process.uptime()),
       version: "2.1.0-enterprise",
@@ -214,15 +325,16 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
     try {
       const { getQueues } = require("./config/queue");
       const queues = getQueues();
-      for (const [name, q] of Object.entries(queues)) {
-        if (!q) continue;
-        const dead = await q.getFailedCount();
-        queueLines.push(
-          `# HELP bullmq_dead_jobs Dead jobs in ${name} queue`, `# TYPE bullmq_dead_jobs gauge`,
-          `bullmq_dead_jobs{queue="${name}"} ${dead}`
-        );
-      }
-    } catch (_) {}
+      if (process.env.SONALIT_QUEUE_PROVIDER !== "cloudflare") {
+        for (const [name, q] of Object.entries(queues)) {
+          if (!q) continue;
+          const dead = await q.getFailedCount();
+          queueLines.push(
+            `# HELP bullmq_dead_jobs Dead jobs in ${name} queue`, `# TYPE bullmq_dead_jobs gauge`,
+            `bullmq_dead_jobs{queue="${name}"} ${dead}`
+          );
+        }
+      }    } catch (_) {}
     const lines = [
       "# HELP process_uptime_seconds Process uptime", "# TYPE process_uptime_seconds counter", "process_uptime_seconds " + uptime,
       "# HELP process_heap_used_bytes V8 heap used", "# TYPE process_heap_used_bytes gauge", "process_heap_used_bytes " + mem.heapUsed,
@@ -236,10 +348,58 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
 });
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-["auth", "vehicles", "convoys", "alerts", "messages", "analytics", "geofences", "devices",
-  "incidents", "rules", "gps", "sensors", "ai", "apikeys", "reports", "documents", "webhooks", "guardian", "realtime", "admin",
-  "fuel", "shifts", "traffic", "spatial", "satellites", "cctv"]
-  .forEach(r => app.use("/api/v1/" + r, require("./routes/" + r)));
+try { app.use("/api/v1/auth", require("./routes/auth")); }
+catch (e) { logger.warn("Route failed: auth — " + e.message); }
+try { app.use("/api/v1/vehicles", require("./routes/vehicles")); }
+catch (e) { logger.warn("Route failed: vehicles — " + e.message); }
+try { app.use("/api/v1/convoys", require("./routes/convoys")); }
+catch (e) { logger.warn("Route failed: convoys — " + e.message); }
+try { app.use("/api/v1/alerts", require("./routes/alerts")); }
+catch (e) { logger.warn("Route failed: alerts — " + e.message); }
+try { app.use("/api/v1/messages", require("./routes/messages")); }
+catch (e) { logger.warn("Route failed: messages — " + e.message); }
+try { app.use("/api/v1/analytics", require("./routes/analytics")); }
+catch (e) { logger.warn("Route failed: analytics — " + e.message); }
+try { app.use("/api/v1/geofences", require("./routes/geofences")); }
+catch (e) { logger.warn("Route failed: geofences — " + e.message); }
+try { app.use("/api/v1/devices", require("./routes/devices")); }
+catch (e) { logger.warn("Route failed: devices — " + e.message); }
+try { app.use("/api/v1/incidents", require("./routes/incidents")); }
+catch (e) { logger.warn("Route failed: incidents — " + e.message); }
+try { app.use("/api/v1/rules", require("./routes/rules")); }
+catch (e) { logger.warn("Route failed: rules — " + e.message); }
+try { app.use("/api/v1/gps", require("./routes/gps")); }
+catch (e) { logger.warn("Route failed: gps — " + e.message); }
+try { app.use("/api/v1/sensors", require("./routes/sensors")); }
+catch (e) { logger.warn("Route failed: sensors — " + e.message); }
+try { app.use("/api/v1/ai", require("./routes/ai")); }
+catch (e) { logger.warn("Route failed: ai — " + e.message); }
+try { app.use("/api/v1/apikeys", require("./routes/apikeys")); }
+catch (e) { logger.warn("Route failed: apikeys — " + e.message); }
+try { app.use("/api/v1/reports", require("./routes/reports")); }
+catch (e) { logger.warn("Route failed: reports — " + e.message); }
+try { app.use("/api/v1/documents", require("./routes/documents")); }
+catch (e) { logger.warn("Route failed: documents — " + e.message); }
+try { app.use("/api/v1/webhooks", require("./routes/webhooks")); }
+catch (e) { logger.warn("Route failed: webhooks — " + e.message); }
+try { app.use("/api/v1/guardian", require("./routes/guardian")); }
+catch (e) { logger.warn("Route failed: guardian — " + e.message); }
+try { app.use("/api/v1/realtime", require("./routes/realtime")); }
+catch (e) { logger.warn("Route failed: realtime — " + e.message); }
+try { app.use("/api/v1/admin", require("./routes/admin")); }
+catch (e) { logger.warn("Route failed: admin — " + e.message); }
+try { app.use("/api/v1/fuel", require("./routes/fuel")); }
+catch (e) { logger.warn("Route failed: fuel — " + e.message); }
+try { app.use("/api/v1/shifts", require("./routes/shifts")); }
+catch (e) { logger.warn("Route failed: shifts — " + e.message); }
+try { app.use("/api/v1/traffic", require("./routes/traffic")); }
+catch (e) { logger.warn("Route failed: traffic — " + e.message); }
+try { app.use("/api/v1/spatial", require("./routes/spatial")); }
+catch (e) { logger.warn("Route failed: spatial — " + e.message); }
+try { app.use("/api/v1/satellites", require("./routes/satellites")); }
+catch (e) { logger.warn("Route failed: satellites — " + e.message); }
+try { app.use("/api/v1/cctv", require("./routes/cctv")); }
+catch (e) { logger.warn("Route failed: cctv — " + e.message); }
 
 // Secure Journey Management: tenant-scoped itinerary, safety gates and reports.
 try { app.use("/api/v1/sjm", require("./routes/secureJourneyManagement")); logger.info("Route loaded: /api/v1/sjm"); }
@@ -274,10 +434,18 @@ catch (err) { logger.error("Failed to load route guardianDayPlan: " + err.messag
 try { app.use("/api/v1/gdpr", require("./routes/gdpr")); logger.info("Route loaded: /api/v1/gdpr"); }
 catch (e) { logger.warn("GDPR route failed: " + e.message); }
 
-["drivers", "shipments", "finance", "maintenance", "riskzones", "field-officers"].forEach(r => {
-  try { app.use("/api/v1/" + r, require("./routes/" + r)); logger.info("Route loaded: /api/v1/" + r); }
-  catch (e) { logger.warn("Route not found: " + r + " — " + e.message); }
-});
+try { app.use("/api/v1/drivers", require("./routes/drivers")); logger.info("Route loaded: /api/v1/drivers"); }
+catch (e) { logger.warn("Route failed: drivers — " + e.message); }
+try { app.use("/api/v1/shipments", require("./routes/shipments")); logger.info("Route loaded: /api/v1/shipments"); }
+catch (e) { logger.warn("Route failed: shipments — " + e.message); }
+try { app.use("/api/v1/finance", require("./routes/finance")); logger.info("Route loaded: /api/v1/finance"); }
+catch (e) { logger.warn("Route failed: finance — " + e.message); }
+try { app.use("/api/v1/maintenance", require("./routes/maintenance")); logger.info("Route loaded: /api/v1/maintenance"); }
+catch (e) { logger.warn("Route failed: maintenance — " + e.message); }
+try { app.use("/api/v1/riskzones", require("./routes/riskzones")); logger.info("Route loaded: /api/v1/riskzones"); }
+catch (e) { logger.warn("Route failed: riskzones — " + e.message); }
+try { app.use("/api/v1/field-officers", require("./routes/field-officers")); logger.info("Route loaded: /api/v1/field-officers"); }
+catch (e) { logger.warn("Route failed: field-officers — " + e.message); }
 
 try { app.use("/api/v1/guardian", require("./routes/guardian-ops")); logger.info("Route loaded: guardian-ops"); }
 catch (e) { logger.warn("guardian-ops route failed: " + e.message); }
@@ -410,7 +578,7 @@ if (process.env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
 app.use(errorHandler);
 
 // ─── Cron jobs ────────────────────────────────────────────────────────────────
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   const PARTITION_TABLES = ["gps_logs", "audit_logs", "outbox"];
@@ -459,7 +627,7 @@ try {
 // boundary and a DB CHECK constraint is in migration 008. Run the backfill
 // script manually (node scripts/backfill-base64-photos.js) if legacy rows remain.
 
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   cron.schedule("*/15 * * * *", async () => {
@@ -494,7 +662,7 @@ try {
 // and worker.risk.js — written to do exactly this — was never wired to an actual queue or
 // started as a process, so the view (and the dashboard reading it) was frozen at whatever
 // it computed on creation. Running it in-process here needs no new worker deployment.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   async function refreshRiskZoneStats() {
@@ -508,7 +676,7 @@ try {
 // Risk Intel OSINT sweep: populates risk_events from real-world sources
 // (GDELT, ReliefWeb, Claude web search) instead of only manual admin
 // entries — see backend/src/utils/riskOsint.js for source details.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   const { runOsintSweep } = require("./utils/riskOsint");
@@ -522,7 +690,7 @@ try {
 // Intelligence Collection Fabric: durable, source-aware ingestion into intel_observations.
 // Adapters are independently optional and activate only when configured credentials/sources exist.
 // Failures are isolated per provider so one upstream cannot stop the intelligence pipeline.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   const { runCollectionFabric } = require("./utils/collectionFabric");
@@ -533,7 +701,7 @@ try {
 
 // BL-010: GDPR scheduled purge — weekly at 04:00 UTC Sunday
 // Executes pending erasure requests older than 30 days.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   cron.schedule("0 4 * * 0", async () => {
@@ -553,7 +721,7 @@ try {
            WHERE id = $1 AND deleted_at IS NULL`,
           [id]
         );
-        await dbQuery(`DELETE FROM refresh_tokens WHERE user_id = $1`, [id]);
+        await dbQuery(`SELECT public.sonalit_revoke_user_refresh_tokens($1)`, [id]);
         logger.info(`GDPR purge: anonymised user ${id}`);
       }
       if (pending.rows.length) logger.info(`GDPR weekly purge: processed ${pending.rows.length} user(s)`);
@@ -565,7 +733,7 @@ try {
 // Sync retention — the change log is a cursor index, not a record, and grows by
 // one row per write to a replicated entity. Nightly at 03:40 UTC, offset from
 // the 03:00 partition archival so the two are not competing for the same locks.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   const { runRetention } = require("./sync/retention");
@@ -578,7 +746,7 @@ try {
 // SJM scheduled report generation is opt-in and generation-only. The allowlist is
 // explicit because this legacy backend has no authoritative organisation registry;
 // discovering tenants via global business-table queries would breach RLS boundaries.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime) {
   try {
     const { startSjmDailyReportScheduler } = require('./services/sjmDailyReportScheduler');
     startSjmDailyReportScheduler({isActive:()=>!isStandbyRuntime&&isFenceActive()});
@@ -587,15 +755,14 @@ if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
 
 // CDS Operations Intelligence: Groq/Llama scans live operational data every 15 min
 // and writes alerts for overdue trips, stalled bookings, capacity gaps, etc.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test' && !isCloudflareRuntime)
 try {
   const cron = require("node-cron");
   const { runIntelligenceScan } = require("./utils/cdsIntelligence");
   cron.schedule("*/15 * * * *", async () => {
     try {
       const { rows } = await dbQuery(
-        `SELECT DISTINCT org_id FROM cds_trips WHERE deleted_at IS NULL
-         UNION SELECT DISTINCT org_id FROM cds_bookings WHERE deleted_at IS NULL LIMIT 50`
+        `SELECT org_id FROM public.sonalit_list_active_cds_org_ids() LIMIT 50`
       );
       for (const { org_id } of rows) {
         await runIntelligenceScan(dbQuery, org_id);
@@ -682,7 +849,7 @@ if (!isStandbyRuntime && isFenceActive() && process.env.ENABLE_INPROCESS_WORKERS
 }
 
 // ─── Convoy report worker — default-on, independent of the gate above ───────
-// This repo's Railway config (root railway.json, backend/nixpacks.toml,
+// Runtime deployment descriptors are maintained separately from application startup; 
 // Dockerfile) all deploy a single `npm start` service with no separate
 // worker process/service defined anywhere. That means the convoyReport
 // BullMQ queue's jobs (checkProgress, generateReport, scheduledRecount) were

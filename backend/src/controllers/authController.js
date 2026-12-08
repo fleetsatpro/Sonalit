@@ -5,6 +5,7 @@ const Joi = require('joi');
 const { query, globalQuery, pool } = require('../config/database');
 const { asyncHandler } = require('../middleware/error');
 const logger = require('../utils/logger');
+const { withOrg } = require('../utils/orgScopedDb');
 
 // Refresh token TTL: 30 days
 const REFRESH_TTL_DAYS = 30;
@@ -28,17 +29,16 @@ function issueRefreshToken() {
   return crypto.randomBytes(40).toString('hex');
 }
 
-async function setRefreshCookie(res, userId, reuseToken, req) {
+async function setRefreshCookie(res, userId, orgId, reuseToken, req) {
   const raw = reuseToken || issueRefreshToken();
   const hash = hashToken(raw);
-  // refresh_tokens is a bootstrap/authentication table keyed by the user; it has no org_id column.
-  // Login is the point where tenant context is established, so forcing a tenant UUID here
-  // creates a circular dependency and can turn a valid credential check into a 500.
-  await globalQuery(
-    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, last_seen_at)
-     VALUES ($1, $2, NOW() + INTERVAL '${REFRESH_TTL_DAYS} days', $3, $4, NOW())`,
-    [userId, hash, req ? (req.ip || null) : null, req ? (String(req.headers['user-agent'] || '').slice(0, 1000) || null) : null]
-  );
+  await withOrg(orgId, async () => {
+    await query(
+      `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, last_seen_at)
+       VALUES ($1, $2, NOW() + INTERVAL '${REFRESH_TTL_DAYS} days', $3, $4, NOW())`,
+      [userId, hash, req ? (req.ip || null) : null, req ? (String(req.headers['user-agent'] || '').slice(0, 1000) || null) : null]
+    );
+  });
   res.cookie(RT_COOKIE, raw, COOKIE_OPTS);
   return raw;
 }
@@ -59,11 +59,13 @@ const login = asyncHandler(async (req, res) => {
   await ensureRefreshTable();
 
   const result = await globalQuery(
-    'SELECT id, email, name, role, status, org_id, password_hash FROM users WHERE email = $1 AND deleted_at IS NULL',
+    'SELECT * FROM public.sonalit_lookup_user_for_login($1)',
     [email]
   );
   const user = result.rows[0];
-  const hashToCompare = user ? user.password_hash : '$2a$10$dummyhashtopreventtimingattacks00000000000';
+  // Valid bcrypt hash of a fixed dummy value: malformed dummy hashes throw in bcryptjs,
+  // turning an unknown email into HTTP 500 instead of the intended constant-work 401.
+  const hashToCompare = user ? user.password_hash : '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
   const valid = await bcrypt.compare(password, hashToCompare);
   if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
   if (user.status !== 'active') return res.status(403).json({ error: 'Account is suspended' });
@@ -81,7 +83,7 @@ const login = asyncHandler(async (req, res) => {
     { expiresIn: '2h' }
   );
 
-  await setRefreshCookie(res, user.id, undefined, req);
+  await setRefreshCookie(res, user.id, user.org_id, undefined, req);
 
   logger.info(`Login: ${user.email} (${user.role})`);
   res.json({

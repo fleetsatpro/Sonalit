@@ -8,7 +8,9 @@
  * Job names on convoyArchive queue:
  *   generateArchive — builds full-convoy archive PDF on convoy completion
  */
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+if (process.env.CLOUDFLARE_WORKERS !== 'true') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const path = require('path');
 const fs = require('fs');
 const { Worker } = require('bullmq');
@@ -30,7 +32,7 @@ function getRedisConnection() {
 async function withConvoyOrg(convoyId, fn) {
   if (!convoyId) throw new Error('convoy_id is required');
   const owner = await globalQuery(
-    'SELECT org_id FROM convoys WHERE id = $1 AND deleted_at IS NULL',
+    "SELECT public.sonalit_resolve_org_id('convoy', $1) AS org_id",
     [convoyId],
   );
   const orgId = owner.rows[0]?.org_id;
@@ -224,6 +226,18 @@ async function handleCheckProgress({ convoy_id, report_date }) {
 
 async function handleGenerateReport({ convoy_id, report_date, force }) {
   return withConvoyOrg(convoy_id, async (orgId) => {
+    // Cloudflare Queues provide at-least-once delivery; BullMQ's jobId
+    // de-duplication is not available on this adapter. Hold a transaction-scoped
+    // advisory claim across the complete DB-backed generation so duplicate
+    // EOD/recount messages cannot render and upload the same convoy/date twice.
+    const generationClaim = await query(
+      `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired`,
+      [`convoy-report:${orgId}:${convoy_id}:${report_date}`],
+    );
+    if (!generationClaim.rows[0]?.acquired) {
+      logger.info(`[convoyReport] generation already active for ${convoy_id}/${report_date}; duplicate queue delivery skipped`);
+      return { skipped: true, reason: 'generation_in_progress' };
+    }
     const { convoy, trucks, cfos, photos, report, cfoPhotos, waypoints, namedWaypoints, handovers } = await fetchReportData(convoy_id, report_date);
   if (!convoy) throw new Error(`Convoy ${convoy_id} not found`);
   if (!report) {
@@ -372,18 +386,26 @@ async function handleGenerateArchive({ convoy_id }) {
 }
 
 async function handleScheduledRecount() {
-  const active = await globalQuery(
-    `SELECT DISTINCT cdr.convoy_id, cdr.report_date, c.org_id
-     FROM convoy_daily_reports cdr
-     JOIN convoys c ON c.id = cdr.convoy_id
-     WHERE c.status = 'active' AND cdr.status IN ('pending','partial')
-       AND cdr.report_date >= CURRENT_DATE - INTERVAL '3 days'
-       AND c.org_id IS NOT NULL`,
+  const orgs = await globalQuery(
+    `SELECT org_id FROM public.sonalit_list_active_org_ids()`
   );
-  logger.info(`[convoyReport] scheduledRecount: ${active.rows.length} reports to recheck`);
-  await Promise.allSettled(active.rows.map(r =>
-    withOrg(r.org_id, () => recountPhotos(r.convoy_id, String(r.report_date).slice(0, 10)))
-  ));
+  let total = 0;
+  for (const { org_id: orgId } of orgs.rows) {
+    const active = await withOrg(orgId, () => query(
+      `SELECT DISTINCT cdr.convoy_id, cdr.report_date, c.org_id
+       FROM convoy_daily_reports cdr
+       JOIN convoys c ON c.id = cdr.convoy_id
+       WHERE c.org_id = $1 AND c.status = 'active'
+         AND cdr.status IN ('pending','partial')
+         AND cdr.report_date >= CURRENT_DATE - INTERVAL '3 days'`,
+      [orgId]
+    ));
+    total += active.rows.length;
+    await Promise.allSettled(active.rows.map(r =>
+      withOrg(orgId, () => recountPhotos(r.convoy_id, String(r.report_date).slice(0, 10)))
+    ));
+  }
+  logger.info(`[convoyReport] scheduledRecount: ${total} reports to recheck across ${orgs.rows.length} tenants`);
 }
 
 // ─── Worker Startup ───────────────────────────────────────────────────────────
@@ -414,7 +436,7 @@ function startConvoyReportWorker() {
   return [reportWorker, archiveWorker];
 }
 
-module.exports = { startConvoyReportWorker, recountPhotos, handleGenerateReport };
+module.exports = { startConvoyReportWorker, recountPhotos, handleCheckProgress, handleGenerateReport, handleGenerateArchive, handleScheduledRecount };
 
 // Run standalone
 if (require.main === module) {
