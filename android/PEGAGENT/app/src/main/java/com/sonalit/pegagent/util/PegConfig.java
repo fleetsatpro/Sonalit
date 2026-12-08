@@ -18,7 +18,7 @@ public class PegConfig {
     private static final String KEY_CMD_CHANNEL = "command_channel";
 
     /** Single source of truth for the default backend (P3-3). */
-    public static final String DEFAULT_SERVER_URL = "https://api.sonalit.com";
+    public static final String DEFAULT_SERVER_URL = "https://sonalit-api-container-staging.griffinonyari.workers.dev";
 
     // Telemetry interval: 30 seconds
     public static final long TELEMETRY_INTERVAL_MS = 30_000L;
@@ -43,7 +43,7 @@ public class PegConfig {
         // Existing enrolled devices may have the retired Railway API stored
         // in SecureStore. Migrate that known hostname on first launch so the
         // current enrollment does not keep calling an unpaid service.
-        if (val.contains("sonalit-production.up.railway.app") || val.contains("sonalit-api-container-staging.griffinonyari.workers.dev")) {
+        if (val.contains("sonalit-production.up.railway.app") || val.contains("api.sonalit.com")) {
             SecureStore.put(KEY_SERVER_URL, DEFAULT_SERVER_URL);
             return DEFAULT_SERVER_URL;
         }
