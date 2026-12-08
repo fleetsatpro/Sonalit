@@ -78,3 +78,21 @@ describe('Cloudflare geofence state durability', () => {
     expect(gps).toContain('await evaluateVehiclePosition(orgId, vehicle_id, null, acceptedResult.convoyId');
   });
 });
+
+describe('Cloudflare GPS post-commit behaviour work', () => {
+  test('driver behaviour reads and writes happen after the main GPS tenant transaction', () => {
+    const gps = read('backend/src/workers/gpsWorker.js');
+    expect(gps).toContain('const acceptedResult = await withOrg(orgId');
+    expect(gps).toContain('const events = await detectBehaviourEvents(');
+    expect(gps).toContain('await storeBehaviourEvents(orgId, events)');
+    expect(gps).toContain('FROM public.gps_logs');
+  });
+
+  test('idle detection uses the tenant GPS ledger rather than Redis', () => {
+    const detector = read('backend/src/utils/behaviourDetector.js');
+    expect(detector).not.toContain("require('../config/redis')");
+    expect(detector).toContain('FROM public.gps_logs g');
+    expect(detector).toContain('MAX(timestamp) AS last_motion_at');
+    expect(detector).toContain('MIN(g.timestamp) AS idle_started_at');
+  });
+});

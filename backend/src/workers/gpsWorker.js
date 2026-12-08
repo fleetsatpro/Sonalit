@@ -94,7 +94,27 @@ async function processGPS(job) {
     const fixTimestamp = fixDate.toISOString();
     const currentFix = { lat, lng, speed: speed ?? 0, heading: heading ?? null, timestamp: fixTimestamp };
     const cacheKey = `${orgId}:${vehicle_id}`;
-    const prevFix = _prevFixCache.get(cacheKey) ?? null;
+    let prevFix = _prevFixCache.get(cacheKey) ?? null;
+    if (!prevFix) {
+      const previousFix = await query(
+        `SELECT lat, lng, speed, timestamp
+           FROM public.gps_logs
+          WHERE org_id = $1 AND vehicle_id = $2 AND timestamp < $3
+          ORDER BY timestamp DESC
+          LIMIT 1`,
+        [orgId, vehicle_id, fixTimestamp],
+      );
+      if (previousFix.rows.length) {
+        const previous = previousFix.rows[0];
+        prevFix = {
+          lat: Number(previous.lat),
+          lng: Number(previous.lng),
+          speed: Number(previous.speed),
+          heading: null,
+          timestamp: new Date(previous.timestamp).toISOString(),
+        };
+      }
+    }
 
     // Atomically accept the fix and persist its history. A delayed worker
     // completion can neither roll the current point backwards nor leave a
@@ -234,17 +254,14 @@ async function processGPS(job) {
     }
   }
 
-  // 8. Driver behaviour scoring
+  // 8. Resolve driver identity and return evaluation inputs for post-commit work.
     const driverRes = await query(
       `SELECT assigned_driver_id FROM vehicles WHERE id = $1`, [vehicle_id],
     ).catch(() => ({ rows: [] }));
     const driverId = driverRes.rows[0]?.assigned_driver_id ?? null;
-    detectBehaviourEvents(orgId, driverId, vehicle_id, currentFix, prevFix)
-      .then(events => storeBehaviourEvents(orgId, events))
-      .catch(err => logger.warn(`behaviourDetector error: ${err.message}`));
 
     logger.info(`GPS processed: vehicle=${vehicle_id} org=${orgId} lat=${lat} lng=${lng} speed=${speed}`);
-    return { accepted: true, convoyId: geofenceConvoyId };
+    return { accepted: true, convoyId: geofenceConvoyId, driverId, currentFix, prevFix };
   });
 
   // Run geofence evaluation only after the GPS transaction commits. A detached
@@ -254,6 +271,14 @@ async function processGPS(job) {
       await evaluateVehiclePosition(orgId, vehicle_id, null, acceptedResult.convoyId, { lat, lng, speed });
     } catch (err) {
       logger.warn(`geofenceEngine error: ${err.message}`);
+    }
+    try {
+      const events = await detectBehaviourEvents(
+        orgId, acceptedResult.driverId, vehicle_id, acceptedResult.currentFix, acceptedResult.prevFix,
+      );
+      await storeBehaviourEvents(orgId, events);
+    } catch (err) {
+      logger.warn(`behaviourDetector error: ${err.message}`);
     }
     return;
   }
