@@ -60,3 +60,21 @@ describe('Resend webhook runtime wiring', () => {
     expect(route).toContain('crypto.createHmac');
   });
 });
+
+describe('Cloudflare geofence state durability', () => {
+  test('geofence transitions use the tenant-scoped Postgres ledger rather than Redis', () => {
+    const source = read('backend/src/utils/geofenceEngine.js');
+    expect(source).not.toContain("require('../config/redis')");
+    expect(source).toContain('pg_advisory_xact_lock(hashtextextended($1, 0))');
+    expect(source).toContain('FROM public.geofence_events');
+    expect(source).toContain("event_type IN ('enter', 'checkpoint_signin', 'exit')");
+    expect(source).toContain('ORDER BY created_at DESC, id DESC');
+  });
+
+  test('GPS geofence evaluation starts after its vehicle transaction commits', () => {
+    const gps = read('backend/src/workers/gpsWorker.js');
+    expect(gps).toContain('const acceptedResult = await withOrg(orgId');
+    expect(gps).toContain('if (acceptedResult?.accepted)');
+    expect(gps).toContain('await evaluateVehiclePosition(orgId, vehicle_id, null, acceptedResult.convoyId');
+  });
+});

@@ -5,7 +5,6 @@
  */
 const { distanceToSegment, haversine } = require('./haversine');
 const { withOrg } = require('./orgScopedDb');
-const { getRedis } = require('../config/redis');
 const { publish } = require('../realtime/centrifugo');
 const logger = require('./logger');
 
@@ -155,17 +154,6 @@ function isPointInCorridor(lat, lng, routeLine, widthKm) {
   return { inside: minDist <= widthKm, deviationKm: minDist };
 }
 
-// ── Redis helpers (graceful fallback if Redis unavailable) ────────────────────
-async function redisGet(key) {
-  try { return await getRedis()?.get(key); } catch (_) { return null; }
-}
-async function redisSet(key, value, ttlSec) {
-  try { await getRedis()?.set(key, value, 'EX', ttlSec); } catch (_) {}
-}
-async function redisDel(key) {
-  try { await getRedis()?.del(key); } catch (_) {}
-}
-
 // ── insertGeofenceEvent ───────────────────────────────────────────────────────
 async function insertGeofenceEvent(orgId, eventData) {
   await withOrg(orgId, async (db) => {
@@ -214,71 +202,136 @@ async function enqueueAlert(type, severity, message, vehicleId, convoyId) {
   } catch (_) {}
 }
 
+async function evaluateFenceTransitions(orgId, vehicleId, deviceId, fences, fix) {
+  return withOrg(orgId, async (db) => {
+    const transitions = [];
+    const alerts = [];
+
+    for (const fence of fences) {
+      if (!isGeofenceActiveNow(fence)) continue;
+      const inside = isPointInGeofence(fix.lat, fix.lng, fence);
+      const lockKey = [
+        'geofence-state',
+        orgId,
+        vehicleId || 'none',
+        deviceId || 'none',
+        fence.id,
+      ].join(':');
+
+      // The event ledger is the durable state store. The transaction lock
+      // serializes concurrent fixes for the same vehicle/fence identity.
+      await db.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [lockKey],
+      );
+      const previous = await db.query(
+        `SELECT event_type, created_at
+           FROM public.geofence_events
+          WHERE org_id = $1
+            AND geofence_id = $2
+            AND vehicle_id IS NOT DISTINCT FROM $3
+            AND device_id IS NOT DISTINCT FROM $4
+            AND event_type IN ('enter', 'checkpoint_signin', 'exit')
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1`,
+        [orgId, fence.id, vehicleId || null, deviceId || null],
+      );
+      const lastTransition = previous.rows[0] || null;
+      const wasInside = Boolean(lastTransition
+        && (lastTransition.event_type === 'enter' || lastTransition.event_type === 'checkpoint_signin'));
+
+      if (inside && !wasInside) {
+        const eventType = fence.checkpoint_order != null ? 'checkpoint_signin' : 'enter';
+        await db.query(
+          `INSERT INTO public.geofence_events
+             (org_id, geofence_id, vehicle_id, device_id, convoy_id,
+              event_type, location, dwell_minutes, deviation_km)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [
+            orgId, fence.id, vehicleId || null, deviceId || null, fix.convoyId || null,
+            eventType, JSON.stringify({ lat: fix.lat, lng: fix.lng }), null, null,
+          ],
+        );
+        transitions.push({ event_type: eventType, geofence_id: fence.id, vehicle_id: vehicleId || null });
+      } else if (!inside && wasInside) {
+        const exit = await db.query(
+          `INSERT INTO public.geofence_events
+             (org_id, geofence_id, vehicle_id, device_id, convoy_id,
+              event_type, location, dwell_minutes, deviation_km)
+           VALUES ($1,$2,$3,$4,$5,'exit',$6,$7,$8)
+           RETURNING created_at`,
+          [
+            orgId, fence.id, vehicleId || null, deviceId || null, fix.convoyId || null,
+            JSON.stringify({ lat: fix.lat, lng: fix.lng }), null, null,
+          ],
+        );
+        transitions.push({ event_type: 'exit', geofence_id: fence.id, vehicle_id: vehicleId || null });
+
+        const dwellThreshold = Number(fence.dwell_alert_min);
+        const enteredAt = Date.parse(lastTransition.created_at);
+        const exitedAt = Date.parse(exit.rows[0]?.created_at || new Date().toISOString());
+        const dwellMinutes = Number.isFinite(enteredAt) && Number.isFinite(exitedAt)
+          ? Math.max(0, (exitedAt - enteredAt) / 60_000)
+          : 0;
+
+        if (Number.isFinite(dwellThreshold) && dwellThreshold > 0 && dwellMinutes >= dwellThreshold) {
+          const roundedDwell = Number(dwellMinutes.toFixed(1));
+          await db.query(
+            `INSERT INTO public.geofence_events
+               (org_id, geofence_id, vehicle_id, device_id, convoy_id,
+                event_type, location, dwell_minutes, deviation_km)
+             VALUES ($1,$2,$3,$4,$5,'dwell_exceeded',$6,$7,$8)`,
+            [
+              orgId, fence.id, vehicleId || null, deviceId || null, fix.convoyId || null,
+              JSON.stringify({ lat: fix.lat, lng: fix.lng }), roundedDwell, null,
+            ],
+          );
+          alerts.push({
+            type: 'dwell_exceeded',
+            severity: 'warning',
+            message: `Vehicle ${vehicleId} dwelled ${dwellMinutes.toFixed(0)} min in "${fence.name}"`,
+          });
+          transitions.push({ event_type: 'dwell_exceeded', geofence_id: fence.id, vehicle_id: vehicleId || null });
+        }
+      }
+    }
+
+    return { transitions, alerts };
+  });
+}
+
 // ── Main evaluation function ──────────────────────────────────────────────────
 async function evaluateVehiclePosition(orgId, vehicleId, deviceId, convoyId, fix) {
   const { lat, lng } = fix;
 
-  // 1. Load and filter active geofences
+  // 1. Load active geofences and evaluate durable, tenant-scoped transitions.
   let fences = [];
-  try { fences = await loadGeofences(orgId); } catch (_) {}
+  try { fences = await loadGeofences(orgId); } catch (error) {
+    logger.warn(`geofenceEngine could not load geofences: ${error.message}`);
+  }
 
-  for (const fence of fences) {
-    if (!isGeofenceActiveNow(fence)) continue;
-
-    const stateKey = `geo:state:${orgId}:${vehicleId}:${fence.id}`;
-    const dwellKey = `geo:dwell:${orgId}:${vehicleId}:${fence.id}`;
-
-    const inPolygon = isPointInGeofence(lat, lng, fence);
-    const prevState = await redisGet(stateKey); // 'in' | 'out' | null
-
-    if (inPolygon && prevState !== 'in') {
-      // Enter event
-      await redisSet(stateKey, 'in', 3600);
-      await redisSet(dwellKey, String(Date.now()), 3600);
-
-      const eventType = fence.checkpoint_order != null ? 'checkpoint_signin' : 'enter';
-      try {
-        await insertGeofenceEvent(orgId, {
-          geofence_id: fence.id, vehicle_id: vehicleId, device_id: deviceId,
-          convoy_id: convoyId, event_type: eventType, lat, lng,
-        });
-        publish(`org#${orgId}`, { type: 'geofence:event', event_type: eventType, geofence_id: fence.id, vehicle_id: vehicleId });
-      } catch (e) { logger.warn(`geofenceEngine enter event failed: ${e.message}`); }
-
-    } else if (!inPolygon && prevState === 'in') {
-      // Exit event
-      await redisSet(stateKey, 'out', 3600);
-      const enteredAt = await redisGet(dwellKey);
-      await redisDel(dwellKey);
-
-      try {
-        await insertGeofenceEvent(orgId, {
-          geofence_id: fence.id, vehicle_id: vehicleId, device_id: deviceId,
-          convoy_id: convoyId, event_type: 'exit', lat, lng,
-        });
-        publish(`org#${orgId}`, { type: 'geofence:event', event_type: 'exit', geofence_id: fence.id, vehicle_id: vehicleId });
-      } catch (e) { logger.warn(`geofenceEngine exit event failed: ${e.message}`); }
-
-      // Dwell check on exit
-      if (fence.dwell_alert_min && enteredAt) {
-        const dwellMs = Date.now() - parseInt(enteredAt);
-        const dwellMin = dwellMs / 60000;
-        if (dwellMin >= fence.dwell_alert_min) {
-          try {
-            await insertGeofenceEvent(orgId, {
-              geofence_id: fence.id, vehicle_id: vehicleId, device_id: deviceId,
-              convoy_id: convoyId, event_type: 'dwell_exceeded',
-              lat, lng, dwell_minutes: parseFloat(dwellMin.toFixed(1)),
-            });
-            await enqueueAlert('dwell_exceeded', 'warning',
-              `Vehicle ${vehicleId} dwelled ${dwellMin.toFixed(0)} min in "${fence.name}"`,
-              vehicleId, convoyId);
-          } catch (e) { logger.warn(`geofenceEngine dwell event failed: ${e.message}`); }
+  if (fences.length) {
+    try {
+      const { transitions, alerts } = await evaluateFenceTransitions(
+        orgId, vehicleId, deviceId, fences, { lat, lng, convoyId },
+      );
+      for (const transition of transitions) {
+        try {
+          await publish(`org#${orgId}`, {
+            type: 'geofence:event',
+            event_type: transition.event_type,
+            geofence_id: transition.geofence_id,
+            vehicle_id: transition.vehicle_id,
+          });
+        } catch (error) {
+          logger.warn(`geofenceEngine event publish failed: ${error.message}`);
         }
       }
-
-    } else if (!inPolygon) {
-      await redisSet(stateKey, 'out', 3600);
+      for (const alert of alerts) {
+        await enqueueAlert(alert.type, alert.severity, alert.message, vehicleId, convoyId);
+      }
+    } catch (error) {
+      logger.warn(`geofenceEngine state transition failed: ${error.message}`);
     }
   }
 

@@ -88,7 +88,7 @@ async function processGPS(job) {
   const orgId = ownership.rows[0]?.org_id;
   if (!orgId) throw new Error(`GPS vehicle has no tenant scope: ${vehicle_id}`);
 
-  return withOrg(orgId, async () => {
+  const acceptedResult = await withOrg(orgId, async () => {
     const fixDate = new Date(timestamp ?? Date.now());
     if (!Number.isFinite(fixDate.getTime())) throw new Error('GPS job has an invalid fix timestamp');
     const fixTimestamp = fixDate.toISOString();
@@ -171,6 +171,8 @@ async function processGPS(job) {
      WHERE v.id = $1 AND v.deleted_at IS NULL`,
     [vehicle_id]
   );
+  const geofenceConvoyId = convoyResult.rows[0]?.convoy_id ?? activeConvoyId;
+
 
   if (convoyResult.rows.length && alertQueue) {
     const convoy = convoyResult.rows[0];
@@ -232,10 +234,6 @@ async function processGPS(job) {
     }
   }
 
-  // 7. Smart geofence + corridor evaluation (already inside tenant scope)
-    evaluateVehiclePosition(orgId, vehicle_id, null, convoyResult.rows[0]?.convoy_id ?? null, { lat, lng, speed })
-      .catch(err => logger.warn(`geofenceEngine error: ${err.message}`));
-
   // 8. Driver behaviour scoring
     const driverRes = await query(
       `SELECT assigned_driver_id FROM vehicles WHERE id = $1`, [vehicle_id],
@@ -246,7 +244,20 @@ async function processGPS(job) {
       .catch(err => logger.warn(`behaviourDetector error: ${err.message}`));
 
     logger.info(`GPS processed: vehicle=${vehicle_id} org=${orgId} lat=${lat} lng=${lng} speed=${speed}`);
+    return { accepted: true, convoyId: geofenceConvoyId };
   });
+
+  // Run geofence evaluation only after the GPS transaction commits. A detached
+  // nested withOrg call must not reuse the parent transaction's released client.
+  if (acceptedResult?.accepted) {
+    try {
+      await evaluateVehiclePosition(orgId, vehicle_id, null, acceptedResult.convoyId, { lat, lng, speed });
+    } catch (err) {
+      logger.warn(`geofenceEngine error: ${err.message}`);
+    }
+    return;
+  }
+  return acceptedResult;
 }
 
 function startGPSWorker() {
