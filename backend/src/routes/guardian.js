@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { query, globalQuery } = require('../config/database');
+const { query, globalQuery, isCloudflareRuntime } = require('../config/database');
 const { authenticate, authorize } = require('../middleware/auth');
 const { requireFreshIntegrity } = require('../middleware/requireFreshIntegrity');
 const logger = require('../utils/logger');
@@ -128,6 +128,12 @@ async function resolveOrgOfficer(deviceId, badgeName) {
 // ─── Table Initialisation ────────────────────────────────────────────────────
 
 async function ensureTables() {
+  // Cloudflare uses a least-privilege Neon runtime role. Schema changes and
+  // RLS policy installation belong to versioned migrations, never API startup.
+  if (isCloudflareRuntime) {
+    logger.info('Guardian runtime DDL bootstrap skipped; schema is migration-managed');
+    return;
+  }
   try {
     await globalQuery(`
       CREATE TABLE IF NOT EXISTS guardian_devices (
