@@ -162,6 +162,27 @@ jobs:
           done
           test "$health_ok" = true
 
+      - name: Android Capacitor API CORS preflight smoke test
+        if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
+        run: |
+          set -euo pipefail
+          endpoint="https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/guardian/convoy/login"
+          for origin in "https://localhost" "capacitor://localhost"; do
+            headers="$(mktemp)"
+            status="$(curl --silent --show-error --max-time 20 --request OPTIONS "$endpoint" \
+              --header "Origin: $origin" \
+              --header "Access-Control-Request-Method: POST" \
+              --header "Access-Control-Request-Headers: content-type,authorization" \
+              --dump-header "$headers" --output /dev/null --write-out "%{http_code}")"
+            allow_origin="$(grep -i '^access-control-allow-origin:' "$headers" | tail -1 | sed 's/^[^:]*:[[:space:]]*//;s/\r$//')"
+            allow_credentials="$(grep -i '^access-control-allow-credentials:' "$headers" | tail -1 | sed 's/^[^:]*:[[:space:]]*//;s/\r$//')"
+            rm -f "$headers"
+            printf 'origin=%s status=%s allow_origin=%s allow_credentials=%s\n' "$origin" "$status" "$allow_origin" "$allow_credentials"
+            test "$status" = "204" || test "$status" = "200"
+            test "$allow_origin" = "$origin"
+            test "$allow_credentials" = "true"
+          done
+
       - name: Production frontend API proxy smoke test
         if: (github.event_name == 'pull_request') || (github.event_name == 'push' && github.ref == 'refs/heads/feat/cloudflare-container-runtime-20261206')
         run: |
