@@ -173,14 +173,17 @@ describe('professional intelligence publication PDF renderer',()=>{
 
 
 test('renders a real boundary map and filters implausible coordinates',async()=>{
-  const {image,points,excludedPoints,totalPoints}=await buildIncidentMap('KE',[
+  const {vector,points,excludedPoints,totalPoints}=await buildIncidentMap('KE',[
     {id:'inside',headline:'Nairobi event',severity:'high',latitude:-1.28,longitude:36.82},
     {id:'outside',headline:'Outlier event',severity:'moderate',latitude:40.0,longitude:120.0}
   ]);
-  const meta=await require('sharp')(image).metadata();
-  expect(meta.format).toBe('png');
-  expect(meta.width).toBe(3200);
-  expect(meta.height).toBe(1800);
+  expect(vector.width).toBe(3200);
+  expect(vector.height).toBe(1800);
+  expect(vector.hasCountryBoundary).toBe(true);
+  expect(vector.countryPaths.length).toBeGreaterThan(0);
+  expect(vector.graticule.length).toBe(6);
+  expect(vector.markers).toHaveLength(1);
+  expect(vector.markers[0].headline).toBe('Nairobi event');
   expect(totalPoints).toBe(2);
   expect(points).toHaveLength(1);
   expect(excludedPoints).toBe(1);
@@ -210,4 +213,13 @@ test('unknown handling is not silently relabelled as confidential or a TLP level
   const source=fs.readFileSync(pathModule.join(__dirname,'../src/services/intelligencePublicationPdfProfessional.js'),'utf8');
   expect(source).toContain("label:'HANDLING NOT RECORDED'");
   expect(source).not.toContain('CONFIDENTIAL | CONTROLLED DISTRIBUTION | EVIDENCE-LINKED');
+});
+
+test('incident geography is rendered as PDF vectors without a native Sharp dependency',()=>{
+  const source=fs.readFileSync(pathModule.join(__dirname,'../src/services/intelligencePublicationPdfProfessional.js'),'utf8');
+  expect(source).not.toContain("require('sharp')");
+  expect(source).toContain('function drawIncidentMapVector');
+  expect(source).toContain('drawIncidentMapVector(doc,mapResult');
+  expect(source).toContain('doc.path(path).fillAndStroke');
+  expect(source).not.toContain('sharp(Buffer.from(svg))');
 });
