@@ -8,15 +8,17 @@ jest.mock('../src/config/database', () => ({
   globalQuery: jest.fn(),
 }));
 
+jest.mock('../src/utils/tenantContext', () => ({
+  getOrgId: jest.fn(() => null),
+  runWithOrgContext: jest.fn(async (_orgId, callback) => callback()),
+}));
+
 jest.mock('../src/utils/cfoFlag', () => ({
   isCfoModuleEnabled: jest.fn().mockResolvedValue(true),
 }));
 
 jest.mock('../src/utils/logger', () => ({
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
-  debug: jest.fn(),
+  info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
 }));
 
 const express = require('express');
@@ -28,9 +30,7 @@ function buildApp() {
   const app = express();
   app.use(express.json());
   app.use('/api/v1/guardian/cfo', require('../src/routes/guardianCfo'));
-  app.use((err, _req, res, _next) => {
-    res.status(500).json({ error: err.message });
-  });
+  app.use((err, _req, res, _next) => res.status(500).json({ error: err.message }));
   return app;
 }
 
@@ -49,8 +49,9 @@ describe('Guardian CFO login tenant bootstrap', () => {
     isCfoModuleEnabled.mockResolvedValue(true);
   });
 
-  test('uses global bootstrap lookup for a device token before tenant context exists', async () => {
-    db.globalQuery.mockResolvedValueOnce({ rows: [device] });
+  test('resolves a device token through the identity helper and then loads the device in its tenant', async () => {
+    db.globalQuery.mockResolvedValueOnce({ rows: [{ id: device.id, org_id: device.org_id, status: device.status }] });
+    db.query.mockResolvedValueOnce({ rows: [device] });
 
     const response = await request(app)
       .post('/api/v1/guardian/cfo/login')
@@ -58,28 +59,38 @@ describe('Guardian CFO login tenant bootstrap', () => {
       .send({ email: 'cfo@example.com', password: 'not-the-password' });
 
     expect(db.globalQuery).toHaveBeenCalledWith(
-      expect.stringMatching(/SELECT \* FROM guardian_devices WHERE token = \$1 AND deleted_at IS NULL/),
+      'SELECT id, org_id, status FROM public.sonalit_lookup_guardian_device_token($1)',
       ['valid-device-token'],
     );
-    expect(db.query).not.toHaveBeenCalledWith(
-      expect.stringMatching(/SELECT \* FROM guardian_devices WHERE token = \$1/),
-      expect.anything(),
-    );
-    // Once bootstrap succeeds, the flow should reach credential validation:
-    // invalid credentials are a 401, not a tenant_scope_required 500.
+    expect(db.query.mock.calls[0][0]).toContain('FROM guardian_devices');
+    expect(db.query.mock.calls[0][1]).toEqual([device.id, device.org_id]);
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: 'Invalid credentials' });
   });
 
-  test('without a recognized device token, login still follows the normal account bootstrap path', async () => {
+  test('without a recognized device token, CFO login uses the approved user identity resolver', async () => {
+    db.globalQuery.mockResolvedValueOnce({
+      rows: [{
+        id: '99999999-9999-4999-8999-999999999999',
+        email: 'cfo@example.com',
+        name: 'Test CFO',
+        role: 'cfo',
+        status: 'active',
+        org_id: device.org_id,
+        password_hash: '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+      }],
+    });
+
     const response = await request(app)
       .post('/api/v1/guardian/cfo/login')
       .send({ email: 'cfo@example.com', password: 'not-the-password' });
 
-    expect(response.status).toBe(401);
     expect(db.globalQuery).toHaveBeenCalledWith(
-      expect.stringMatching(/FROM users WHERE LOWER\(email\) = \$1 AND role = 'cfo'/),
+      expect.stringContaining('public.sonalit_lookup_user_for_login($1)'),
       ['cfo@example.com'],
     );
+    expect(db.globalQuery.mock.calls[0][0]).not.toContain('FROM users');
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({ error: 'Invalid credentials' });
   });
 });
