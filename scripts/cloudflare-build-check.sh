@@ -4,6 +4,7 @@ set -euo pipefail
 node --check cloudflare/worker.mjs
 node --check cloudflare/realtime.mjs
 node --check backend/src/app.js
+node --check backend/src/routes/guardian.js
 node --check backend/src/config/queue.js
 node --check backend/src/config/database.js
 node --check backend/src/services/sjmEvidenceStorage.js
