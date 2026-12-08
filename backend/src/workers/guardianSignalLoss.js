@@ -58,7 +58,7 @@ async function processSignalLostRule({ query, orgId, device, rule, notifyAdmins,
       ? await notifyAdmins({ alertId, orgId, severity: 'medium', deviceId: device.id, message })
       : null;
 
-    if (typeof publishAlert === 'function') {
+    if (!existingAlertId && typeof publishAlert === 'function') {
       await publishAlert({
         orgId,
         alertId,
