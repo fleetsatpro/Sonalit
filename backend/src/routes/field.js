@@ -84,11 +84,8 @@ router.post('/app/pair', pairLimiter, asyncHandler(async (req, res) => {
   // resolves to a device row. Keep this lookup explicitly global, then every
   // mutation below remains tenant-safe through the device's discovered org.
   const result = await globalQuery(
-    `SELECT * FROM field_devices
-      WHERE pairing_code_hash = $1
-        AND status <> 'revoked'
-        AND pairing_expires_at > NOW()`,
-    [hashCode(code)]
+    'SELECT * FROM public.sonalit_lookup_field_device_by_pairing_code($1)',
+    [hashCode(code)],
   );
   if (!result.rows.length) {
     return res.status(401).json({ error: 'invalid_pairing_code', message: 'That pairing code is not valid or has expired.' });

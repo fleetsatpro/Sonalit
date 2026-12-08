@@ -34,10 +34,16 @@ async function setRefreshCookie(res, userId, reuseToken, req) {
   // refresh_tokens is a bootstrap/authentication table keyed by the user; it has no org_id column.
   // Login is the point where tenant context is established, so forcing a tenant UUID here
   // creates a circular dependency and can turn a valid credential check into a 500.
+  const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000);
   await globalQuery(
-    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, last_seen_at)
-     VALUES ($1, $2, NOW() + INTERVAL '${REFRESH_TTL_DAYS} days', $3, $4, NOW())`,
-    [userId, hash, req ? (req.ip || null) : null, req ? (String(req.headers['user-agent'] || '').slice(0, 1000) || null) : null]
+    'SELECT public.sonalit_insert_refresh_token($1::uuid,$2::text,$3::timestamptz,$4::inet,$5::text) AS id',
+    [
+      userId,
+      hash,
+      expiresAt,
+      req ? (req.ip || null) : null,
+      req ? (String(req.headers['user-agent'] || '').slice(0, 1000) || null) : null,
+    ],
   );
   res.cookie(RT_COOKIE, raw, COOKIE_OPTS);
   return raw;
@@ -59,7 +65,7 @@ const login = asyncHandler(async (req, res) => {
   await ensureRefreshTable();
 
   const result = await globalQuery(
-    'SELECT id, email, name, role, status, org_id, password_hash FROM users WHERE email = $1 AND deleted_at IS NULL',
+    'SELECT * FROM public.sonalit_lookup_user_for_login($1)',
     [email]
   );
   const user = result.rows[0];
