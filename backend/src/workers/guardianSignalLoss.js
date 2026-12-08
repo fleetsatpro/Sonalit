@@ -2,6 +2,7 @@
 
 const NOTIFY_ACTIONS = new Set(['notify', 'alert', 'escalate']);
 const SIREN_ACTIONS = new Set(['siren', 'trigger_siren']);
+const { signCommand } = require('../utils/commandSigning');
 
 async function processSignalLostRule({ query, orgId, device, rule, logger = console }) {
   if (typeof query !== 'function') throw new TypeError('query is required');
@@ -58,15 +59,24 @@ async function processSignalLostRule({ query, orgId, device, rule, logger = cons
     );
     if (recent.rows.length) return { kind: 'deduped', commandId: recent.rows[0].id };
 
+    const payload = { reason: 'guardian_signal_lost', rule_id: rule.id };
     const inserted = await query(
-      `INSERT INTO device_commands (org_id, device_id, command, status, expires_at)
-       VALUES ($1,$2,'trigger_siren','pending',NOW() + INTERVAL '1 hour')
-       RETURNING id`,
-      [orgId, device.id],
+      `INSERT INTO device_commands
+         (org_id,device_id,command,command_type,status,payload,ttl_hours,issued_at,expires_at)
+       VALUES ($1,$2,'trigger_siren','trigger_siren','pending',$3::jsonb,1,NOW(),NOW() + INTERVAL '1 hour')
+       RETURNING id,issued_at,expires_at`,
+      [orgId, device.id, JSON.stringify(payload)],
     );
-    const commandId = inserted.rows[0]?.id;
-    logger.warn?.(`Explicit signal-loss siren action queued for device ${device.id} org=${orgId}`);
-    return { kind: 'siren', commandId: commandId || null, created: true };
+    const command = inserted.rows[0];
+    if (!command?.id) throw new Error('Signal-loss siren command insert returned no id');
+    const signature = signCommand(command.id, 'trigger_siren', payload, command.issued_at, command.expires_at);
+    await query(
+      `UPDATE device_commands SET signature=$1, updated_at=NOW()
+        WHERE id=$2 AND org_id=$3`,
+      [signature, command.id, orgId],
+    );
+    logger.warn?.(`Explicit signal-loss siren action queued as a signed command for device ${device.id} org=${orgId}`);
+    return { kind: 'siren', commandId: command.id, created: true, signed: true };
   }
 
   logger.warn?.(`Signal-loss rule ${rule.id} has unsupported action ${action || '(empty)'}; no device command was issued`);
