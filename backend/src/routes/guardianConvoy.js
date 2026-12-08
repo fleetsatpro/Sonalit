@@ -28,8 +28,8 @@ async function jwtAuth(req, res, next) {
     }
 
     const orgId = normalizeOrgId(payload.org_id);
-    const userId = typeof payload.id === 'string' ? payload.id : '';
-    const convoyId = typeof payload.convoy_id === 'string' ? payload.convoy_id : '';
+    const userId = normalizeOrgId(payload.id);
+    const convoyId = normalizeOrgId(payload.convoy_id);
     if (!orgId || !userId || !convoyId) {
       return res.status(401).json({ error: 'Invalid CFO session claims' });
     }
