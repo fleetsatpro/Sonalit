@@ -122,7 +122,12 @@ function formatSize(size) {
 
 async function fetchReleases(forceRefresh = false) {
   const now = Date.now();
-  if (_inFlight) return _inFlight;
+  // Cloudflare gives each request its own async context. A module-global
+  // in-flight Promise can outlive its creating request and cannot safely be
+  // awaited by a later request. Keep single-flight coalescing for Node runtimes,
+  // but let each Cloudflare request own and await its GitHub fetch.
+  const shareInFlight = process.env.SONALIT_QUEUE_PROVIDER !== "cloudflare";
+  if (shareInFlight && _inFlight) return _inFlight;
 
   // Apply failure cooldowns even when a stale snapshot exists and its normal TTL
   // has expired; otherwise each request would retry a failing upstream API.
@@ -212,7 +217,7 @@ async function fetchReleases(forceRefresh = false) {
     return collected;
   })();
 
-  _inFlight = request;
+  if (shareInFlight) _inFlight = request;
   try {
     return await request;
   } catch (error) {
@@ -222,7 +227,7 @@ async function fetchReleases(forceRefresh = false) {
     if (_releasesCache) return _releasesCache;
     throw error;
   } finally {
-    if (_inFlight === request) _inFlight = null;
+    if (shareInFlight && _inFlight === request) _inFlight = null;
   }
 }
 function pickRelease(releases, definition) {
