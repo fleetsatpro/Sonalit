@@ -177,7 +177,11 @@ async function processQueueJob(queueName, message, env = {}) {
 
     case 'sonalit-notification':
       if (job.name === 'client-pulse:run') {
-        return require('./clientPulseScheduler').runScheduledClientPulse(new Date());
+        const snapshotAt = job.data?.snapshotAt ? new Date(job.data.snapshotAt) : new Date();
+        if (!Number.isFinite(snapshotAt.getTime())) {
+          throw new Error('Invalid client-pulse snapshot timestamp');
+        }
+        return require('./clientPulseScheduler').runScheduledClientPulse(snapshotAt);
       }
       if (job.name !== 'notify') throw new Error(`Unsupported notification job: ${job.name}`);
       return require('./notificationWorker').processNotification(job);
