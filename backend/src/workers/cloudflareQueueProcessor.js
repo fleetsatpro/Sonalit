@@ -108,41 +108,51 @@ async function processIntelligenceTenantStage(job, env) {
   const stageIndex = INTELLIGENCE_TENANT_STAGES.indexOf(stage);
   if (stageIndex < 0) throw new Error(`Unsupported intelligence tenant stage: ${stage}`);
 
+  const startedAt = Date.now();
+  let result = null;
   switch (stage) {
     case 'news-mesh':
-      await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
+      result = await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
         require('../utils/intelligenceNewsMesh').collectForOrg(orgId));
       break;
     case 'collection':
-      await require('../utils/collectionFabric').collectForOrg(orgId);
+      result = await require('../utils/collectionFabric').collectForOrg(orgId);
       break;
     case 'fusion':
-      await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
+      result = await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
         require('../utils/intelligenceFusionRuntime').fuseOrg(orgId, { skipExtendedProviders: true }));
       break;
     case 'regional':
-      await require('../utils/regionalIncidentFabric').runRegionalIncidentSweep(orgId);
+      result = await require('../utils/regionalIncidentFabric').runRegionalIncidentSweep(orgId);
       break;
-    case 'agents':
-      await require('../utils/intelligenceAgents').runIntelligenceAgents({ orgIds: [orgId], includePublications: false });
+    case 'agents': {
+      const rows = await require('../utils/intelligenceAgents').runIntelligenceAgents({ orgIds: [orgId], includePublications: false });
+      result = rows.find(row => String(row.org_id) === orgId) || null;
+      if (result?.error) throw new Error(`Intelligence agents failed for tenant: ${result.error}`);
       break;
-    case 'enrichment':
-      await require('../utils/intelligenceAdvancedRuntime').enrichOrg(orgId);
+    }
+    case 'enrichment': {
+      result = await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
+        require('../utils/intelligenceAdvancedRuntime').enrichOrg(orgId));
+      if (result?.error) throw new Error(`Intelligence enrichment failed for tenant: ${result.error}`);
       break;
+    }
   }
 
   const nextIndex = stageIndex + 1;
-  if (nextIndex < INTELLIGENCE_TENANT_STAGES.length) {
+  const nextStage = INTELLIGENCE_TENANT_STAGES[nextIndex] || null;
+  if (nextStage) {
     const queue = env?.INTELLIGENCE_QUEUE;
     if (!queue || typeof queue.send !== 'function') throw new Error('Intelligence queue producer is unavailable for next stage');
     await queue.send({
       id: crypto.randomUUID(),
       name: 'intelligence:tenant-cycle',
-      data: { org_id: orgId, stage: INTELLIGENCE_TENANT_STAGES[nextIndex], stage_index: nextIndex },
+      data: { org_id: orgId, stage: nextStage, stage_index: nextIndex },
       enqueuedAt: new Date().toISOString(),
     }, { contentType: 'json' });
   }
-  return { org_id: orgId, stage, next_stage: INTELLIGENCE_TENANT_STAGES[nextIndex] || null };
+  logger.info(`Intelligence tenant stage complete: org=${orgId}, stage=${stage}, next=${nextStage || 'complete'}, duration_ms=${Date.now() - startedAt}`);
+  return { org_id: orgId, stage, next_stage: nextStage, duration_ms: Date.now() - startedAt, result };
 }
 
 async function processQueueJob(queueName, message, env = {}) {
@@ -217,10 +227,10 @@ async function processQueueJob(queueName, message, env = {}) {
       if (job.name === 'system:sjm-daily-reports') return scheduled.runSjmDailyReports();
       if (job.name === 'system:cds-intelligence-scan') return scheduled.runCdsIntelligenceScan();
 
-      require('../utils/productionRiskIntelligencePatches.cjs');
-      const intelligence = require('./worker.intelligence');
       if (job.name === 'intelligence:cycle') return dispatchIntelligenceCycle(env);
       if (job.name === 'intelligence:tenant-cycle') return processIntelligenceTenantStage(job, env);
+      require('../utils/productionRiskIntelligencePatches.cjs');
+      const intelligence = require('./worker.intelligence');
       if (job.name === 'intelligence:spatial') return intelligence.evaluateSpatialEye('cloudflare-cron');
       if (job.name === 'intelligence:publication-recovery') return intelligence.runPublicationRecovery('cloudflare-cron');
       if (job.name === 'intelligence:publication-boundary') return intelligence.runPublicationBoundary('cloudflare-cron');
