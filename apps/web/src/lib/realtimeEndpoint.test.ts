@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { resolveRealtimeWsUrl } from './realtimeEndpoint';
 
 describe('resolveRealtimeWsUrl', () => {
-  test('uses the canonical realtime domain by default', () => {
+  test('uses the validated Cloudflare Worker endpoint by default', () => {
     expect(resolveRealtimeWsUrl()).toBe('wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket');
   });
 
