@@ -20,6 +20,7 @@ const pdfCapability = source('src/middleware/publicationPdfCapability.js');
 const cfoRoutes = source('src/routes/guardianConvoy.js');
 const resendWebhook = source('src/routes/resendWebhook.js');
 const guardianRoutes = source('src/routes/guardian.js');
+const guardianCfoRoutes = source('src/routes/guardianConvoy.js');
 
 describe('Cloudflare pre-authentication lookup and empty tenant context safety', () => {
   test('auth resolves a signed user UUID through the narrow database lookup', () => {
@@ -82,6 +83,12 @@ describe('Cloudflare pre-authentication lookup and empty tenant context safety',
     expect(guardianRoutes).toContain('async function scopedQuery(orgId, text, params)');
     expect(guardianRoutes).toContain('DELETE FROM guardian_command_nonces');
     expect(guardianRoutes).not.toContain("globalQuery('SELECT cleanup_command_nonces()')");
+  });
+
+  test('CFO invalid-login path uses the known-valid shared dummy bcrypt hash', () => {
+    expect(guardianCfoRoutes).toContain(
+      "const dummyHash = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';",
+    );
   });
 
   test('PDF capability and CFO convoy endpoints validate identity and tenant scope', () => {
