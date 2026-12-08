@@ -25,7 +25,7 @@ async function processNotification(job){
 
   // Resolve tenant from the authoritative alert row before loading any joined
   // customer/fleet metadata. A queue payload never selects the tenant.
-  const owner = await globalQuery('SELECT org_id FROM alerts WHERE id=$1 AND deleted_at IS NULL LIMIT 1',[alertId]);
+  const owner = await globalQuery('SELECT public.sonalit_resolve_org_id($1,$2) AS org_id',['alert',alertId]);
   const orgId = owner.rows[0]?.org_id;
   if(!orgId) throw new Error(`Alert ${alertId} has no organization scope`);
   if(claimedOrgId && String(claimedOrgId) !== String(orgId)) {
