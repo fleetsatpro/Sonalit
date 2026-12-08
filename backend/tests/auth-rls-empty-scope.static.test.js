@@ -19,6 +19,7 @@ const portalRoutes = source('src/routes/portalAuth.js');
 const pdfCapability = source('src/middleware/publicationPdfCapability.js');
 const cfoRoutes = source('src/routes/guardianConvoy.js');
 const resendWebhook = source('src/routes/resendWebhook.js');
+const guardianRoutes = source('src/routes/guardian.js');
 
 describe('Cloudflare pre-authentication lookup and empty tenant context safety', () => {
   test('auth resolves a signed user UUID through the narrow database lookup', () => {
@@ -70,6 +71,17 @@ describe('Cloudflare pre-authentication lookup and empty tenant context safety',
     expect(portalRoutes).toContain('sonalit_lookup_cargo_client_for_magic_link($1)');
     expect(portalRoutes).toContain('sonalit_consume_client_magic_link($1)');
     expect(portalRoutes).toContain('withOrg(link.org_id');
+  });
+
+  test('Guardian enrollment paths use tenant-scoped writes and do not run DDL at Cloudflare startup', () => {
+    expect(guardianRoutes).toContain('if (isCloudflareRuntime)');
+    expect(guardianRoutes).toContain('Guardian runtime DDL bootstrap skipped');
+    expect(guardianRoutes).toContain('sonalit_lookup_enrollment_code($1, $2)');
+    expect(guardianRoutes).toContain('sonalit_claim_enrollment_code($1)');
+    expect(guardianRoutes).toContain('sonalit_lookup_field_officer_badge($1, NULL)');
+    expect(guardianRoutes).toContain('async function scopedQuery(orgId, text, params)');
+    expect(guardianRoutes).toContain('DELETE FROM guardian_command_nonces');
+    expect(guardianRoutes).not.toContain("globalQuery('SELECT cleanup_command_nonces()')");
   });
 
   test('PDF capability and CFO convoy endpoints validate identity and tenant scope', () => {
