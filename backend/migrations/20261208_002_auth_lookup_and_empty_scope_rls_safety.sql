@@ -24,6 +24,123 @@ REVOKE ALL ON FUNCTION public.sonalit_lookup_user_for_auth(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sonalit_lookup_user_for_auth(uuid) FROM sonalit_app;
 GRANT EXECUTE ON FUNCTION public.sonalit_lookup_user_for_auth(uuid) TO sonalit_cf_runtime;
 
+
+-- Narrow bootstrap lookups: these credentials are needed before a tenant
+-- context exists. Return only the minimum row needed by the caller.
+
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_field_device_by_token(p_token_hash character)
+RETURNS SETOF public.field_devices
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT d.* FROM public.field_devices d
+   WHERE d.token_hash = p_token_hash
+     AND d.status = 'active'
+     AND d.revoked_at IS NULL
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_field_device_by_pairing_code(p_code_hash character)
+RETURNS SETOF public.field_devices
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT d.* FROM public.field_devices d
+   WHERE d.pairing_code_hash = p_code_hash
+     AND d.status <> 'revoked'
+     AND d.pairing_expires_at > NOW()
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_tracking_qr(p_token_hash character)
+RETURNS SETOF public.tracking_qr_codes
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT q.* FROM public.tracking_qr_codes q
+   WHERE q.token_hash = p_token_hash
+     AND q.deleted_at IS NULL
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_tracking_session(p_token_hash character)
+RETURNS SETOF public.tracking_sessions
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT s.* FROM public.tracking_sessions s
+   WHERE s.session_token_hash = p_token_hash
+     AND s.deleted_at IS NULL
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_portal_token(p_token_hash text)
+RETURNS TABLE(
+  id uuid,
+  org_id uuid,
+  convoy_id uuid,
+  cargo_owner_ref character varying,
+  expires_at timestamptz,
+  revoked_at timestamptz
+)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT p.id, p.org_id, p.convoy_id, p.cargo_owner_ref, p.expires_at, p.revoked_at
+    FROM public.portal_tokens p
+   WHERE p.token_hash = p_token_hash
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_lookup_cargo_client_for_magic_link(p_email text)
+RETURNS TABLE(id uuid, org_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT c.id, c.org_id
+    FROM public.cargo_clients c
+   WHERE c.email = p_email
+     AND c.deleted_at IS NULL
+   LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sonalit_consume_client_magic_link(p_token_hash text)
+RETURNS TABLE(id uuid, client_id uuid, org_id uuid, expires_at timestamptz, used_at timestamptz)
+LANGUAGE sql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  UPDATE public.client_magic_links m
+     SET used_at = NOW()
+   WHERE m.token_hash = p_token_hash
+     AND m.used_at IS NULL
+     AND m.expires_at > NOW()
+  RETURNING m.id, m.client_id, m.org_id, m.expires_at, m.used_at
+$function$;
+
+ALTER FUNCTION public.sonalit_lookup_field_device_by_token(character) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_lookup_field_device_by_pairing_code(character) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_lookup_tracking_qr(character) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_lookup_tracking_session(character) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_lookup_portal_token(text) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_lookup_cargo_client_for_magic_link(text) OWNER TO sonalit;
+ALTER FUNCTION public.sonalit_consume_client_magic_link(text) OWNER TO sonalit;
+
+REVOKE ALL ON FUNCTION public.sonalit_lookup_field_device_by_token(character) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_field_device_by_pairing_code(character) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_tracking_qr(character) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_tracking_session(character) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_portal_token(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_lookup_cargo_client_for_magic_link(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sonalit_consume_client_magic_link(text) FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_device_by_token(character) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_field_device_by_pairing_code(character) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_tracking_qr(character) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_tracking_session(character) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_portal_token(text) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_lookup_cargo_client_for_magic_link(text) TO sonalit_cf_runtime;
+GRANT EXECUTE ON FUNCTION public.sonalit_consume_client_magic_link(text) TO sonalit_cf_runtime;
+
 -- Preserve each policy's existing roles, permissive/restrictive mode and
 -- command scope. Change only legacy direct casts of the tenant GUC.
 DO $rls_empty_scope$
