@@ -268,7 +268,7 @@ jobs:
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
-          http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://get.sonalit.com/download)"
+          http_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$response_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download)"
           html="$(cat "$response_file")"
           rm -f "$response_file"
           printf '%s' "$html" | DOWNLOAD_HTTP_STATUS="$http_code" node -e '
@@ -289,7 +289,7 @@ jobs:
             });
           '
           release_file="$(mktemp)"
-          release_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$release_file" --write-out "%{http_code}" https://get.sonalit.com/download/release.js)"
+          release_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$release_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download/release.js)"
           release_js="$(cat "$release_file")"
           rm -f "$release_file"
           printf '%s' "$release_js" | RELEASE_HTTP_STATUS="$release_code" node -e '
@@ -307,7 +307,7 @@ jobs:
             });
           '
           catalog_file="$(mktemp)"
-          catalog_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$catalog_file" --write-out "%{http_code}" https://get.sonalit.com/download/catalog.json)"
+          catalog_code="$(curl --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 --max-time 30 --output "$catalog_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/download/catalog.json)"
           catalog="$(cat "$catalog_file")"
           rm -f "$catalog_file"
           printf '%s' "$catalog" | CATALOG_HTTP_STATUS="$catalog_code" node -e '
