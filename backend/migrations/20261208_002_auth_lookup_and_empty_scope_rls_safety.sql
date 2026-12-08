@@ -6,7 +6,7 @@
 -- rather than raising PostgreSQL SQLSTATE 22P02.
 
 CREATE OR REPLACE FUNCTION public.sonalit_lookup_user_for_auth(p_user_id uuid)
-RETURNS TABLE(id uuid, email text, name text, role text, status text, org_id uuid)
+RETURNS TABLE(id uuid, email character varying, name character varying, role character varying, status character varying, org_id uuid)
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
