@@ -6,23 +6,113 @@
   "framework": "vite",
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/convoy.html", "destination": "/convoy.html" },
-    { "source": "/api/v1/communications/:path*", "destination": "https://sonalit-api-recovery-git-emergency-son-e156e8-onyari-s-projects.vercel.app/api/v1/admin/communications/:path*" },
-    { "source": "/api/:path*", "destination": "https://sonalit-api-recovery-git-emergency-son-e156e8-onyari-s-projects.vercel.app/api/:path*" },
-    { "source": "/fleet-management", "destination": "/fleet-management/index.html" },
-    { "source": "/convoy-management", "destination": "/convoy-management/index.html" },
-    { "source": "/container-delivery", "destination": "/container-delivery/index.html" },
-    { "source": "/security-operations", "destination": "/security-operations/index.html" },
-    { "source": "/about", "destination": "/about/index.html" },
-    { "source": "/contact", "destination": "/contact/index.html" },
-    { "source": "/((?!assets|convoy-assets|icons|og|manifest|sw|workbox|robots\\.txt|sitemap\\.xml|favicon\\.ico|convoy\\.html|app-shell\\.html).*)", "destination": "/app-shell.html" }
+    {
+      "source": "/convoy.html",
+      "destination": "/convoy.html"
+    },
+    {
+      "source": "/health",
+      "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/health"
+    },
+    {
+      "source": "/api/v1/communications/:path*",
+      "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/admin/communications/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/:path*"
+    },
+    {
+      "source": "/fleet-management",
+      "destination": "/fleet-management/index.html"
+    },
+    {
+      "source": "/convoy-management",
+      "destination": "/convoy-management/index.html"
+    },
+    {
+      "source": "/container-delivery",
+      "destination": "/container-delivery/index.html"
+    },
+    {
+      "source": "/security-operations",
+      "destination": "/security-operations/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about/index.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact/index.html"
+    },
+    {
+      "source": "/((?!assets|convoy-assets|icons|og|manifest|sw|workbox|robots\\.txt|sitemap\\.xml|favicon\\.ico|convoy\\.html|app-shell\\.html).*)",
+      "destination": "/app-shell.html"
+    }
   ],
   "headers": [
-    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/convoy-assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/og/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] },
-    { "source": "/(robots.txt|sitemap.xml)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }] },
-    { "source": "/((?!assets/|convoy-assets/|og/|robots.txt|sitemap.xml).*)", "headers": [{ "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }] },
-    { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" },{ "key": "X-Frame-Options", "value": "DENY" },{ "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }] }
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/convoy-assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/og/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(robots.txt|sitemap.xml)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/((?!assets/|convoy-assets/|og/|robots.txt|sitemap.xml).*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    }
   ]
 }
