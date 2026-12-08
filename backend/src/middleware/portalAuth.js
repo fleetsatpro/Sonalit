@@ -4,7 +4,7 @@
  * Also attaches req.db via withOrg so portal routes can query with RLS.
  */
 const crypto = require('crypto');
-const { query, globalQuery } = require('../config/database');
+const { globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');
 const { runWithOrgContext } = require('../utils/tenantContext');
 const logger = require('../utils/logger');
