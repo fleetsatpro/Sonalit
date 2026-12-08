@@ -240,17 +240,7 @@ async function runAggressiveMesh() {
   return output;
 }
 
-const cloudflareQueueRuntime = [
-  process.env.SONALIT_RUNTIME_PROVIDER,
-  process.env.RUNTIME_PROVIDER,
-].some(value => String(value || '').trim().toLowerCase() === 'cloudflare-workers');
-
-if (cloudflareQueueRuntime) {
-  // The Cloudflare Worker has an explicit scheduled/queue consumer for this
-  // mesh. Starting a module-load timer here duplicates collection on every
-  // isolate and is not durable across Worker lifecycles.
-  logger.info('Aggressive Intelligence Mesh in-process timer suppressed; Cloudflare Queues own scheduled collection');
-} else if (process.env.NODE_ENV !== 'test' && !global.__sonalitAggressiveIntelligenceMesh) {
+if (process.env.NODE_ENV !== 'test' && !global.__sonalitAggressiveIntelligenceMesh) {
   global.__sonalitAggressiveIntelligenceMesh = true;
   runAggressiveMesh().catch(e => logger.warn(`Aggressive Intelligence Mesh startup failed: ${e.message}`));
   setInterval(() => runAggressiveMesh().catch(e => logger.warn(`Aggressive Intelligence Mesh sweep failed: ${e.message}`)), INTERVAL_MS);

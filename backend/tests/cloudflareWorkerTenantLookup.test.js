@@ -71,13 +71,4 @@ describe('Cloudflare worker tenant discovery is RLS-safe', () => {
       expect(migration).toContain(`WHEN '${resource}'`);
     }
   });
-
-  test('Cloudflare runtime does not start a duplicate in-process intelligence mesh timer', () => {
-    const text = source('src/utils/aggressiveIntelligenceAgents.js');
-    expect(text).toContain("process.env.SONALIT_RUNTIME_PROVIDER");
-    expect(text).toContain("process.env.RUNTIME_PROVIDER");
-    expect(text).toContain("=== 'cloudflare-workers'");
-    expect(text).toContain('Cloudflare Queues own scheduled collection');
-    expect(text).toContain("setInterval(() => runAggressiveMesh");
-  });
 });
