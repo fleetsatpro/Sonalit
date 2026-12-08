@@ -61,9 +61,16 @@ export class SonalitRealtime extends DurableObject {
       return Response.json({ status: "ok", protocol: "centrifuge-json-v2" });
     }
     const origin = request.headers.get("Origin");
-    const allowedOrigins = String(this.env.CENTRIFUGO_ALLOWED_ORIGINS || "")
+    const configuredOrigins = String(this.env.CENTRIFUGO_ALLOWED_ORIGINS || "")
       .split(",").map((value) => value.trim()).filter(Boolean);
-    if (origin && allowedOrigins.length && !allowedOrigins.includes(origin)) {
+    // Capacitor Android WebViews use one of these fixed local origins. Keep
+    // the extra entries exact; do not use wildcard origin matching.
+    const allowedOrigins = new Set([
+      ...configuredOrigins,
+      "https://localhost",
+      "capacitor://localhost",
+    ]);
+    if (origin && configuredOrigins.length && !allowedOrigins.has(origin)) {
       return new Response("Origin not allowed", { status: 403 });
     }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {

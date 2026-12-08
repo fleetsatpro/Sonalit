@@ -620,6 +620,14 @@ describe('tenant isolation regression guards', () => {
     expect(app).not.toContain('origin: true');
   });
 
+  test('realtime Durable Object accepts only the exact Capacitor local origins in addition to configured production origins', () => {
+    const realtime = fs.readFileSync(path.join(__dirname, '../../cloudflare/realtime.mjs'), 'utf8');
+    expect(realtime).toContain('"https://localhost"');
+    expect(realtime).toContain('"capacitor://localhost"');
+    expect(realtime).toContain('const allowedOrigins = new Set([');
+    expect(realtime).toContain('if (origin && configuredOrigins.length && !allowedOrigins.has(origin))');
+  });
+
   test('Cloudflare intelligence jobs run as bounded tenant-scoped queue stages', () => {
     const processor = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareQueueProcessor.js'), 'utf8');
     const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
