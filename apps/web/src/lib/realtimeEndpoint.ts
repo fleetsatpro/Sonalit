@@ -1,4 +1,4 @@
-const PLANETARY_REALTIME_WS_URL = 'wss://rt.sonalit.com/connection/websocket';
+const CANONICAL_REALTIME_WS_URL = 'wss://rt.sonalit.com/connection/websocket';
 
 const LEGACY_REALTIME_HOSTS = new Set([
   'rt.sonalit.io',
