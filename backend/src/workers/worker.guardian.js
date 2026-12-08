@@ -3,6 +3,7 @@ const { Worker } = require('bullmq');
 const { query, globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
+const { processSignalLostRule } = require('./guardianSignalLoss');
 
 function startGuardianWorkers() {
   if (!process.env.REDIS_URL || process.env.DISABLE_REDIS === 'true') {
@@ -31,30 +32,37 @@ function startGuardianWorkers() {
 
     if (job.name === 'device:heartbeat_check') {
       const { rows } = await globalQuery(
-        `SELECT gd.id, gd.org_id FROM guardian_devices gd
-         WHERE gd.telemetry_at < NOW() - INTERVAL '10 minutes'
-           AND gd.deleted_at IS NULL AND gd.status = 'active'`
+        `SELECT gd.id, gd.org_id, gd.name, gd.telemetry_at, gd.last_checkin_at,
+                gd.last_seen, gd.created_at
+           FROM guardian_devices gd
+          WHERE GREATEST(
+                  COALESCE(gd.telemetry_at, '-infinity'::timestamptz),
+                  COALESCE(gd.last_checkin_at, '-infinity'::timestamptz),
+                  COALESCE(gd.last_seen, '-infinity'::timestamptz),
+                  gd.created_at
+                ) < NOW() - INTERVAL '10 minutes'
+            AND gd.deleted_at IS NULL
+            AND gd.status = 'active'`
       );
       for (const device of rows) {
         if (!device.org_id) continue;
         await withOrg(device.org_id, async () => {
           const rule = await query(
-          `SELECT id FROM alert_rules WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true LIMIT 1`,
-          [device.org_id]
-        );
-          if (!rule.rows.length) return;
-          const recent = await query(
-          `SELECT id FROM device_commands WHERE device_id = $1 AND command = 'trigger_siren'
-           AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
-          [device.id]
-        );
-          if (recent.rows.length) return;
-          await query(
-            `INSERT INTO device_commands (org_id, device_id, command, status, expires_at)
-             VALUES ($1, $2, 'trigger_siren', 'pending', NOW() + INTERVAL '1 hour')`,
-            [device.org_id, device.id]
+            `SELECT id, action
+               FROM alert_rules
+              WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true
+              ORDER BY created_at ASC
+              LIMIT 1`,
+            [device.org_id]
           );
-          logger.info(`heartbeat_check: trigger_siren issued for offline device ${device.id} org=${device.org_id}`);
+          if (!rule.rows.length) return;
+          await processSignalLostRule({
+            query,
+            orgId: device.org_id,
+            device,
+            rule: rule.rows[0],
+            logger,
+          });
         });
       }
     }
