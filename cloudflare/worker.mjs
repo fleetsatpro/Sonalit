@@ -501,7 +501,7 @@ async function processBatch(batch, env, context) {
 
   for (const message of batch.messages) {
     try {
-      await processQueueJob(batch.queue, message.body);
+      await processQueueJob(batch.queue, message.body, env);
       message.ack();
     } catch (error) {
       console.error("[Sonalit] Queue job processing failed", {
