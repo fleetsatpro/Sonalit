@@ -41,10 +41,10 @@ function deriveGuardianConnectivity(device, now = Date.now()) {
 const VALID_COMMANDS = ['request_location', 'trigger_siren', 'lock_screen', 'force_checkin', 'restart_app', 'clear_app_data', 'remote_wipe', 'show_message', 'play_voice_message', 'capture_photo'];
 
 const DEFAULT_ALERT_RULES = [
-  { name: 'Battery Low', trigger: 'battery_low', threshold: 15, action: 'notify', enabled: true },
-  { name: 'Signal Lost', trigger: 'signal_lost', threshold: 10, action: 'notify', enabled: true },
-  { name: 'SOS Triggered', trigger: 'sos', threshold: null, action: 'notify', enabled: true },
-  { name: 'App Outdated', trigger: 'app_outdated', threshold: null, action: 'notify', enabled: true },
+  { name: 'Battery Low', trigger: 'battery_low', threshold: 15, action: 'notify_admins', enabled: true },
+  { name: 'Signal Lost', trigger: 'signal_lost', threshold: 10, action: 'notify_admins', enabled: true },
+  { name: 'SOS Triggered', trigger: 'sos', threshold: null, action: 'notify_admins', enabled: true },
+  { name: 'App Outdated', trigger: 'app_outdated', threshold: null, action: 'notify_admins', enabled: true },
 ];
 
 // GET /devices
