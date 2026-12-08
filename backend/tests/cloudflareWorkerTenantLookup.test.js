@@ -71,4 +71,30 @@ describe('Cloudflare worker tenant discovery is RLS-safe', () => {
       expect(migration).toContain(`WHEN '${resource}'`);
     }
   });
+
+  test('the restored applied auth/empty-scope migration defines all live bootstrap helpers and RLS guards', () => {
+    const migration = fs.readFileSync(
+      path.join(__dirname, '../migrations/20261208_002_auth_lookup_and_empty_scope_rls_safety.sql'),
+      'utf8'
+    );
+    for (const fn of [
+      'sonalit_consume_client_magic_link',
+      'sonalit_lookup_cargo_client_for_magic_link',
+      'sonalit_lookup_cfo_for_convoy',
+      'sonalit_lookup_email_notification_by_provider_id',
+      'sonalit_lookup_enrollment_code',
+      'sonalit_lookup_field_device_by_pairing_code',
+      'sonalit_lookup_field_device_by_token',
+      'sonalit_lookup_portal_token',
+      'sonalit_lookup_tracking_qr',
+      'sonalit_lookup_tracking_session',
+      'sonalit_lookup_user_for_auth',
+    ]) {
+      expect(migration).toContain('FUNCTION public.' + fn);
+    }
+    expect(migration).toContain('tenant_isolation_hardening');
+    expect(migration).toContain('runtime_diagnostics_tenant_scope');
+    expect(migration).toContain("NULLIF(current_setting(''app.current_org_id'', true), '''')");
+    expect(migration).toContain("rolname = 'sonalit_cf_runtime'");
+  });
 });
