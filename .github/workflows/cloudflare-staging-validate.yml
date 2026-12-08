@@ -124,7 +124,7 @@ jobs:
           health_ok=false
           for attempt in 1 2 3 4; do
             response_file="$(mktemp)"
-            http_code="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: application/json" --header "Origin: https://sonalit.com" --output "$response_file" --write-out "%{http_code}" https://api.sonalit.com/health || true)"
+            http_code="$(curl --silent --show-error --location --connect-timeout 10 --max-time 30 --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" --header "Accept: application/json" --header "Origin: https://sonalit.com" --output "$response_file" --write-out "%{http_code}" https://sonalit-api-container-staging.griffinonyari.workers.dev/health || true)"
             body="$(cat "$response_file")"
             rm -f "$response_file"
             if printf '%s' "$body" | HEALTH_HTTP_STATUS="$http_code" node -e '
@@ -233,7 +233,7 @@ jobs:
 
           # Run all targets even when an earlier target fails so the routing boundary is clear.
           failures=0
-          probe_login "direct-worker" "https://api.sonalit.com/api/v1/auth/login" || failures=$((failures + 1))
+          probe_login "direct-worker" "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/auth/login" || failures=$((failures + 1))
           probe_login "apex-production-proxy" "https://sonalit.com/api/v1/auth/login" || failures=$((failures + 1))
           if [ "$failures" -ne 0 ]; then
             echo "::error::$failures login route probe(s) failed"
