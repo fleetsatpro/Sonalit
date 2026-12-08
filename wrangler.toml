@@ -142,7 +142,7 @@ dead_letter_queue = "sonalit-knox-dlq"
 
 [[queues.consumers]]
 queue = "sonalit-intelligence"
-max_batch_size = 2
+max_batch_size = 1
 max_batch_timeout = 5
 max_retries = 3
 dead_letter_queue = "sonalit-intelligence-dlq"

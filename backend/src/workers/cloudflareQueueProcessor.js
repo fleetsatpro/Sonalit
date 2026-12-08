@@ -1,24 +1,11 @@
 'use strict';
 
-const { processGPS } = require('./gpsWorker');
-const { processAlert } = require('./alertWorker');
-const { processNotification } = require('./notificationWorker');
-const { processEmail } = require('./resendEmailWorker');
-const {
-  handleCheckProgress,
-  handleGenerateReport,
-  handleGenerateArchive,
-  handleScheduledRecount,
-} = require('./convoyReportWorker');
-const { runScheduledClientPulse } = require('./clientPulseScheduler');
-const { cycle, evaluateSpatialEye, runPublicationRecovery, runPublicationBoundary } = require('./worker.intelligence');
-const { query, globalQuery } = require('../config/database');
-const guardianJobs = require('../routes/guardian');
-const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
-const scheduledJobs = require('./cloudflareScheduledJobs');
 
 async function processDeviceJob(job) {
+  const { query, globalQuery } = require('../config/database');
+  const { withOrg } = require('../utils/orgScopedDb');
+
   if (job.name === 'device:ping') {
     const { device_id, org_id } = job.data || {};
     if (!org_id || !device_id) throw new Error('device:ping missing tenant or device identity');
@@ -70,6 +57,8 @@ async function processDeviceJob(job) {
 }
 
 async function processKnoxJob(job) {
+  const { globalQuery } = require('../config/database');
+  const { withOrg } = require('../utils/orgScopedDb');
   if (job.name !== 'knox:finalize_recording') throw new Error(`Unsupported Knox job: ${job.name}`);
   const { session_id } = job.data || {};
   if (!session_id) throw new Error('Knox finalize job missing session_id');
@@ -79,7 +68,7 @@ async function processKnoxJob(job) {
   );
   const orgId = owner.rows[0]?.org_id;
   if (!orgId) throw new Error('Knox session has no tenant scope');
-  await withOrg(orgId, () => query(
+  await withOrg(orgId, (client) => client.query(
     `UPDATE knox_remote_sessions SET status = 'ended' WHERE id = $1 AND status != 'ended'`,
     [session_id]
   ));
@@ -92,57 +81,81 @@ async function processQueueJob(queueName, message) {
 
   switch (queueName) {
     case 'sonalit-gps':
-      return processGPS(job);
+      return require('./gpsWorker').processGPS(job);
+
     case 'sonalit-alert':
       if (job.name === 'alert:battery_low') {
         const { device_id, battery_pct, org_id } = job.data;
         logger.info(`Battery low alert: device ${device_id} at ${battery_pct}% for org ${org_id}`);
         return;
       }
-      return processAlert(job);
+      return require('./alertWorker').processAlert(job);
+
     case 'sonalit-notification':
-      if (job.name === 'client-pulse:run') return runScheduledClientPulse(new Date());
+      if (job.name === 'client-pulse:run') {
+        return require('./clientPulseScheduler').runScheduledClientPulse(new Date());
+      }
       if (job.name !== 'notify') throw new Error(`Unsupported notification job: ${job.name}`);
-      return processNotification(job);
+      return require('./notificationWorker').processNotification(job);
+
     case 'sonalit-email':
-      return processEmail(job);
-    case 'sonalit-convoy-report':
-      if (job.name === 'checkProgress') return handleCheckProgress(job.data);
-      if (job.name === 'generateReport') return handleGenerateReport(job.data);
+      return require('./resendEmailWorker').processEmail(job);
+
+    case 'sonalit-convoy-report': {
+      require('../utils/r2ProxyBootstrap.cjs');
+      const reports = require('./convoyReportWorker');
+      if (job.name === 'checkProgress') return reports.handleCheckProgress(job.data);
+      if (job.name === 'generateReport') return reports.handleGenerateReport(job.data);
       if (job.name === 'generatePDFReport') {
-        return handleGenerateReport({
+        return reports.handleGenerateReport({
           convoy_id: job.data.convoy_id,
           report_date: job.data.report_date || job.data.date,
           force: true,
         });
       }
-      if (job.name === 'scheduledRecount') return handleScheduledRecount();
-      if (job.name === 'convoy:eod-finalization') return scheduledJobs.runCfoEodFinalization();
+      if (job.name === 'scheduledRecount') return reports.handleScheduledRecount();
+      if (job.name === 'convoy:eod-finalization') {
+        return require('./cloudflareScheduledJobs').runCfoEodFinalization();
+      }
       throw new Error(`Unsupported convoy report job: ${job.name}`);
-    case 'sonalit-convoy-archive':
-      if (job.name === 'generateArchive') return handleGenerateArchive(job.data);
+    }
+
+    case 'sonalit-convoy-archive': {
+      require('../utils/r2ProxyBootstrap.cjs');
+      const reports = require('./convoyReportWorker');
+      if (job.name === 'generateArchive') return reports.handleGenerateArchive(job.data);
       throw new Error(`Unsupported convoy archive job: ${job.name}`);
+    }
+
     case 'sonalit-device':
-      if (job.name === 'guardian:command-expiry') return guardianJobs.runCommandExpiryJob();
-      if (job.name === 'guardian:dms-monitor') return guardianJobs.runDmsMonitorJob();
-      if (job.name === 'guardian:panic-escalation') return guardianJobs.runPanicEscalationJob();
+      if (job.name === 'guardian:command-expiry') return require('../routes/guardian').runCommandExpiryJob();
+      if (job.name === 'guardian:dms-monitor') return require('../routes/guardian').runDmsMonitorJob();
+      if (job.name === 'guardian:panic-escalation') return require('../routes/guardian').runPanicEscalationJob();
       return processDeviceJob(job);
+
     case 'sonalit-knox':
       return processKnoxJob(job);
-    case 'sonalit-intelligence':
-      if (job.name === 'system:partition-roll') return scheduledJobs.runPartitionRoll();
-      if (job.name === 'system:partition-archive') return scheduledJobs.runPartitionArchive();
-      if (job.name === 'system:risk-zone-refresh') return scheduledJobs.runRiskZoneStatsRefresh();
-      if (job.name === 'system:risk-osint') return scheduledJobs.runRiskOsintSweep();
-      if (job.name === 'system:gdpr-purge') return scheduledJobs.runGdprPurge();
-      if (job.name === 'system:sync-retention') return scheduledJobs.runSyncRetention();
-      if (job.name === 'system:sjm-daily-reports') return scheduledJobs.runSjmDailyReports();
-      if (job.name === 'system:cds-intelligence-scan') return scheduledJobs.runCdsIntelligenceScan();
-      if (job.name === 'intelligence:cycle') return cycle('cloudflare-cron');
-      if (job.name === 'intelligence:spatial') return evaluateSpatialEye('cloudflare-cron');
-      if (job.name === 'intelligence:publication-recovery') return runPublicationRecovery('cloudflare-cron');
-      if (job.name === 'intelligence:publication-boundary') return runPublicationBoundary('cloudflare-cron');
+
+    case 'sonalit-intelligence': {
+      const scheduled = require('./cloudflareScheduledJobs');
+      if (job.name === 'system:partition-roll') return scheduled.runPartitionRoll();
+      if (job.name === 'system:partition-archive') return scheduled.runPartitionArchive();
+      if (job.name === 'system:risk-zone-refresh') return scheduled.runRiskZoneStatsRefresh();
+      if (job.name === 'system:risk-osint') return scheduled.runRiskOsintSweep();
+      if (job.name === 'system:gdpr-purge') return scheduled.runGdprPurge();
+      if (job.name === 'system:sync-retention') return scheduled.runSyncRetention();
+      if (job.name === 'system:sjm-daily-reports') return scheduled.runSjmDailyReports();
+      if (job.name === 'system:cds-intelligence-scan') return scheduled.runCdsIntelligenceScan();
+
+      require('../utils/productionRiskIntelligencePatches.cjs');
+      const intelligence = require('./worker.intelligence');
+      if (job.name === 'intelligence:cycle') return intelligence.cycle('cloudflare-cron');
+      if (job.name === 'intelligence:spatial') return intelligence.evaluateSpatialEye('cloudflare-cron');
+      if (job.name === 'intelligence:publication-recovery') return intelligence.runPublicationRecovery('cloudflare-cron');
+      if (job.name === 'intelligence:publication-boundary') return intelligence.runPublicationBoundary('cloudflare-cron');
       throw new Error(`Unsupported intelligence job: ${job.name}`);
+    }
+
     default:
       throw new Error(`Unknown Sonalit queue: ${queueName}`);
   }

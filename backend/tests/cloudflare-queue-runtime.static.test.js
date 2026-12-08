@@ -1,0 +1,43 @@
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '../..');
+const read = (relative) => fs.readFileSync(path.join(ROOT, relative), 'utf8');
+
+describe('Cloudflare queue runtime CPU safety', () => {
+  test('queue consumers do not initialize the full Express app or make an internal HTTP round-trip', () => {
+    const worker = read('cloudflare/worker.mjs');
+    const start = worker.indexOf('async function processBatch');
+    const end = worker.indexOf('async function scheduled', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const batch = worker.slice(start, end);
+    expect(batch).toContain('await ensureRuntime(env, context)');
+    expect(batch).toContain('processQueueJob(batch.queue, message.body)');
+    expect(batch).not.toContain('ensureApp(');
+    expect(batch).not.toContain('handleAsNodeRequest');
+  });
+
+  test('queue processors lazy-load each queue family rather than importing all workers at module load', () => {
+    const processor = read('backend/src/workers/cloudflareQueueProcessor.js');
+    const header = processor.slice(0, processor.indexOf('async function processDeviceJob'));
+    expect(header).not.toContain('./worker.intelligence');
+    expect(header).not.toContain('../routes/guardian');
+    expect(header).not.toContain('./convoyReportWorker');
+    expect(header).toContain('../utils/logger');
+  });
+
+  test('Cloudflare Spatial Eye defaults to one resumable convoy and one worker at a time', () => {
+    const intelligence = read('backend/src/workers/worker.intelligence.js');
+    expect(intelligence).toContain('(isCloudflareRuntime ? 1 : 25)');
+    expect(intelligence).toContain('(isCloudflareRuntime ? 1 : 3)');
+    expect(intelligence).toContain('maxEntitiesPerLayer: isCloudflareRuntime ? 40 : 100');
+    expect(intelligence.split('const isCloudflareRuntime =').length - 1).toBe(1);
+    expect(intelligence).toContain('INTEL_PUBLICATION_PDF_BATCH||(isCloudflareRuntime ? 1 : 8)');
+  });
+
+  test('Cloudflare intelligence queue consumes one message per invocation', () => {
+    const wrangler = read('wrangler.toml');
+    expect(wrangler).toMatch(/\[\[queues\.consumers\]\]\s*queue = "sonalit-intelligence"\s*max_batch_size = 1/);
+  });
+});

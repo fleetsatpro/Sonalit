@@ -53,12 +53,14 @@ export class SonalitSecrets extends DurableObject {
   }
 }
 
+const ensureSharedRuntime = createSharedInitializer();
 const ensureSharedApp = createSharedInitializer();
-function ensureApp(env, context) {
+
+function ensureRuntime(env, context) {
   if (!env.DATABASE_URL) {
     return Promise.reject(new Error("DATABASE_URL secret is not configured"));
   }
-  return ensureSharedApp(async () => {
+  return ensureSharedRuntime(async () => {
     // These three values are identity/control-plane credentials from the
     // existing deployment. Never replace them with new random keys: doing so
     // would invalidate sessions or break the realtime control plane.
@@ -162,7 +164,19 @@ function ensureApp(env, context) {
       CLOUDFLARE_WORKERS: "true",
       RUNTIME_PROVIDER: "cloudflare-workers",
     });
+    return true;
+  }, context);
+}
 
+function ensureApp(env, context) {
+  if (!env.DATABASE_URL) {
+    return Promise.reject(new Error("DATABASE_URL secret is not configured"));
+  }
+  return ensureSharedApp(async () => {
+    // HTTP/API traffic needs the Express application; queue consumers do not.
+    // Runtime environment setup is shared, but app startup is an independent
+    // initializer so queue processing never pays the cost of loading every API route.
+    await ensureRuntime(env, context);
     await import("../backend/src/utils/standbyBootstrap.js");
     await import("../backend/src/utils/runtimeFenceBootstrap.js");
     await import("../backend/src/utils/runtimeDiagnosticsBootstrap.js");
@@ -466,25 +480,35 @@ async function processBatch(batch, env, context) {
     for (const message of batch.messages) message.retry({ delaySeconds: 60 });
     return;
   }
-  const secret = await getSecret(env, "QUEUE_INGEST_SECRET");
-  await ensureApp(env, context);
+
+  // Queue events need the configured database/secrets/realtime/R2 runtime, not
+  // the Express server and its complete route tree. Keep this path deliberately
+  // small so a Free-plan CPU budget is spent on the job rather than API startup.
+  let processQueueJob;
+  try {
+    await ensureRuntime(env, context);
+    const loaded = await import("../backend/src/workers/cloudflareQueueProcessor.js");
+    processQueueJob = loaded.processQueueJob || loaded.default?.processQueueJob;
+    if (typeof processQueueJob !== "function") {
+      throw new Error("Cloudflare queue processor export is unavailable");
+    }
+  } catch (error) {
+    console.error("[Sonalit] Queue runtime initialization failed", batch.queue, error?.stack || error);
+    for (const message of batch.messages) message.retry({ delaySeconds: 60 });
+    return;
+  }
+
   for (const message of batch.messages) {
     try {
-      const response = await handleAsNodeRequest(API_PORT, new Request("http://sonalit.internal/internal/queue/process", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-sonalit-internal-key": secret },
-        body: JSON.stringify({ queue: batch.queue, job: message.body }),
-      }));
-      if (response.ok) {
-        await response.body?.cancel();
-        message.ack();
-      } else {
-        const detail = await response.text().catch(() => "");
-        console.error("Sonalit queue job failed", batch.queue, message.id, response.status, detail.slice(0, 500));
-        message.retry({ delaySeconds: Math.min(300, 5 * (2 ** Math.max(0, message.attempts - 1))) });
-      }
+      await processQueueJob(batch.queue, message.body);
+      message.ack();
     } catch (error) {
-      console.error("Sonalit queue delivery failed", batch.queue, message.id, error);
+      console.error("[Sonalit] Queue job processing failed", {
+        queue: batch.queue,
+        messageId: message.id,
+        jobName: message.body?.name || null,
+        error: String(error?.stack || error?.message || error).slice(0, 2000),
+      });
       message.retry({ delaySeconds: Math.min(300, 5 * (2 ** Math.max(0, message.attempts - 1))) });
     }
   }
