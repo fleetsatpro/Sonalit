@@ -5,6 +5,10 @@
 -- but an absent/empty app.current_org_id now becomes NULL and matches no rows
 -- rather than raising PostgreSQL SQLSTATE 22P02.
 
+-- Fail fast rather than holding long DDL locks on busy tenant tables.
+SET LOCAL lock_timeout = '8s';
+SET LOCAL statement_timeout = '120s';
+
 CREATE OR REPLACE FUNCTION public.sonalit_lookup_user_for_auth(p_user_id uuid)
 RETURNS TABLE(id uuid, email character varying, name character varying, role character varying, status character varying, org_id uuid)
 LANGUAGE sql
