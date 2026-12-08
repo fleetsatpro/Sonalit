@@ -845,7 +845,7 @@ if (!isStandbyRuntime && isFenceActive() && process.env.ENABLE_INPROCESS_WORKERS
 }
 
 // ─── Convoy report worker — default-on, independent of the gate above ───────
-// This repo's Railway config (root railway.json, backend/nixpacks.toml,
+// Runtime deployment descriptors are maintained separately from application startup; 
 // Dockerfile) all deploy a single `npm start` service with no separate
 // worker process/service defined anywhere. That means the convoyReport
 // BullMQ queue's jobs (checkProgress, generateReport, scheduledRecount) were
