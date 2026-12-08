@@ -3,6 +3,8 @@ const { withOrg } = require('../utils/orgScopedDb');
 const { attachOrgDb } = require('../utils/orgScopedDb');
 const { authenticate, authorize } = require('./auth');
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const PDF_CAPABILITY_COOKIE = 'sonalit_pdf_capability';
 const PDF_CAPABILITY_PATH = '/api/v1/admin/communications/publications';
 const PDF_CAPABILITY_MAX_AGE_MS = 10 * 60 * 1000;
@@ -40,7 +42,7 @@ async function authenticatePublicationPdfCapability(req, res, next) {
     const decoded = jwt.verify(raw, process.env.JWT_SECRET, { audience: 'publication-pdf' });
     const userId = String(decoded.sub || '');
     const orgId = String(decoded.org_id || '');
-    if (!userId || !orgId) return res.status(401).json({ error: 'Invalid PDF capability' });
+    if (!UUID_RE.test(userId) || !UUID_RE.test(orgId)) return res.status(401).json({ error: 'Invalid PDF capability' });
 
     const result = await withOrg(orgId, (client) => client.query(
       'SELECT id, email, name, role, status, org_id FROM users WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL',
