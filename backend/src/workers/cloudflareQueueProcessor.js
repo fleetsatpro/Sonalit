@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const logger = require('../utils/logger');
 
 async function processDeviceJob(job) {
@@ -75,7 +76,76 @@ async function processKnoxJob(job) {
   logger.info(`Knox session ${session_id} finalized`);
 }
 
-async function processQueueJob(queueName, message) {
+const INTELLIGENCE_TENANT_STAGES = ['news-mesh', 'collection', 'fusion', 'regional', 'agents', 'enrichment'];
+
+async function dispatchIntelligenceCycle(env) {
+  const queue = env?.INTELLIGENCE_QUEUE;
+  if (!queue || typeof queue.sendBatch !== 'function') throw new Error('Intelligence queue producer is unavailable');
+  const { globalQuery } = require('../config/database');
+  const { rows } = await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');
+  const orgIds = [...new Set((rows || []).map(row => String(row.org_id || '').trim()).filter(Boolean))];
+  if (!orgIds.length) return { organizations: 0, dispatched: 0 };
+  const messages = orgIds.map(orgId => ({
+    body: {
+      id: crypto.randomUUID(),
+      name: 'intelligence:tenant-cycle',
+      data: { org_id: orgId, stage: INTELLIGENCE_TENANT_STAGES[0], stage_index: 0 },
+      enqueuedAt: new Date().toISOString(),
+    },
+    contentType: 'json',
+  }));
+  for (let offset = 0; offset < messages.length; offset += 100) {
+    await queue.sendBatch(messages.slice(offset, offset + 100));
+  }
+  logger.info(`Intelligence cycle dispatched tenant pipelines: organisations=${orgIds.length}, stages_per_org=${INTELLIGENCE_TENANT_STAGES.length}`);
+  return { organizations: orgIds.length, dispatched: messages.length };
+}
+
+async function processIntelligenceTenantStage(job, env) {
+  const orgId = String(job.data?.org_id || '').trim();
+  const stage = String(job.data?.stage || '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(orgId)) throw new Error('Intelligence tenant stage requires a valid org_id');
+  const stageIndex = INTELLIGENCE_TENANT_STAGES.indexOf(stage);
+  if (stageIndex < 0) throw new Error(`Unsupported intelligence tenant stage: ${stage}`);
+
+  switch (stage) {
+    case 'news-mesh':
+      await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
+        require('../utils/intelligenceNewsMesh').collectForOrg(orgId));
+      break;
+    case 'collection':
+      await require('../utils/collectionFabric').collectForOrg(orgId);
+      break;
+    case 'fusion':
+      await require('../utils/tenantContext').runWithOrgContext(orgId, () =>
+        require('../utils/intelligenceFusionRuntime').fuseOrg(orgId, { skipExtendedProviders: true }));
+      break;
+    case 'regional':
+      await require('../utils/regionalIncidentFabric').runRegionalIncidentSweep(orgId);
+      break;
+    case 'agents':
+      await require('../utils/intelligenceAgents').runIntelligenceAgents({ orgIds: [orgId], includePublications: false });
+      break;
+    case 'enrichment':
+      await require('../utils/intelligenceAdvancedRuntime').enrichOrg(orgId);
+      break;
+  }
+
+  const nextIndex = stageIndex + 1;
+  if (nextIndex < INTELLIGENCE_TENANT_STAGES.length) {
+    const queue = env?.INTELLIGENCE_QUEUE;
+    if (!queue || typeof queue.send !== 'function') throw new Error('Intelligence queue producer is unavailable for next stage');
+    await queue.send({
+      id: crypto.randomUUID(),
+      name: 'intelligence:tenant-cycle',
+      data: { org_id: orgId, stage: INTELLIGENCE_TENANT_STAGES[nextIndex], stage_index: nextIndex },
+      enqueuedAt: new Date().toISOString(),
+    }, { contentType: 'json' });
+  }
+  return { org_id: orgId, stage, next_stage: INTELLIGENCE_TENANT_STAGES[nextIndex] || null };
+}
+
+async function processQueueJob(queueName, message, env = {}) {
   if (!message || typeof message.name !== 'string') throw new Error('Invalid queue job envelope');
   const job = { id: message.id || null, name: message.name, data: message.data || {} };
 
@@ -149,7 +219,8 @@ async function processQueueJob(queueName, message) {
 
       require('../utils/productionRiskIntelligencePatches.cjs');
       const intelligence = require('./worker.intelligence');
-      if (job.name === 'intelligence:cycle') return intelligence.cycle('cloudflare-cron');
+      if (job.name === 'intelligence:cycle') return dispatchIntelligenceCycle(env);
+      if (job.name === 'intelligence:tenant-cycle') return processIntelligenceTenantStage(job, env);
       if (job.name === 'intelligence:spatial') return intelligence.evaluateSpatialEye('cloudflare-cron');
       if (job.name === 'intelligence:publication-recovery') return intelligence.runPublicationRecovery('cloudflare-cron');
       if (job.name === 'intelligence:publication-boundary') return intelligence.runPublicationBoundary('cloudflare-cron');
@@ -161,4 +232,4 @@ async function processQueueJob(queueName, message) {
   }
 }
 
-module.exports = { processQueueJob };
+module.exports = { processQueueJob, dispatchIntelligenceCycle, processIntelligenceTenantStage };
