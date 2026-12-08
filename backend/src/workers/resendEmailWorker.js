@@ -28,85 +28,93 @@ async function processEmail(job) {
 }
 
 async function resolvePanicContext(panicId) {
-  // Resolve event tenant first; subsequent relationship lookups are constrained to it.
-  const result = await globalQuery(`
-    SELECT
-      p.id, p.org_id AS panic_org_id, p.device_id, p.lat, p.lng, p.message, p.created_at,
-      d.name AS device_name, d.org_id AS device_org_id, d.client_id AS device_client_id,
-      d.assignment_type, d.assignment_id, d.convoy_code,
-      v.id AS vehicle_id, v.registration AS vehicle_registration, v.client_id AS vehicle_client_id,
-      v.org_id AS vehicle_org_id, v.region AS vehicle_region, v.assigned_convoy_id,
-      COALESCE(c.id, cfo_c.id) AS convoy_id,
-      COALESCE(c.name, cfo_c.name) AS convoy_name,
-      COALESCE(c.region, cfo_c.region) AS convoy_region,
-      COALESCE(c.status, cfo_c.status) AS convoy_status,
-      COALESCE(c.route_origin, cfo_c.route_origin) AS route_origin,
-      COALESCE(c.route_destination, cfo_c.route_destination) AS route_destination,
-      COALESCE(c.client_id, cfo_c.client_id) AS convoy_client_id
-    FROM panic_events p
-    LEFT JOIN guardian_devices d
-      ON d.id=p.device_id AND d.org_id=p.org_id AND d.deleted_at IS NULL
-    LEFT JOIN vehicles v
-      ON v.id=d.assignment_id
-     AND lower(COALESCE(d.assignment_type,'')) IN ('vehicle','fleet_vehicle')
-     AND v.org_id=p.org_id
-     AND v.deleted_at IS NULL
-    LEFT JOIN convoys c
-      ON c.id=v.assigned_convoy_id AND c.org_id=p.org_id AND c.deleted_at IS NULL
-    LEFT JOIN LATERAL (
-      SELECT c2.id, c2.name, c2.region, c2.status, c2.route_origin, c2.route_destination, c2.client_id
-      FROM convoy_cfos cc
-      JOIN convoys c2 ON c2.id=cc.convoy_id AND c2.org_id=p.org_id AND c2.deleted_at IS NULL
-      WHERE (
-        cc.guardian_device_id=d.id
-        OR (
-          lower(COALESCE(d.assignment_type,'')) = 'user'
-          AND cc.cfo_user_id=d.assignment_id
+  // Resolve only the tenant identifier with the narrow SECURITY DEFINER
+  // lookup, then read the joined operational record under that tenant's RLS.
+  const owner = await globalQuery(
+    'SELECT public.sonalit_resolve_org_id($1,$2) AS org_id',
+    ['panic_event', panicId],
+  );
+  const orgId = owner.rows[0]?.org_id;
+  if (!orgId) return null;
+
+  return withOrg(orgId, async () => {
+    const result = await query(`
+      SELECT
+        p.id, p.org_id AS panic_org_id, p.device_id, p.lat, p.lng, p.message, p.created_at,
+        d.name AS device_name, d.org_id AS device_org_id, d.client_id AS device_client_id,
+        d.assignment_type, d.assignment_id, d.convoy_code,
+        v.id AS vehicle_id, v.registration AS vehicle_registration, v.client_id AS vehicle_client_id,
+        v.org_id AS vehicle_org_id, v.region AS vehicle_region, v.assigned_convoy_id,
+        COALESCE(c.id, cfo_c.id) AS convoy_id,
+        COALESCE(c.name, cfo_c.name) AS convoy_name,
+        COALESCE(c.region, cfo_c.region) AS convoy_region,
+        COALESCE(c.status, cfo_c.status) AS convoy_status,
+        COALESCE(c.route_origin, cfo_c.route_origin) AS route_origin,
+        COALESCE(c.route_destination, cfo_c.route_destination) AS route_destination,
+        COALESCE(c.client_id, cfo_c.client_id) AS convoy_client_id
+      FROM panic_events p
+      LEFT JOIN guardian_devices d
+        ON d.id=p.device_id AND d.org_id=p.org_id AND d.deleted_at IS NULL
+      LEFT JOIN vehicles v
+        ON v.id=d.assignment_id
+       AND lower(COALESCE(d.assignment_type,'')) IN ('vehicle','fleet_vehicle')
+       AND v.org_id=p.org_id
+       AND v.deleted_at IS NULL
+      LEFT JOIN convoys c
+        ON c.id=v.assigned_convoy_id AND c.org_id=p.org_id AND c.deleted_at IS NULL
+      LEFT JOIN LATERAL (
+        SELECT c2.id, c2.name, c2.region, c2.status, c2.route_origin, c2.route_destination, c2.client_id
+        FROM convoy_cfos cc
+        JOIN convoys c2 ON c2.id=cc.convoy_id AND c2.org_id=p.org_id AND c2.deleted_at IS NULL
+        WHERE (
+          cc.guardian_device_id=d.id
+          OR (
+            lower(COALESCE(d.assignment_type,'')) = 'user'
+            AND cc.cfo_user_id=d.assignment_id
+          )
         )
-      )
-        AND c2.status IN ('active','planned')
-      ORDER BY
-        CASE WHEN c2.status='active' THEN 0 ELSE 1 END,
-        CASE WHEN cc.guardian_device_id=d.id THEN 0 ELSE 1 END,
-        c2.updated_at DESC
-      LIMIT 1
-    ) cfo_c ON true
-    WHERE p.id=$1
-    LIMIT 1`, [panicId]);
+          AND c2.status IN ('active','planned')
+        ORDER BY
+          CASE WHEN c2.status='active' THEN 0 ELSE 1 END,
+          CASE WHEN cc.guardian_device_id=d.id THEN 0 ELSE 1 END,
+          c2.updated_at DESC
+        LIMIT 1
+      ) cfo_c ON true
+      WHERE p.id=$1 AND p.org_id=$2
+      LIMIT 1`, [panicId, orgId]);
 
-  if (!result.rows.length || !result.rows[0].panic_org_id) return null;
-  const event = result.rows[0];
+    if (!result.rows.length || !result.rows[0].panic_org_id) return null;
+    const event = result.rows[0];
 
-  if (!event.convoy_id && event.vehicle_id) {
-    const assignment = await globalQuery(`
-      SELECT c.id, c.name, c.region, c.status, c.route_origin, c.route_destination, c.client_id
-      FROM convoy_assignments ca
-      JOIN convoys c ON c.id=ca.convoy_id
-      WHERE ca.vehicle_id=$1
-        AND c.org_id=$2
-        AND c.deleted_at IS NULL
-        AND c.status IN ('active','planned')
-      ORDER BY CASE WHEN c.status='active' THEN 0 ELSE 1 END, c.updated_at DESC
-      LIMIT 1`, [event.vehicle_id, event.panic_org_id]);
-    if (assignment.rows.length) {
-      const convoy = assignment.rows[0];
-      event.convoy_id = convoy.id;
-      event.convoy_name = convoy.name;
-      event.convoy_region = convoy.region;
-      event.convoy_status = convoy.status;
-      event.route_origin = convoy.route_origin;
-      event.route_destination = convoy.route_destination;
-      event.convoy_client_id = convoy.client_id;
+    if (!event.convoy_id && event.vehicle_id) {
+      const assignment = await query(`
+        SELECT c.id, c.name, c.region, c.status, c.route_origin, c.route_destination, c.client_id
+          FROM convoy_assignments ca
+          JOIN convoys c ON c.id=ca.convoy_id AND c.org_id=$2
+         WHERE ca.vehicle_id=$1
+           AND c.deleted_at IS NULL
+           AND c.status IN ('active','planned')
+         ORDER BY CASE WHEN c.status='active' THEN 0 ELSE 1 END, c.updated_at DESC
+         LIMIT 1`, [event.vehicle_id, orgId]);
+      if (assignment.rows.length) {
+        const convoy = assignment.rows[0];
+        event.convoy_id = convoy.id;
+        event.convoy_name = convoy.name;
+        event.convoy_region = convoy.region;
+        event.convoy_status = convoy.status;
+        event.route_origin = convoy.route_origin;
+        event.route_destination = convoy.route_destination;
+        event.convoy_client_id = convoy.client_id;
+      }
     }
-  }
 
-  event.client_id = event.device_client_id || event.vehicle_client_id || event.convoy_client_id || null;
-  event.org_id = event.panic_org_id || event.device_org_id || event.vehicle_org_id;
-  event.vehicle_display = event.vehicle_registration || event.device_name || event.device_id;
-  event.region = event.convoy_region || event.vehicle_region || 'Unknown';
-  return event;
+    event.client_id = event.device_client_id || event.vehicle_client_id || event.convoy_client_id || null;
+    event.org_id = event.panic_org_id || event.device_org_id || event.vehicle_org_id;
+    event.vehicle_display = event.vehicle_registration || event.device_name || event.device_id;
+    event.region = event.convoy_region || event.vehicle_region || 'Unknown';
+    return event;
+  });
 }
-
 async function dispatchPanicEmail(panicId) {
   const event = await resolvePanicContext(panicId); if (!event || !event.org_id) { logger.warn(`Panic email skipped: event=${panicId} missing event/org`); return { queued: 0, reason: 'missing_event_or_org' }; }
   return withOrg(event.org_id, async () => {
@@ -130,7 +138,7 @@ async function dispatchPanicEmail(panicId) {
   logger.warn(`Panic email dispatched: event=${panicId} queued=${result.queued} duplicate=${result.duplicate} recipients=${recipients.rows.length} client=${event.client_id || 'unassigned'} convoy=${event.convoy_id || event.convoy_code || 'none'} region=${event.region}`); return result;
   });
 }
-async function backfillRecentPanics() { const recent = await globalQuery(`SELECT p.id FROM panic_events p WHERE p.created_at >= NOW() - INTERVAL '24 hours' AND NOT EXISTS (SELECT 1 FROM email_notifications e WHERE e.entity_id=p.id AND e.notification_type='security_incident') ORDER BY p.created_at DESC LIMIT 50`); for (const row of recent.rows) { try { await dispatchPanicEmail(row.id); } catch (err) { logger.error(`Panic email backfill failed: event=${row.id} error=${err.message}`); } } if (recent.rows.length) logger.warn(`Panic email backfill processed ${recent.rows.length} recent event(s)`); }
+async function backfillRecentPanics() { const { rows: orgs = [] } = await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id'); const recent = []; for (const { org_id: orgId } of orgs) { if (!orgId || recent.length >= 50) break; const rows = await withOrg(orgId, () => query(`SELECT p.id FROM panic_events p WHERE p.org_id=$1 AND p.created_at >= NOW() - INTERVAL '24 hours' AND NOT EXISTS (SELECT 1 FROM email_notifications e WHERE e.org_id=$1 AND e.entity_id=p.id AND e.notification_type='security_incident') ORDER BY p.created_at DESC LIMIT $2`, [orgId, 50-recent.length])); recent.push(...(rows.rows || [])); } for (const row of recent) { try { await dispatchPanicEmail(row.id); } catch (err) { logger.error(`Panic email backfill failed: event=${row.id} error=${err.message}`); } } if (recent.length) logger.warn(`Panic email backfill processed ${recent.length} recent event(s)`); }
 async function startPanicEmailBridge() { const client = await pool.connect(); await client.query('LISTEN sonalit_panic'); logger.info('Panic email bridge ready: LISTEN sonalit_panic'); client.on('notification', async (msg) => { if (msg.channel !== 'sonalit_panic') return; try { const payload = JSON.parse(msg.payload || '{}'); if (!payload.id) return; await dispatchPanicEmail(payload.id); } catch (err) { logger.error(`Panic email bridge failed: ${err.message}`); } }); client.on('error', (err) => logger.error(`Panic email bridge PostgreSQL error: ${err.message}`)); await backfillRecentPanics(); }
 function startResendEmailWorker() { const concurrency = Number(process.env.RESEND_EMAIL_CONCURRENCY) || 5; const worker = new Worker('email', processEmail, { connection: redisConnection(), concurrency }); logger.info(`Resend email worker starting: queue=email concurrency=${concurrency} from=${FROM}`); worker.on('ready', () => logger.info('Resend email worker ready: Redis connection established')); worker.on('completed', job => logger.info(`Resend email job ${job.id} completed`)); worker.on('failed', (job, err) => logger.error(`Resend email job ${job?.id} failed: ${err.message}`)); worker.on('error', err => logger.error(`Resend email worker error: ${err.message}`)); startPanicEmailBridge().catch(err => logger.error(`Panic email bridge startup failed: ${err.message}`)); return worker; }
 module.exports = { startResendEmailWorker, processEmail, dispatchPanicEmail, resolvePanicContext };
