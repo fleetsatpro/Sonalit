@@ -114,5 +114,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "recovery/guardian-deps-security-20261208": false
+    }
+  }
 }
