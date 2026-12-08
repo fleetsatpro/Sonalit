@@ -291,11 +291,15 @@ BEGIN
     JOIN pg_namespace AS n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public'
       AND (
-        COALESCE(pg_get_expr(p.polqual, p.polrelid), '')
-          LIKE '%(current_setting(''app.current_org_id''::text, true))::uuid%'
+        strpos(
+          COALESCE(pg_get_expr(p.polqual, p.polrelid), ''),
+          '(current_setting(''app.current_org_id''::text, true))::uuid'
+        ) > 0
         OR
-        COALESCE(pg_get_expr(p.polwithcheck, p.polrelid), '')
-          LIKE '%(current_setting(''app.current_org_id''::text, true))::uuid%'
+        strpos(
+          COALESCE(pg_get_expr(p.polwithcheck, p.polrelid), ''),
+          '(current_setting(''app.current_org_id''::text, true))::uuid'
+        ) > 0
       )
   LOOP
     using_expr := policy_row.using_expression;
