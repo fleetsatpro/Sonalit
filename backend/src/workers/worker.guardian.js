@@ -65,6 +65,13 @@ function startGuardianWorkers() {
             rule: rule.rows[0],
             logger,
             notifyAdmins: async ({ alertId, orgId, severity }) => {
+              const existingNotification = await query(
+                `SELECT id FROM email_notifications
+                  WHERE org_id=$1 AND entity_type='alert' AND entity_id=$2
+                  LIMIT 1`,
+                [orgId, alertId]
+              );
+              if (existingNotification.rows.length) return { queued: false, existing: true };
               const { notificationQueue } = getQueues();
               if (!notificationQueue) throw new Error('Guardian admin notification queue is unavailable');
               await notificationQueue.add('notify', { alertId, severity, org_id: orgId }, {
