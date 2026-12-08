@@ -13,7 +13,8 @@ describe('Cloudflare queue runtime CPU safety', () => {
     expect(end).toBeGreaterThan(start);
     const batch = worker.slice(start, end);
     expect(batch).toContain('await ensureRuntime(env, context)');
-    expect(batch).toContain('processQueueJob(batch.queue, message.body)');
+    expect(batch).toContain('processQueueJob(batch.queue, message.body, env)');
+    expect(batch).toContain('for (const message of batch.messages)');
     expect(batch).not.toContain('ensureApp(');
     expect(batch).not.toContain('handleAsNodeRequest');
   });
