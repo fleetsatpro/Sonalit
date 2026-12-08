@@ -801,19 +801,28 @@ router.post('/recover', enrollLimiter, async (req, res, next) => {
     // Android ID is not a secret. It is therefore never sufficient to recover
     // a device token on its own. The operator badge provides the tenant context,
     // and the device must currently belong to that exact officer.
-    const officerResult = await globalQuery(
+    const officerCandidates = await globalQuery(
+      'SELECT id, org_id FROM public.sonalit_lookup_field_officer_badge($1, NULL)',
+      [operator_code.trim()],
+    );
+    if (officerCandidates.rows.length !== 1) {
+      return res.status(404).json({ error: 'unknown_device' });
+    }
+    const officerResult = await scopedQuery(
+      officerCandidates.rows[0].org_id,
       `SELECT id, org_id, device_id
          FROM field_officers
-        WHERE badge_number = $1
+        WHERE id = $1 AND org_id = $2
         LIMIT 1`,
-      [operator_code.trim()],
+      [officerCandidates.rows[0].id, officerCandidates.rows[0].org_id],
     );
     const officer = officerResult.rows[0];
     if (!officer?.org_id || !officer.device_id) {
       return res.status(404).json({ error: 'unknown_device' });
     }
 
-    const result = await globalQuery(
+    const result = await scopedQuery(
+      officer.org_id,
       `SELECT id, token, status, org_id, enrolled_at
          FROM guardian_devices
         WHERE id = $1
