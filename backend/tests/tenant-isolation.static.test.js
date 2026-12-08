@@ -585,10 +585,10 @@ describe('tenant isolation regression guards', () => {
     const mesh = fs.readFileSync(path.join(__dirname, '../src/utils/intelligenceNewsMesh.js'), 'utf8');
     const wrangler = fs.readFileSync(path.join(__dirname, '../../wrangler.toml'), 'utf8');
 
-    expect(regional).toContain("rotateSources(EA_CODES,isCloudflareRuntime?2:EA_CODES.length,'x')");
-    expect(regional).toContain("rotateSources(RSS_FEEDS,isCloudflareRuntime?6:RSS_FEEDS.length,'rss')");
-    expect(regional).toContain("rotateSources(channels,isCloudflareRuntime?2:40,'telegram')");
-    expect(regional).toContain("isCloudflareRuntime?2:30,'whatsapp'");
+    expect(regional).toContain("rotateSources(EA_CODES,isCloudflareRuntime?1:EA_CODES.length,'x')");
+    expect(regional).toContain("rotateSources(RSS_FEEDS,isCloudflareRuntime?1:RSS_FEEDS.length,'rss')");
+    expect(regional).toContain("rotateSources(channels,isCloudflareRuntime?1:40,'telegram')");
+    expect(regional).toContain("isCloudflareRuntime?1:30,'whatsapp'");
     expect(collection).toContain("rotateProviders(defaultRssFeeds(),isCloudflareRuntime?1:3,'default-rss')");
     expect(collection).toContain("rotateProviders(Array.isArray(pages)?pages:[],isCloudflareRuntime?1:20,'facebook-pages')");
     expect(collection).toContain("isCloudflareRuntime?2:30,'configured-rss'");
@@ -602,6 +602,29 @@ describe('tenant isolation regression guards', () => {
 
     const consumer = wrangler.slice(wrangler.indexOf('queue = "sonalit-intelligence"'));
     expect(consumer).toContain('max_batch_size = 1');
+  });
+
+
+  test('Cloudflare intelligence jobs run as bounded tenant-scoped queue stages', () => {
+    const processor = fs.readFileSync(path.join(__dirname, '../src/workers/cloudflareQueueProcessor.js'), 'utf8');
+    const worker = fs.readFileSync(path.join(__dirname, '../../cloudflare/worker.mjs'), 'utf8');
+    const fusion = fs.readFileSync(path.join(__dirname, '../src/utils/intelligenceFusionRuntime.js'), 'utf8');
+    const advanced = fs.readFileSync(path.join(__dirname, '../src/utils/intelligenceAdvancedRuntime.js'), 'utf8');
+    const providers = fs.readFileSync(path.join(__dirname, '../src/utils/intelligenceExtendedProviders.js'), 'utf8');
+
+    expect(processor).toContain("['news-mesh', 'collection', 'extended', 'fusion', 'regional', 'agents', 'enrichment']");
+    expect(processor).toContain('processQueueJob(queueName, message, env = {})');
+    expect(processor).toContain("name: 'intelligence:tenant-cycle'");
+    expect(processor).toContain('runWithOrgContext(orgId, () =>');
+    expect(processor).toContain("fuseOrg(orgId, { skipExtendedProviders: true })");
+    expect(processor).toContain('Intelligence enrichment failed for tenant');
+    expect(worker).toContain('await processQueueJob(batch.queue, message.body, env);');
+
+    expect(fusion).toContain('options.skipExtendedProviders?[]:await collectExtendedProviders(orgId)');
+    expect(fusion).toContain('LIMIT $2');
+    expect(fusion).toContain('groups_processed:selectedGroups.length');
+    expect(advanced).toContain('IS_CLOUDFLARE_RUNTIME?2:800');
+    expect(providers).toContain('const batchSize = 1;');
   });
 
 
