@@ -252,7 +252,7 @@ jobs:
             --header "Sec-WebSocket-Version: 13" \
             --header "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
             --header "Origin: https://sonalit.com" \
-            https://rt.sonalit.com/connection/websocket
+            https://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket
           curl_status="$?"
           set -e
           status_line="$(head -n 1 "$headers" | tr -d '\r')"
