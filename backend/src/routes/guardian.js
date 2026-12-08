@@ -1077,7 +1077,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'enrollment_code is required for tenant-scoped enrollment' });
     }
 
-    const credential = await scopedQuery(orgId, 
+    const credential = await globalQuery(
       'SELECT id, org_id FROM public.sonalit_lookup_enrollment_code($1, NULL)',
       [enrollment_code.trim().toUpperCase()],
     );
