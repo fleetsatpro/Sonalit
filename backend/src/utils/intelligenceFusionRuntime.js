@@ -4,6 +4,7 @@ const logger = require('./logger');
 const { buildExtendedAdapters } = require('./intelligenceExtendedProviders');
 const { plainText, incidentCategory, assessIncidentSeverity, securityRelevance, independentSourceKey } = require('./intelligenceTriage');
 
+const IS_CLOUDFLARE_RUNTIME = process.env.CLOUDFLARE_WORKERS === 'true' || process.env.RUNTIME_PROVIDER === 'cloudflare-workers' || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
 const SEVERITY_RANK={low:1,moderate:2,high:3,critical:4};
 function clamp(v,min=0,max=100){return Math.max(min,Math.min(max,Number(v)||0));}
 function normalizeTitle(v){return plainText(v,1000).toLowerCase().replace(/https?:\/\/\S+/g,'').replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim().slice(0,180);}
@@ -58,8 +59,15 @@ async function linkObservations(eventId,observations,latest){if(!observations.le
 
 async function recordQuality(orgId,eventId,severity,confidence,quality,contradiction,velocity,sourceCount,observationCount,drivers){await query(`INSERT INTO intel_event_quality_history (org_id,event_id,severity,confidence,quality_score,contradiction_score,risk_velocity,source_count,observation_count,drivers) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,[orgId,eventId,severity,confidence,quality,contradiction,velocity,sourceCount,observationCount,JSON.stringify(drivers)]).catch(e=>logger.warn(`Intelligence quality history write failed: ${e.message}`));}
 
-async function fuseOrg(orgId){const extended=await collectExtendedProviders(orgId);const {rows}=await query(`SELECT io.*,s.reliability,s.provider FROM intel_observations io LEFT JOIN intel_sources s ON s.id=io.source_id WHERE io.org_id=$1 AND io.observed_at>=now()-interval '48 hours' ORDER BY io.observed_at DESC LIMIT 5000`,[orgId]);const groups=new Map();for(const o of rows){if(!o.country_code)continue;const key=`${o.country_code}:${normalizeTitle(o.title||o.body)}`;if(!key.split(':')[1])continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);}let created=0,linked=0,contradictions=0;
- for(const observations of groups.values()){
+async function fuseOrg(orgId, options={}){const extended=options.skipExtendedProviders?[]:await collectExtendedProviders(orgId);const observationLimit=IS_CLOUDFLARE_RUNTIME?1200:5000;const {rows}=await query(`SELECT io.*,s.reliability,s.provider FROM intel_observations io LEFT JOIN intel_sources s ON s.id=io.source_id WHERE io.org_id=$1 AND io.observed_at>=now()-interval '48 hours' ORDER BY io.observed_at DESC LIMIT $2`,[orgId,observationLimit]);const groups=new Map();for(const o of rows){if(!o.country_code)continue;const key=`${o.country_code}:${normalizeTitle(o.title||o.body)}`;if(!key.split(':')[1])continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);}let created=0,linked=0,contradictions=0;
+ const allGroups=[...groups.values()];
+ const maxGroups=IS_CLOUDFLARE_RUNTIME?4:allGroups.length;
+ const bucket=Math.floor(Date.now()/(30*60*1000));
+ const start=IS_CLOUDFLARE_RUNTIME&&allGroups.length?((bucket*maxGroups)%allGroups.length):0;
+ const selectedGroups=IS_CLOUDFLARE_RUNTIME&&allGroups.length
+   ? Array.from({length:Math.min(maxGroups,allGroups.length)},(_,offset)=>allGroups[(start+offset)%allGroups.length])
+   : allGroups;
+ for(const observations of selectedGroups){
   const relevances=observations.map(o=>{const text=plainText((o.title||'')+' '+(o.body||''),12000);return securityRelevance(incidentCategory(text),text)});
   const eligibleObservations=observations.filter((_,index)=>relevances[index]!=='not_security_relevant');
   const securityEligible=eligibleObservations.length>0;
@@ -82,9 +90,9 @@ async function fuseOrg(orgId){const extended=await collectExtendedProviders(orgI
    continue;
   }
   if(!eventId){const r=await query(`INSERT INTO intel_events (org_id,event_type,title,summary,status,severity,confidence,country_code,first_seen_at,last_seen_at,risk_velocity,indicators,assessment,quality_score,contradiction_score,source_count,observation_count,manipulation_score) VALUES ($1,'fused_osint',$2,$3,'fused',$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,[orgId,title,summary,severity,confidence,relevantLatest.country_code,relevantLatest.observed_at,velocity,JSON.stringify(drivers),JSON.stringify(eventAssessment),quality,contradictionScore,sourceCount,eligibleObservations.length,manipulation]);eventId=r.rows[0].id;created++;}
-  else await query(`UPDATE intel_events SET title=$2,summary=$3,severity=$4,confidence=$5,last_seen_at=GREATEST(last_seen_at,$6),status='fused',risk_velocity=$7,quality_score=$8,contradiction_score=$9,source_count=$10,observation_count=$11,manipulation_score=$12,indicators=$13,assessment=$14,updated_at=now() WHERE id=$1 AND status='fused' AND COALESCE(assessment->>'verification_state','unverified')='unverified' AND COALESCE(assessment->>'analyst_override','false')<>'true' AND COALESCE(assessment->>'severity_locked','false')<>'true`,[eventId,title,summary,severity,confidence,relevantLatest.observed_at,velocity,quality,contradictionScore,sourceCount,eligibleObservations.length,manipulation,JSON.stringify(drivers),JSON.stringify(eventAssessment)]);
+  else await query(`UPDATE intel_events SET title=$2,summary=$3,severity=$4,confidence=$5,last_seen_at=GREATEST(last_seen_at,$6),status='fused',risk_velocity=$7,quality_score=$8,contradiction_score=$9,source_count=$10,observation_count=$11,manipulation_score=$12,indicators=$13,assessment=$14,updated_at=now() WHERE id=$1 AND status='fused' AND COALESCE(assessment->>'verification_state','unverified')='unverified' AND COALESCE(assessment->>'analyst_override','false')<>'true' AND COALESCE(assessment->>'severity_locked','false')<>'true'`,[eventId,title,summary,severity,confidence,relevantLatest.observed_at,velocity,quality,contradictionScore,sourceCount,eligibleObservations.length,manipulation,JSON.stringify(drivers),JSON.stringify(eventAssessment)]);
   const links=await linkObservations(eventId,eligibleObservations,relevantLatest);linked+=links.linked;contradictions+=links.contradictions;
   await recordQuality(orgId,eventId,severity,confidence,quality,contradictionScore,velocity,sourceCount,eligibleObservations.length,drivers);
  }
- return{observations:rows.length,groups:groups.size,created,linked,contradictions,extended_providers:extended};}
+ return{observations:rows.length,groups:groups.size,groups_processed:selectedGroups.length,created,linked,contradictions,extended_providers:extended};}
 module.exports={fuseOrg,collectExtendedProviders,severityFor,confidenceFor,sourceKey};
