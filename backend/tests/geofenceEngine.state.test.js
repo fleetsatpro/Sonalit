@@ -101,7 +101,8 @@ describe('geofence state persistence without Redis', () => {
     expect(inserted.filter(x => x.type === 'exit')).toHaveLength(1);
     expect(inserted.filter(x => x.type === 'dwell_exceeded')).toHaveLength(1);
     expect(queuedAlerts).toHaveLength(1);
-    expect(queuedAlerts[0][0]).toBe('dwell_exceeded');
+    expect(queuedAlerts[0][0]).toBe('geofence-alert');
+    expect(queuedAlerts[0][1].type).toBe('dwell_exceeded');
     expect(published.filter(x => x.event_type === 'exit')).toHaveLength(1);
   });
 
