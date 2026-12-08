@@ -4,7 +4,7 @@ const NOTIFY_ACTIONS = new Set(['notify_admins', 'notify', 'alert', 'escalate'])
 const SIREN_ACTIONS = new Set(['siren', 'trigger_siren']);
 const { signCommand } = require('../utils/commandSigning');
 
-async function processSignalLostRule({ query, orgId, device, rule, logger = console }) {
+async function processSignalLostRule({ query, orgId, device, rule, notifyAdmins, publishAlert, logger = console }) {
   if (typeof query !== 'function') throw new TypeError('query is required');
   if (!orgId || !device?.id || !rule?.id) return { kind: 'skipped', reason: 'missing_identity' };
 
@@ -21,31 +21,61 @@ async function processSignalLostRule({ query, orgId, device, rule, logger = cons
         LIMIT 1`,
       [orgId, device.id, rule.id],
     );
-    if (existing.rows.length) return { kind: 'deduped', alertId: existing.rows[0].id };
 
+    const existingAlertId = existing.rows[0]?.id || null;
     const lastSeen = device.telemetry_at || device.last_checkin_at || device.last_seen || null;
     const message = `Guardian device ${device.name || device.id} has not reported a heartbeat for at least 10 minutes.`;
-    const inserted = await query(
-      `INSERT INTO alerts
-         (org_id, device_id, rule_id, type, severity, message, metadata, created_at, updated_at)
-       VALUES ($1,$2,$3,'communication','medium',$4,$5::jsonb,NOW(),NOW())
-       RETURNING id`,
-      [
+    let alertId = existingAlertId;
+
+    if (!alertId) {
+      const inserted = await query(
+        `INSERT INTO alerts
+           (org_id, device_id, rule_id, type, severity, message, metadata, created_at, updated_at)
+         VALUES ($1,$2,$3,'communication','medium',$4,$5::jsonb,NOW(),NOW())
+         RETURNING id`,
+        [
+          orgId,
+          device.id,
+          rule.id,
+          message,
+          JSON.stringify({
+            source: 'guardian-heartbeat',
+            eventType: 'GUARDIAN_SIGNAL_LOST',
+            observedAt: new Date().toISOString(),
+            lastSeen,
+          }),
+        ],
+      );
+      alertId = inserted.rows[0]?.id || null;
+    }
+
+    if (!alertId) throw new Error('Guardian signal-loss alert insert returned no id');
+
+    // Notification delivery is idempotent downstream by alert ID. Calling this
+    // for an existing unresolved alert lets a failed queue send recover on the
+    // next monitor tick without creating duplicate alerts or duplicate emails.
+    const notification = typeof notifyAdmins === 'function'
+      ? await notifyAdmins({ alertId, orgId, severity: 'medium', deviceId: device.id, message })
+      : null;
+
+    if (typeof publishAlert === 'function') {
+      await publishAlert({
         orgId,
-        device.id,
-        rule.id,
+        alertId,
+        deviceId: device.id,
+        alertType: 'communication',
+        severity: 'medium',
         message,
-        JSON.stringify({
-          source: 'guardian-heartbeat',
-          eventType: 'GUARDIAN_SIGNAL_LOST',
-          observedAt: new Date().toISOString(),
-          lastSeen,
-        }),
-      ],
-    );
-    const alertId = inserted.rows[0]?.id;
-    logger.info?.(`Guardian signal-loss alert created for device ${device.id} org=${orgId}`);
-    return { kind: 'alert', alertId: alertId || null, created: true };
+      });
+    }
+
+    logger.info?.(`Guardian signal-loss operator alert ${existingAlertId ? 'reconciled' : 'created'} for device ${device.id} org=${orgId}`);
+    return {
+      kind: existingAlertId ? 'deduped' : 'alert',
+      alertId,
+      created: !existingAlertId,
+      notificationQueued: notification?.queued === true,
+    };
   }
 
   if (SIREN_ACTIONS.has(action)) {
