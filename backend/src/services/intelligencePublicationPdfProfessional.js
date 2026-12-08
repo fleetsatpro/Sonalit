@@ -543,27 +543,14 @@ function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
       .text('Coordinate plot unavailable; the structured map register below retains the source coordinates.',x,y,{width});
     return;
   }
-  const W=map.width,H=map.height,pad=map.pad;
-  const previousX=doc.x,previousY=doc.y;
+  const W=map.width,H=map.height,previousX=doc.x,previousY=doc.y;
   doc.save();
   doc.translate(x,y);
   doc.scale(width/W,height/H);
   doc.rect(0,0,W,H).fill('#08131a');
   doc.roundedRect(55,30,W-110,H-60,18).fillAndStroke('#0d2028','#29414b');
-  doc.fillColor('#f4f7f8').font('Helvetica-Bold').fontSize(48)
-    .text(map.label,pad,64,{width:W-pad*2});
-  doc.fillColor('#9eb0b8').font('Helvetica').fontSize(23)
-    .text(
-      map.hasCountryBoundary
-        ? 'Recorded event coordinates; marker numbers correspond to the spatial register.'
-        : 'Usable event coordinates plotted without inventing a geographic boundary.',
-      pad,104,{width:W-pad*2}
-    );
-
   const [left,top,mapWidth,mapHeight]=map.mapBox;
-  doc.save();
   doc.rect(left,top,mapWidth,mapHeight).fillAndStroke('#102731','#46616d');
-  doc.restore();
   for(const line of map.graticule||[]){
     doc.moveTo(line[0],line[1]).lineTo(line[2],line[3])
       .lineWidth(2).strokeColor('#cbd5e1').strokeOpacity(0.28).stroke();
@@ -578,36 +565,7 @@ function drawIncidentMapVector(doc,mapResult,x,y,width,height) {
     doc.fillOpacity(1);
     doc.circle(marker.x,marker.y,marker.radius)
       .lineWidth(4).fillAndStroke(marker.color,'#f8fafc');
-    doc.fillOpacity(1).fillColor('#f8fafc').font('Helvetica-Bold').fontSize(20)
-      .text('#'+marker.n,marker.x+16,marker.y-9,{width:80,lineBreak:false});
-    doc.fillColor('#b7c7cd').font('Helvetica').fontSize(14)
-      .text(marker.severity,marker.x+16,marker.y+11,{width:120,lineBreak:false});
   }
-
-  doc.fillColor('#64748b').font('Helvetica').fontSize(19)
-    .text(
-      'Extent: '+Number(map.bounds[0]).toFixed(2)+' to '+Number(map.bounds[2]).toFixed(2)+
-      ' longitude | '+Number(map.bounds[1]).toFixed(2)+' to '+Number(map.bounds[3]).toFixed(2)+' latitude',
-      pad,H-78,{width:W-pad*2,lineBreak:false}
-    );
-  doc.roundedRect(pad,H-166,510,78,12).fillAndStroke('#f5f7f8','#f5f7f8');
-  doc.fillColor('#20313a').font('Helvetica-Bold').fontSize(16)
-    .text('LEGEND · SIZE = SEVERITY · NUMBER = REGISTERED EVENT',pad+18,H-142,{width:470,lineBreak:false});
-  doc.circle(pad+24,H-113,7).fill('#b91c1c');
-  doc.fillColor('#5d7078').font('Helvetica').fontSize(15)
-    .text('CRITICAL / HIGH PRIORITY',pad+41,H-120,{width:220,lineBreak:false});
-  doc.circle(pad+274,H-113,7).fill('#d97706');
-  doc.fillColor('#5d7078').font('Helvetica').fontSize(15)
-    .text('MODERATE',pad+291,H-120,{width:170,lineBreak:false});
-  doc.fillColor('#6f858e').font('Helvetica').fontSize(14)
-    .text('Position represents the recorded coordinate only; it does not establish an affected-area boundary.',pad+18,H-95,{width:470,lineBreak:false});
-  doc.fillColor('#64748b').font('Helvetica').fontSize(18)
-    .text(
-      map.hasCountryBoundary
-        ? 'Boundary source: country GeoJSON | Event source: Sonalit evidence ledger'
-        : 'Boundary source unavailable; this is a coordinate plot, not a country map.',
-      pad,H-46,{width:W-pad*2,lineBreak:false}
-    );
   doc.restore();
   doc.x=previousX;
   doc.y=previousY;
