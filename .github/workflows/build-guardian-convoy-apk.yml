@@ -45,9 +45,9 @@ jobs:
           # Use the checked-in patched, audited lockfile as the source of truth.
           npm ci
 
-      - name: Build web assets
+      - name: Build and verify Capacitor web assets
         working-directory: apps/guardian-convoy
-        run: npm run build
+        run: npm run build:android
 
       - name: Add Android platform
         working-directory: apps/guardian-convoy
@@ -187,7 +187,7 @@ jobs:
           retention-days: 7
 
       - name: Create GitHub Release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: convoy-v${{ github.run_number }}
