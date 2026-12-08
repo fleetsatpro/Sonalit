@@ -23,11 +23,11 @@ BEGIN
       FROM pg_policies
      WHERE schemaname = 'public'
        AND (
-         (coalesce(qual, '') LIKE '%current_setting%app.current_org_id%::uuid%'
-          AND position('NULLIF(current_setting' IN qual) = 0)
+         (position('(current_setting(''app.current_org_id''::text, true))::uuid' IN coalesce(qual, '')) > 0
+          AND position('NULLIF(current_setting' IN coalesce(qual, '')) = 0)
          OR
-         (coalesce(with_check, '') LIKE '%current_setting%app.current_org_id%::uuid%'
-          AND position('NULLIF(current_setting' IN with_check) = 0)
+         (position('(current_setting(''app.current_org_id''::text, true))::uuid' IN coalesce(with_check, '')) > 0
+          AND position('NULLIF(current_setting' IN coalesce(with_check, '')) = 0)
        )
   ) THEN
     RAISE EXCEPTION 'unsafe direct tenant UUID cast remains in a public RLS policy';
