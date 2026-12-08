@@ -83,6 +83,7 @@ function ensureRuntime(env, context) {
       SONALIT_RUNTIME_PLATFORM: "cloudflare",
       CLOUDFLARE_WORKERS: "true",
       RUNTIME_PROVIDER: "cloudflare-workers",
+      SONALIT_RUNTIME_PROVIDER: "cloudflare-workers",
       PORT: String(API_PORT),
       DATABASE_URL: databaseUrl,
       // Keep only a small per-isolate client pool; Hyperdrive owns the shared
@@ -161,9 +162,6 @@ function ensureRuntime(env, context) {
       CENTRIFUGO_ALLOWED_ORIGINS: env.CENTRIFUGO_ALLOWED_ORIGINS || "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com",
       TELEGRAM_ENABLE_MTPROTO: "false",
       SONALIT_REALTIME_PROVIDER: "cloudflare",
-      SONALIT_RUNTIME_PROVIDER: "cloudflare-workers",
-      CLOUDFLARE_WORKERS: "true",
-      RUNTIME_PROVIDER: "cloudflare-workers",
     });
     return true;
   }, context);
