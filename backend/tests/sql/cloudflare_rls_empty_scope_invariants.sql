@@ -40,10 +40,10 @@ BEGIN
 
   -- These functions are intentionally callable before tenant context exists.
   PERFORM 1 FROM public.sonalit_lookup_user_for_auth('00000000-0000-0000-0000-000000000000'::uuid);
-  PERFORM 1 FROM public.sonalit_lookup_field_device_by_token(repeat('0', 64)::character);
-  PERFORM 1 FROM public.sonalit_lookup_field_device_by_pairing_code(repeat('0', 64)::character);
-  PERFORM 1 FROM public.sonalit_lookup_tracking_qr(repeat('0', 64)::character);
-  PERFORM 1 FROM public.sonalit_lookup_tracking_session(repeat('0', 64)::character);
+  PERFORM 1 FROM public.sonalit_lookup_field_device_by_token(repeat('0', 64));
+  PERFORM 1 FROM public.sonalit_lookup_field_device_by_pairing_code(repeat('0', 64));
+  PERFORM 1 FROM public.sonalit_lookup_tracking_qr(repeat('0', 64));
+  PERFORM 1 FROM public.sonalit_lookup_tracking_session(repeat('0', 64));
   PERFORM 1 FROM public.sonalit_lookup_portal_token(repeat('0', 64));
   PERFORM 1 FROM public.sonalit_lookup_cargo_client_for_magic_link('not-a-real-client@example.invalid');
   PERFORM 1 FROM public.sonalit_consume_client_magic_link(repeat('0', 64));
