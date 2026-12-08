@@ -208,6 +208,13 @@ jobs:
         env:
           DATABASE_URL: postgresql://sonalit:sonalit@localhost:5432/sonalit_test
 
+      - name: Cloudflare RLS empty tenant-context invariants
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f backend/tests/sql/cloudflare_rls_empty_scope_invariants.sql
+        env:
+          DATABASE_URL: postgresql://sonalit:sonalit@localhost:5432/sonalit_test
+
       - name: Telemetry evidence invariants (SQL)
         # These properties are enforced by the DATABASE, not by application
         # code: a unique index either rejects a replay or it does not, and only
