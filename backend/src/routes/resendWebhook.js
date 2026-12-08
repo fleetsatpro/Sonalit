@@ -5,6 +5,7 @@ const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
 const rateLimit = require('express-rate-limit');
 const { verifySecurityMapToken, renderSecurityMap } = require('../services/securityIncidentMap');
+const { reconcileClientPulseRun } = require('../services/email/clientPulseRunReconciliation');
 
 const MAX_SKEW_SECONDS = 300;
 const STATUS_RANK = Object.freeze({ queued: 0, sending: 1, sent: 2, delivery_delayed: 2, delivered: 3, opened: 4, clicked: 5 });
@@ -91,7 +92,14 @@ router.post('/', async (req, res) => {
          WHERE org_id=$1 AND provider_event_id=$2 LIMIT 1`,
         [row.org_id, eventId]
       );
-      if (applied.rows.length) return { duplicate: true, advanced: false };
+      if (applied.rows.length) {
+        const duplicateNotification = await client.query(
+          `SELECT correlation_id FROM email_notifications WHERE id=$1 LIMIT 1`,
+          [row.id]
+        );
+        await reconcileClientPulseRun(client, row.org_id, duplicateNotification.rows[0]?.correlation_id);
+        return { duplicate: true, advanced: false };
+      }
 
       // Re-read and lock the current notification after acquiring the event
       // lock. This prevents out-of-order webhook requests from regressing a
@@ -131,6 +139,7 @@ router.post('/', async (req, res) => {
            CASE WHEN $3 IN ('failed','bounced','suppressed','complained') THEN NOW() ELSE NULL END)`,
         [row.org_id, type, status, providerEmailId, eventId, notification.correlation_id || null, JSON.stringify({ provider: 'resend', raw_type: type })]
       );
+      await reconcileClientPulseRun(client, row.org_id, notification.correlation_id);
       return { duplicate: false, advanced: shouldAdvance };
     });
 
