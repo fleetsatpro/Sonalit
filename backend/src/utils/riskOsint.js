@@ -329,7 +329,7 @@ async function fetchTelegramChannelMessages(channel, cutoffMs) {
   return fetchTelegramChannelViaScrape(channel, cutoffMs);
 }
 function selectTelegramChannelsForSweep(channels) {
-  if (!IS_CLOUDFLARE_RUNTIME || channels.length <= 4) return channels;
+  if (!IS_CLOUDFLARE_RUNTIME || channels.length <= 1) return channels;
   // One channel per invocation keeps Telegram retrieval and AI rewrite bounded;
   // deterministic time rotation ensures all configured channels are revisited.
   const batchSize = 1;
@@ -462,12 +462,18 @@ async function runOsintSweep() {
       'SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id'
     );
     if (!orgRows.length) return { zonesChecked: 0 };
+    const scopedOrgRows = IS_CLOUDFLARE_RUNTIME && orgRows.length > 1
+      ? [orgRows[Math.floor(Date.now() / (2 * 60 * 60 * 1000)) % orgRows.length]]
+      : orgRows;
 
     let gdacsFeatures = [];
     try { gdacsFeatures = await fetchGdacsEvents(); }
     catch (e) { logger.warn(`Risk Intel OSINT: GDACS sweep failed: ${e.message}`); }
 
-    const extraRssFeeds = loadExtraRssFeeds();
+    const loadedExtraRssFeeds = loadExtraRssFeeds();
+    const extraRssFeeds = IS_CLOUDFLARE_RUNTIME && loadedExtraRssFeeds.length > 1
+      ? [loadedExtraRssFeeds[Math.floor(Date.now() / (2 * 60 * 60 * 1000)) % loadedExtraRssFeeds.length]]
+      : loadedExtraRssFeeds;
 
     const telegramChannels = selectTelegramChannelsForSweep(loadTelegramChannels());
     let telegramCandidates = [];
@@ -494,7 +500,7 @@ async function runOsintSweep() {
 
     // Tenant ids are the only global metadata enumerated. All customer data
     // reads/writes remain inside that customer's AsyncLocalStorage + RLS context.
-    for (const { org_id: orgId } of orgRows) {
+    for (const { org_id: orgId } of scopedOrgRows) {
       await withOrg(orgId, async () => {
         const { rows: zones } = await query(
           `SELECT id, org_id, name, region, continent, level, confidence, velocity, level_source, lat, lng
