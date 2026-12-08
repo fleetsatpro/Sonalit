@@ -179,7 +179,7 @@ async function runPublicationRecovery(reason='scheduled-recovery'){
   const guarded=await withAdvisoryLock('sonalit:intelligence:publication-recovery',async()=>{
     const started=Date.now();
     const now=new Date();
-    const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+    const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');
     const results=[];
     const pdfs=[];
     const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || 8)));
