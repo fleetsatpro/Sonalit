@@ -67,7 +67,7 @@ router.post('/', async (req, res) => {
     // projection commits; otherwise a transient tenant-write failure would
     // poison the idempotency key and turn every retry into a false success.
     const current = await globalQuery(
-      `SELECT id, org_id FROM email_notifications WHERE provider_email_id=$1 LIMIT 1`,
+      'SELECT * FROM public.sonalit_lookup_email_notification_by_provider_id($1)',
       [providerEmailId]
     );
     if (!current.rows.length) {
