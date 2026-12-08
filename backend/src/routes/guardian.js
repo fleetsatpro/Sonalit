@@ -515,12 +515,21 @@ function auditLog(actor_type, actor_id, action, target_type, target_id, payload,
 // ─── Command Expiry Background Job ───────────────────────────────────────────
 
 async function runCommandExpiryJob() {
-  try {
-    const orgs = await globalQuery(
-      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
-    );
-    let expired = 0;
-    for (const { org_id: orgId } of orgs.rows) {
+  // Resolve the tenant list before either maintenance pass. Keep it outside a
+  // try-block: the historical implementation declared it inside try and then
+  // referenced it after the catch, raising "orgs is not defined" on every
+  // Cloudflare queue invocation.
+  const orgs = await globalQuery(
+    `SELECT org_id FROM public.sonalit_list_active_org_ids()`
+  );
+  if (!Array.isArray(orgs.rows)) throw new Error('Command expiry tenant lookup returned no rows array');
+
+  let expired = 0;
+  let noncesPurged = 0;
+
+  for (const { org_id: orgId } of orgs.rows) {
+    if (!orgId) throw new Error('Command expiry tenant lookup returned an empty org_id');
+    try {
       const result = await runWithOrgContext(orgId, () => query(
         `UPDATE device_commands
          SET status = 'expired'
@@ -528,15 +537,19 @@ async function runCommandExpiryJob() {
         [orgId]
       ));
       expired += result.rowCount || 0;
+    } catch (err) {
+      logger.error(`Command expiry job error org=${orgId}: ${err.message}`);
+      throw err;
     }
-    if (expired > 0) logger.info(`Command expiry job: expired ${expired} commands across ${orgs.rows.length} tenants`);
-  } catch (err) {
-    logger.error(`Command expiry job error: ${err.message}`);
   }
+
+  if (expired > 0) logger.info(`Command expiry job: expired ${expired} commands across ${orgs.rows.length} tenants`);
 
   // Purge replay-protection nonces within each tenant scope. The legacy
   // cleanup_command_nonces() helper is not SECURITY DEFINER and, when called
   // globally by the Cloudflare runtime role, could not see RLS-protected rows.
+  // DELETE is idempotent, so the queue can safely retry a partially completed
+  // batch if one tenant fails.
   for (const { org_id: orgId } of orgs.rows) {
     try {
       const result = await runWithOrgContext(orgId, () => query(
@@ -545,13 +558,15 @@ async function runCommandExpiryJob() {
             AND seen_at < NOW() - INTERVAL '24 hours'`,
         [orgId]
       ));
-      if (result.rowCount) {
-        logger.info(`Command nonce cleanup: removed ${result.rowCount} old rows org=${orgId}`);
-      }
+      noncesPurged += result.rowCount || 0;
     } catch (err) {
       logger.error(`Nonce cleanup job error org=${orgId}: ${err.message}`);
+      throw err;
     }
   }
+
+  if (noncesPurged > 0) logger.info(`Command nonce cleanup: removed ${noncesPurged} old rows across ${orgs.rows.length} tenants`);
+  return { tenantsProcessed: orgs.rows.length, commandsExpired: expired, noncesPurged };
 }
 
 // ─── Dead Man's Switch Monitor ───────────────────────────────────────────────
