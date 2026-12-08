@@ -12,7 +12,7 @@ function makeClient(statuses, { runExists = true } = {}) {
       if (/SELECT id FROM cds_client_pulse_runs/i.test(sql)) {
         return { rows: runExists ? [{ id: RUN_ID }] : [] };
       }
-      if (/SELECT id, status[\\s\\S]*FROM email_notifications/i.test(sql)) {
+      if (/SELECT id, status[\s\S]*FROM email_notifications/i.test(sql)) {
         return {
           rows: statuses.map((status, index) => ({
             id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
