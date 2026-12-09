@@ -55,7 +55,7 @@ Every command carries a `nonce` (min 8 chars) and optional `issued_at`. The nonc
 
 `helmet` is configured with:
 - `strictTransportSecurity` (2-year `max-age`, includeSubDomains, preload)
-- `contentSecurityPolicy` — `defaultSrc 'self'`; WebSocket to `wss://rt.sonalit.io` only
+- `contentSecurityPolicy` — `defaultSrc 'self'`; WebSocket to `wss://rt.sonalit.com` only
 - No `X-Powered-By` header
 
 ## Secrets Management

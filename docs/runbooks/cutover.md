@@ -330,7 +330,7 @@ curl -X POST https://api.sonalit.io/v4/telemetry/ingest \
 # Expected: true
 
 # 3. WebSocket via Centrifugo
-node ./scripts/ws-smoke-test.js --endpoint wss://rt.sonalit.io/connection/websocket \
+node ./scripts/ws-smoke-test.js --endpoint wss://rt.sonalit.com/connection/websocket \
   --token $SMOKE_TOKEN
 # Expected: "Connected. Channel subscribed. Message received in <200ms."
 ```

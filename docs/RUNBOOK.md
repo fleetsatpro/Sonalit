@@ -1,140 +1,85 @@
-# Runbook
+# Sonalit Production Runbook
 
-## Health Check
+## Verified production topology
 
-```bash
-curl https://api.sonalit.io/health
-# {"status":"ok","database":"ok","redis":"ok","partitions_ok":true,...}
-```
+Last verified: 2026-12-09.
 
-Returns 200 when healthy, 503 when database is unreachable or a partition is missing.
+- **Web application:** Vercel, served on sonalit.com and www.sonalit.com.
+- **API and realtime publish API:** Cloudflare Worker exposed through api.sonalit.com.
+- **Realtime WebSocket:** Cloudflare Durable Object, Centrifugo JSON v2 compatible, at wss://rt.sonalit.com/connection/websocket.
+- **Database:** Neon PostgreSQL database sonalit_prod, recovery branch recovery-2026-12-05, connected through Hyperdrive sonalit-neon-runtime.
+- **Queues and schedules:** Cloudflare Queues and Worker Cron Triggers. Redis is intentionally disabled in this production topology.
+- **Object storage:** Cloudflare R2.
+- **Transactional email:** Resend.
+- **Railway:** retired from the production dependency path. Do not restore Railway URLs as defaults.
 
-## Deployment
+The active Worker script retains the legacy name sonalit-api-container-staging; it currently serves production domains. Do not rename it as part of routine recovery.
 
-### Backend (Railway)
-
-1. Push to `main` branch — Railway auto-deploys.
-2. `predeploy` script runs `migrate-all.js` then `db-migrate.js` before the process starts.
-3. Check Railway logs for `FleetOps Enterprise v2.1 running on port 5000`.
-
-### Database Migrations
+## Health and smoke checks
 
 ```bash
-# Check pending migrations
-npm run db:status
-
-# Apply all pending migrations
-npm run db:migrate
+curl -i https://api.sonalit.com/health
+curl -i https://api.sonalit.com/api/v1/health
 ```
 
-If a migration fails mid-deploy, Railway rolls back the service. Fix the SQL, push, re-deploy.
+Check the response body and database status; HTTP 200 alone is not proof that authenticated application workflows work.
 
-### Frontend (Vercel)
+Realtime endpoints:
 
-Push to `main` triggers a Vercel build. The Vite PWA plugin generates `sw.js`. After deploy, users with old service workers see the `UpdateAvailableToast` and must click **Update** to activate the new SW.
+- Browser WebSocket: wss://rt.sonalit.com/connection/websocket
+- Backend publish API: https://api.sonalit.com/api/publish
+- Backend publish requests require the X-API-Key header.
+- Client connection and subscription tokens are signed with CENTRIFUGO_TOKEN_HMAC_SECRET.
 
-## Environment Variables
+Never publish synthetic operational events to live user channels as a health check. Use an isolated test channel or a non-mutating handshake check.
 
-See `backend/.env.example` for the full list. Critical variables:
+## Critical configuration
 
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `REDIS_URL` | Yes (prod) | BullMQ + rate-limit state |
-| `JWT_SECRET` | Yes | Min 32 bytes; generated randomly if absent (breaks sessions on restart) |
-| `CENTRIFUGO_API_URL` | Yes (real-time) | e.g. `https://rt.sonalit.io` |
-| `CENTRIFUGO_API_KEY` | Yes (real-time) | HTTP API key for publish |
-| `CENTRIFUGO_TOKEN_HMAC_SECRET` | Yes (real-time) | WS connection JWT signing key |
-| `IMEI_PEPPER` | Yes | GDPR; never rotate without hash backfill |
-| `SENTRY_DSN` | No | Backend error reporting; omit to disable |
-| `SENTRY_RELEASE` | No | Release identifier for Sentry source maps (e.g. git SHA) |
-| `VITE_SENTRY_DSN` | No | Frontend error reporting; build-time env var |
-| `VITE_APP_VERSION` | No | Frontend release tag for Sentry |
-| `CORS_ORIGINS` | Yes (prod) | Comma-separated allowed origins e.g. `https://app.sonalit.io` |
+| Variable or binding | Purpose |
+|---|---|
+| sonalit-neon-runtime Hyperdrive binding | PostgreSQL connection to the approved Neon recovery branch |
+| CENTRIFUGO_API_URL | https://api.sonalit.com |
+| CENTRIFUGO_API_KEY | Secret authorizing backend publish/history API calls |
+| CENTRIFUGO_TOKEN_HMAC_SECRET | Shared JWT signing/verification secret for realtime |
+| CENTRIFUGO_ALLOWED_ORIGINS | Explicit approved browser origins, including https://sonalit.com and https://www.sonalit.com |
+| VITE_CENTRIFUGO_URL | wss://rt.sonalit.com/connection/websocket |
+| JWT_SECRET | API authentication signing secret |
+| SENTRY_DSN / VITE_SENTRY_DSN | Optional error reporting |
 
-## Workers
+Do not put secrets in source control, logs, screenshots, or chat. Do not replace the Hyperdrive origin or rotate shared realtime signing keys without a controlled change plan.
 
-Workers are separate Railway services, one per entrypoint:
+## Deployments and migrations
 
-| Service | Entrypoint | Command |
-|---------|-----------|---------|
-| GPS Worker | `src/workers/worker.gps.js` | `npm run worker:gps` |
-| Alert Worker | `src/workers/worker.alert.js` | `npm run worker:alert` |
-| Notification Worker | `src/workers/worker.notification.js` | `npm run worker:notification` |
-| Convoy Report Worker | `src/workers/worker.convoy-report.js` | `npm run worker:convoy-report` |
-| God’s Eye / Intelligence Worker | `src/workers/worker.intelligence.js` | `npm run worker:intelligence` |
+- **Frontend:** Vercel. Deploy only after required checks pass and production deployment is explicitly approved.
+- **API and realtime Worker:** Cloudflare Workers. Verify the active version, routes, bindings, Durable Objects, queue consumers and scheduled triggers after deployment.
+- **Database:** Neon. Review migration status and take a recoverable branch/snapshot before schema changes. Never replay migrations blindly against production.
+- **Storage:** Cloudflare R2. Preserve private evidence bucket access controls.
 
-The God’s Eye worker is not a Redis queue consumer; it runs the autonomous spatial evaluation loop. It must be deployed as a standalone worker process in production (or through the existing `npm run workers` supervisor). The API process does not start it automatically unless `ENABLE_INPROCESS_WORKERS=true` is explicitly enabled.
+Railway services, Railway private hostnames and Redis/BullMQ assumptions are not valid production dependencies for this topology.
 
-To check dead jobs:
-```
-GET /metrics   # Prometheus text format
-# bullmq_dead_jobs{queue="gps-worker"} 0
-```
+## Queues and dead-letter handling
 
-## Incident Response
+Inspect primary queues and their dead-letter queues in Cloudflare. Record message type, age, retry history and idempotency behavior before taking action.
 
-### Guardian Panic Alert
+- Do not replay a DLQ wholesale.
+- Do not delete or acknowledge messages merely to make queue metrics green.
+- Reprocess only classified, idempotent messages with a verified consumer version.
+- Confirm the resulting database state and audit trail after each controlled replay.
 
-1. A panic event creates a row in `panic_events` and publishes to Centrifugo channel `org:{org_id}`.
-2. Command centre users see the alert in the War Room (`/war-room`).
-3. Acknowledge: `PATCH /api/v1/guardian/panics/:id/acknowledge`
-4. Resolve: `PATCH /api/v1/guardian/panics/:id/resolve`
-5. If FCM push fails silently, check `audit_logs` for `action = 'panic_alert_sent'`.
+## Realtime incident response
 
-### Device Offline
+1. Confirm rt.sonalit.com resolves to the Cloudflare Worker.
+2. Confirm the Worker has the SonalitRealtime Durable Object binding.
+3. Confirm CENTRIFUGO_ALLOWED_ORIGINS contains the actual application origin.
+4. Confirm the backend CENTRIFUGO_API_URL is https://api.sonalit.com.
+5. Confirm CENTRIFUGO_API_KEY and CENTRIFUGO_TOKEN_HMAC_SECRET are configured without exposing their values.
+6. Test an authenticated browser connection and subscription using a real authorized user; do not infer browser health from the Durable Object health endpoint alone.
 
-A device is considered offline when `last_seen < NOW() - INTERVAL '5 minutes'`. The alert worker emits a `device:offline` event. Check `guardian_devices` table:
-```sql
-SELECT id, name, last_seen, status FROM guardian_devices
-WHERE last_seen < NOW() - INTERVAL '10 minutes' AND deleted_at IS NULL;
-```
+## Logs and observability
 
-### Queue Backlog
+- **Cloudflare:** Worker logs/observability, queue metrics, Durable Object telemetry and Cron Trigger execution.
+- **Vercel:** frontend build, deployment and runtime logs.
+- **Neon:** branch health, query performance, connection and compute telemetry.
+- **Resend:** delivery, bounce and suppression records.
 
-```sql
--- Count pending jobs (via Redis LLEN or BullMQ API)
--- Or check metrics endpoint for dead job counts
-```
-
-Restart the worker service in Railway. Jobs are persisted in Redis and will resume.
-
-### Database Connection Exhaustion
-
-The API uses a connection pool (`max: 20`, `statement_timeout: 30s`). If pool is exhausted:
-1. Check `/health` for `database` status.
-2. Look for long-running queries: `SELECT pid, state, query, now() - query_start FROM pg_stat_activity WHERE state != 'idle' ORDER BY query_start;`
-3. Terminate blocking queries if needed: `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE ...`
-
-## Partition Maintenance
-
-Partitions are rolled hourly (cron: `0 * * * *`). If a partition is missing:
-```sql
-SELECT ensure_future_partitions('gps_logs', 3);
-SELECT ensure_future_partitions('audit_logs', 3);
-SELECT ensure_future_partitions('outbox', 3);
-```
-
-Old partitions are dropped daily at 03:00 based on `partition_retention` table. Adjust retention:
-```sql
-UPDATE partition_retention SET retain_months = 24 WHERE table_name = 'gps_logs';
-```
-
-## OpenAPI Spec
-
-Keep `backend/openapi.json` in sync when adding routes:
-```bash
-cd backend
-node scripts/generate-openapi.js
-git add openapi.json && git commit -m "chore: update OpenAPI spec"
-```
-
-CI will fail the `OpenAPI drift check` step if the committed spec is stale.
-
-## Log Access
-
-Logs are written to stdout in JSON format via Winston. Access via Railway Logs panel. Filter by level:
-- `info` — normal operation
-- `warn` — degraded conditions (missing env vars, optional feature failures)
-- `error` — actionable errors
-- `fatal` — uncaughtException / unhandledRejection (triggers shutdown)
+Treat an absent error sample as limited evidence, not proof that all user workflows are healthy.

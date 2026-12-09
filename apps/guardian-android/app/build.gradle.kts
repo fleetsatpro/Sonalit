@@ -21,8 +21,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "API_BASE_URL", "\"https://sonalit-production.up.railway.app/api/v1\"")
-        buildConfigField("String", "CENTRIFUGO_URL", "\"wss://centrifugo-production-c103.up.railway.app/connection/websocket\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://api.sonalit.com/api/v1\"")
+        buildConfigField("String", "CENTRIFUGO_URL", "\"wss://rt.sonalit.com/connection/websocket\"")
     }
 
     signingConfigs {
@@ -45,7 +45,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("String", "API_BASE_URL", "\"https://sonalit-production.up.railway.app/api/v1\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://api.sonalit.com/api/v1\"")
             val ksFile = file("release.keystore")
             if (ksFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
@@ -54,7 +54,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isDebuggable = true
-            buildConfigField("String", "API_BASE_URL", "\"https://sonalit-production.up.railway.app/api/v1\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://api.sonalit.com/api/v1\"")
         }
     }
 

@@ -13,15 +13,16 @@ describe('Centrifugo publish client', () => {
     jest.resetModules();
   });
 
-  test('normalizes a Railway private hostname to the Centrifugo API port', () => {
+  test('normalizes explicit internal hostnames without assuming a hosted provider', () => {
     process.env.CENTRIFUGO_PORT = '8000';
     const { normalizeCentrifugoUrl } = require('../../src/realtime/centrifugo');
-    expect(normalizeCentrifugoUrl('centrifugo.railway.internal')).toBe(
-      'http://centrifugo.railway.internal:8000'
-    );
-    expect(normalizeCentrifugoUrl('centrifugo.railway.internal:9100')).toBe(
-      'http://centrifugo.railway.internal:9100'
-    );
+    expect(normalizeCentrifugoUrl('localhost')).toBe('http://localhost:8000');
+    expect(normalizeCentrifugoUrl('centrifugo.internal:9100')).toBe('http://centrifugo.internal:9100');
+  });
+
+  test('defaults to the Cloudflare Worker Centrifugo API endpoint', () => {
+    const { resolveCentrifugoUrl } = require('../../src/realtime/centrifugo');
+    expect(resolveCentrifugoUrl({})).toBe('https://api.sonalit.com');
   });
 
   test('preserves explicit HTTPS URLs without inventing a port', () => {
