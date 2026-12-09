@@ -16,7 +16,7 @@ export default function PanicAlarm() {
 
   // REST source: existing active panics present when the page loads.
   // Same query key as PanicCenter so React Query deduplicates the request.
-  const { data: pollData, isError: pollError } = useQuery<PanicPollData>({
+  const { data: pollData, isError: pollError, isFetching: pollFetching } = useQuery<PanicPollData>({
     queryKey: ['dashboard-panic'],
     queryFn: async () => { const r = await api.get<PanicPollData>('/dashboard/panic'); return r.data; },
     staleTime: 15000,
@@ -26,7 +26,7 @@ export default function PanicAlarm() {
   // Seed the store from the REST poll so pre-existing panics activate the alarm
   useEffect(() => {
     // Never resolve a stored panic from cached "clear" data after a failed poll.
-    if (!pollData || pollError) return;
+    if (!pollData || pollError || pollFetching) return;
     if (pollData.status === 'active' && pollData.active_event) {
       updatePanicState({
         id: pollData.active_event.id,
@@ -42,7 +42,7 @@ export default function PanicAlarm() {
       updatePanicState({ id: panicState.id, status: 'resolved', triggered_at: panicState.triggered_at });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pollData, pollError]);
+  }, [pollData, pollError, pollFetching]);
 
   const isActive = panicState?.status === 'active';
   const isVoiceDistress = panicState?.mode === 'voice_distress';
