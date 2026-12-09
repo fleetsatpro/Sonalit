@@ -8,11 +8,12 @@ const { normalizeCountryCode, inferCountryCodeFromItem, inferCountryCodeFromText
 const { safeFetchPublicResearch, MAX_RESPONSE_BYTES: MAX_PUBLIC_RESEARCH_RESPONSE_BYTES } = require('./publicResearchFetch');
 const xmlParser=new XMLParser({ignoreAttributes:true});
 const TIMEOUT_MS=20000,MAX_ITEMS=50;
+const GDELT_TIMEOUT_MS=30000,GDELT_MAX_ITEMS=25,GDELT_QUERY_MAX_CHARS=320;
 let gdeltCooldownUntil=0,gdeltLastRequestAt=0;
 const GDELT_MIN_INTERVAL_MS=15000,GDELT_COOLDOWN_MS=10*60*1000;
 function sha256(v){return crypto.createHash('sha256').update(String(v||'')).digest('hex');}
 function clean(v,n=5000){return String(v||'').replace(/\s+/g,' ').trim().slice(0,n);}
-function timeoutFetch(url,options={}){return fetch(url,{...options,signal:AbortSignal.timeout(TIMEOUT_MS)});}
+function timeoutFetch(url,options={},timeoutMs=TIMEOUT_MS){return fetch(url,{...options,signal:AbortSignal.timeout(timeoutMs)});}
 function severityHint(v){if(/kill|attack|ambush|kidnap|abduct|bomb|explosion|massacre|terror|gunfire|insurgent/i.test(v))return'high';if(/protest|unrest|clash|roadblock|robbery|bandit|strike|militia|curfew|threat/i.test(v))return'medium';return'low';}
 function sourceType(p){return['x','facebook','telegram'].includes(p)?'social':p==='gdelt'?'news':p==='rss'?'rss':'other';}
 async function ensureSource(orgId,spec){const{rows}=await query(`INSERT INTO intel_sources (org_id,name,source_type,provider,endpoint,reliability,metadata,last_seen_at) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,NOW()) ON CONFLICT (org_id,provider,endpoint) WHERE provider IS NOT NULL AND endpoint IS NOT NULL DO UPDATE SET name=EXCLUDED.name,source_type=EXCLUDED.source_type,reliability=EXCLUDED.reliability,metadata=EXCLUDED.metadata,last_seen_at=NOW(),updated_at=NOW() RETURNING *`,[orgId,spec.name,sourceType(spec.provider),spec.provider,spec.endpoint||null,Number.isFinite(spec.reliability)?spec.reliability:60,JSON.stringify(spec.metadata||{})]);return rows[0];}
@@ -57,7 +58,62 @@ async function persist(orgId,source,items){
   return{inserted,duplicate,country_scope_updated:countryScopeUpdated};
 }
 function parseGdeltDate(v){const s=String(v||'');return/^\d{14}$/.test(s)?`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}:${s.slice(12,14)}Z`:null;}
-async function fetchGdelt(q){const now=Date.now();if(now<gdeltCooldownUntil)throw new Error('GDELT cooldown active after a previous provider failure');const wait=GDELT_MIN_INTERVAL_MS-(now-gdeltLastRequestAt);if(wait>0)await new Promise(r=>setTimeout(r,wait));const url=`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=${MAX_ITEMS}&timespan=24h&format=json`;gdeltLastRequestAt=Date.now();try{const r=await timeoutFetch(url);if(r.status===429){gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;throw new Error('GDELT rate limited; circuit opened');}if(!r.ok)throw new Error(`GDELT HTTP ${r.status}`);const d=await r.json();return(d.articles||[]).map(a=>({external_id:a.url?`gdelt:${sha256(a.url)}`:null,title:a.title,body:a.title,url:a.url,published_at:parseGdeltDate(a.seendate),language:a.language||null,raw_metadata:{domain:a.domain,tone:a.tone,sourcecountry:a.sourcecountry}}));}catch(e){gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;logger.warn(`Collection Fabric: GDELT unavailable — ${e.message}`);throw e;}}
+function boundGdeltQuery(q){
+  const input=clean(q,1200);
+  if(input.length<=GDELT_QUERY_MAX_CHARS)return input;
+  const phrases=[...input.matchAll(/"([^"]+)"/g)].map(match=>clean(match[1],80)).filter(Boolean);
+  if(phrases.length){
+    const selected=phrases.slice(0,6);
+    return '('+selected.map(term=>'"'+term.replace(/"/g,'')+'"').join(' OR ')+')';
+  }
+  return '(Africa OR Kenya OR Tanzania OR Uganda OR Rwanda OR DRC OR Somalia OR Ethiopia OR Sudan)';
+}
+async function fetchGdelt(q){
+  const now=Date.now();
+  if(now<gdeltCooldownUntil)throw new Error('GDELT cooldown active after a previous provider failure');
+  const wait=GDELT_MIN_INTERVAL_MS-(now-gdeltLastRequestAt);
+  if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
+  const params=new URLSearchParams({
+    query:boundGdeltQuery(q),
+    mode:'ArtList',
+    maxrecords:String(GDELT_MAX_ITEMS),
+    timespan:'24h',
+    format:'json',
+    sort:'DateDesc'
+  });
+  const url='https://api.gdeltproject.org/api/v2/doc/doc?'+params.toString();
+  gdeltLastRequestAt=Date.now();
+  try{
+    const response=await timeoutFetch(url,{headers:{accept:'application/json'}},GDELT_TIMEOUT_MS);
+    if(response.status===429){
+      gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;
+      throw new Error('GDELT rate limited; circuit opened');
+    }
+    if(!response.ok)throw new Error('GDELT HTTP '+response.status);
+    const contentType=String(response.headers?.get?.('content-type')||'').toLowerCase();
+    if(contentType&&!contentType.includes('json')){
+      const preview=(await response.text().catch(()=>'' )).slice(0,160);
+      throw new Error('GDELT returned a non-JSON response'+(preview?': '+preview:''));
+    }
+    const data=await response.json();
+    if(!data||!Array.isArray(data.articles)){
+      throw new Error('GDELT returned an invalid ArticleList payload');
+    }
+    return data.articles.map(article=>({
+      external_id:article.url?'gdelt:'+sha256(article.url):null,
+      title:article.title,
+      body:article.title,
+      url:article.url,
+      published_at:parseGdeltDate(article.seendate),
+      language:article.language||null,
+      raw_metadata:{domain:article.domain,tone:article.tone,sourcecountry:article.sourcecountry}
+    }));
+  }catch(error){
+    gdeltCooldownUntil=Date.now()+GDELT_COOLDOWN_MS;
+    logger.warn('Collection Fabric: GDELT unavailable — '+error.message);
+    throw error;
+  }
+}
 async function fetchX(q){const token=process.env.X_BEARER_TOKEN||process.env.TWITTER_BEARER_TOKEN;if(!token)return[];const p=new URLSearchParams({query:`${q} -is:retweet`,max_results:'50','tweet.fields':'created_at,lang,author_id,public_metrics,context_annotations'});const r=await timeoutFetch(`https://api.x.com/2/tweets/search/recent?${p}`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(`X API HTTP ${r.status}`);const d=await r.json();return(d.data||[]).map(t=>({external_id:`x:${t.id}`,title:clean(t.text,700),body:t.text,published_at:t.created_at,language:t.lang,raw_metadata:{author_id:t.author_id,public_metrics:t.public_metrics,context_annotations:t.context_annotations}}));}
 async function fetchFacebook(page){const token=page.access_token||process.env.META_GRAPH_ACCESS_TOKEN||process.env.FACEBOOK_GRAPH_ACCESS_TOKEN;if(!token||!page.page_id)return[];const fields='id,message,created_time,permalink_url,from,attachments';const r=await timeoutFetch(`https://graph.facebook.com/${encodeURIComponent(page.page_id)}/feed?fields=${encodeURIComponent(fields)}&limit=50&access_token=${encodeURIComponent(token)}`);if(!r.ok)throw new Error(`Meta Graph HTTP ${r.status}`);const d=await r.json();return(d.data||[]).map(p=>({external_id:`facebook:${p.id}`,title:clean(p.message,700),body:p.message,url:p.permalink_url||null,published_at:p.created_time,raw_metadata:{from:p.from,attachments:p.attachments}}));}
 function rssText(value){if(value==null)return'';if(typeof value==='string')return value;if(typeof value==='object')return value['#text']||value['__cdata']||value.value||value.text||'';return String(value);}
