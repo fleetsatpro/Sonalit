@@ -70,6 +70,10 @@ jobs:
         working-directory: android/PEGAGENT
         run: chmod +x gradlew
 
+      - name: Run PEGAGENT unit tests
+        working-directory: android/PEGAGENT
+        run: ./gradlew testDebugUnitTest --no-daemon
+
       - name: Build release APK
         working-directory: android/PEGAGENT
         env:
