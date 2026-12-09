@@ -22,7 +22,7 @@ describe('Centrifugo publish client', () => {
 
   test('defaults to the Cloudflare Worker Centrifugo API endpoint', () => {
     const { resolveCentrifugoUrl } = require('../../src/realtime/centrifugo');
-    expect(resolveCentrifugoUrl({})).toBe('https://sonalit-api-container-staging.griffinonyari.workers.dev');
+    expect(resolveCentrifugoUrl({})).toBe('https://api.sonalit.com');
   });
 
   test('preserves explicit HTTPS URLs without inventing a port', () => {
