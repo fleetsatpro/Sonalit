@@ -12,15 +12,15 @@
     },
     {
       "source": "/health",
-      "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/health"
+      "destination": "https://api.sonalit.com/health"
     },
     {
       "source": "/api/v1/communications/:path*",
-      "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/admin/communications/:path*"
+      "destination": "https://api.sonalit.com/api/v1/admin/communications/:path*"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://sonalit-api-container-staging.griffinonyari.workers.dev/api/:path*"
+      "destination": "https://api.sonalit.com/api/:path*"
     },
     {
       "source": "/fleet-management",

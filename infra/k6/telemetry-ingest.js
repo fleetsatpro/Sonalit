@@ -5,7 +5,7 @@
  * Stages: 10-min ramp-up → 20-min steady state → 5-min ramp-down.
  *
  * Run:
- *   k6 run --env BASE_URL=https://api.sonalit.io \
+ *   k6 run --env BASE_URL=https://api.sonalit.com \
  *           --env K6_CLIENT_ID=<id> \
  *           --env K6_CLIENT_SECRET=<secret> \
  *           infra/k6/telemetry-ingest.js

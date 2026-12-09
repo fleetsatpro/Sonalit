@@ -82,7 +82,7 @@ app.use(helmet({
       // server.arcgisonline.com (Esri street + satellite tiles) and
       // demotiles.maplibre.org (glyphs), CARTO raster tiles and Cesium's
       // imagery requests are fetched via connect-src, not only img-src.
-      connectSrc: ["'self'", "wss://rt.sonalit.io", "https://api.anthropic.com", "https://*.sentry.io", "https://*.openstreetmap.org", "https://basemaps.cartocdn.com", "https://*.basemaps.cartocdn.com", "https://server.arcgisonline.com", "https://services.arcgisonline.com", "https://demotiles.maplibre.org", "https://tiles.openfreemap.org"],
+      connectSrc: ["'self'", "https://api.sonalit.com", "wss://rt.sonalit.com", "https://api.anthropic.com", "https://*.sentry.io", "https://*.openstreetmap.org", "https://basemaps.cartocdn.com", "https://*.basemaps.cartocdn.com", "https://server.arcgisonline.com", "https://services.arcgisonline.com", "https://demotiles.maplibre.org", "https://tiles.openfreemap.org"],
       imgSrc: ["'self'", "data:", "https://*.r2.cloudflarestorage.com", "https://basemaps.cartocdn.com", "https://demotiles.maplibre.org", "https://*.openstreetmap.org", "https://server.arcgisonline.com", "https://services.arcgisonline.com", "https://tiles.openfreemap.org"],
       // Guardian voice notes play back from a blob: URL (fetched audio bytes
       // wrapped in URL.createObjectURL) — without this, mediaSrc falls back
@@ -379,6 +379,7 @@ catch (e) { logger.warn("Claims route failed: " + e.message); }
 // which redirects to the APK on Cloudflare R2 (or a fallback) via APK_REDIRECT_URL.
 app.get("/download/apk", (req, res) => res.redirect(302, "/api/v1/guardian/apk/download"));
 const { renderDownloadPage, renderDownloadScript } = require("./utils/apkDownloadPage");
+const { isApkDownloadHost } = require("./utils/apkDownloadHost");
 
 app.get("/download/catalog.json", async (req, res) => {
   const { getSonalitApkCatalog, createUnverifiedCatalog } = require("./utils/apkReleaseCatalog");
@@ -394,14 +395,11 @@ app.get("/download/catalog.json", async (req, res) => {
 app.get("/download/release.js", (req, res) => res.type("application/javascript").set("Cache-Control", "no-store").send(renderDownloadScript()));
 app.get(["/download", "/get"], (req, res) => res.type("html").send(renderDownloadPage()));
 
-// Dedicated download host (get.sonalit.com): serve the install page at the bare
-// root so the short link works with no path. Any other host keeps its normal
-// behaviour (the API domain's "/" still 404s as before). Railway forwards the
-// requested Host, so req.headers.host is the real domain here.
+// Dedicated download hosts: keep the short install URL and the legacy downloads
+// alias on the same verified release page. Only explicit Sonalit hosts are allowed;
+// the API domain root and arbitrary get.* hosts retain their normal 404 behaviour.
 app.get("/", (req, res, next) => {
-  const host = String(req.headers.host || "").toLowerCase().split(":")[0];
-  const apkHost = (process.env.APK_DOWNLOAD_HOST || "get.sonalit.com").toLowerCase();
-  if (host === apkHost || host.startsWith("get.")) return res.type("html").send(renderDownloadPage());
+  if (isApkDownloadHost(req.headers.host)) return res.type("html").send(renderDownloadPage());
   next();
 });
 

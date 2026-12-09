@@ -316,13 +316,13 @@ npm run test:smoke --env production --timeout 60000
 
 # Manual spot checks
 # 1. Auth flow
-curl -X POST https://api.sonalit.io/v4/auth/login \
+curl -X POST https://api.sonalit.com/v4/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"smoketest@sonalit.io","password":"'$SMOKE_PASSWORD'"}' \
   | jq '{token: .access_token, user_id: .user.id}'
 
 # 2. Telemetry ingest
-curl -X POST https://api.sonalit.io/v4/telemetry/ingest \
+curl -X POST https://api.sonalit.com/v4/telemetry/ingest \
   -H 'Authorization: Bearer '$SMOKE_TOKEN \
   -H 'Content-Type: application/json' \
   -d '{"device_id":"smoke-device-001","timestamp":"'$(date -u +%FT%TZ)'","metrics":{"cpu":42.1}}' \
@@ -330,7 +330,7 @@ curl -X POST https://api.sonalit.io/v4/telemetry/ingest \
 # Expected: true
 
 # 3. WebSocket via Centrifugo
-node ./scripts/ws-smoke-test.js --endpoint wss://rt.sonalit.io/connection/websocket \
+node ./scripts/ws-smoke-test.js --endpoint wss://rt.sonalit.com/connection/websocket \
   --token $SMOKE_TOKEN
 # Expected: "Connected. Channel subscribed. Message received in <200ms."
 ```
@@ -447,7 +447,7 @@ kubectl rollout status deployment/worker -n sonalit-v3 --timeout=120s
 
 # Confirm v3 monolith is healthy
 kubectl get pods -n sonalit-v3
-curl -s https://api.sonalit.io/healthz | jq '.version'
+curl -s https://api.sonalit.com/healthz | jq '.version'
 # Expected: "3.x.x"
 ```
 
@@ -487,7 +487,7 @@ npm run test:smoke --env production --suite v3 --timeout 60000
 
 ```bash
 # Confirm traffic is on v3
-curl -s https://api.sonalit.io/healthz | jq '.version'
+curl -s https://api.sonalit.com/healthz | jq '.version'
 
 # Remove maintenance mode from v3 frontend
 kubectl apply -f ./k8s/v3/maintenance-mode-removal-configmap.yaml

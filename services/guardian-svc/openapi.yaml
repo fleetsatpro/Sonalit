@@ -12,7 +12,7 @@ info:
     email: platform@sonalit.io
 
 servers:
-  - url: https://api.sonalit.io
+  - url: https://api.sonalit.com
     description: Production
   - url: https://staging-api.sonalit.io
     description: Staging

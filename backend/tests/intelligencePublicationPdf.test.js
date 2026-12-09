@@ -3,9 +3,10 @@ const path=require('path');
 
 describe('ultra publication PDF invariants',()=>{
   const source=()=>fs.readFileSync(path.join(__dirname,'../src/services/intelligencePublicationPdf.js'),'utf8');
-  test('uses high-resolution geospatial artwork and research dossier layout',()=>{
+  test('uses bounded vector geospatial artwork and research dossier layout',()=>{
     const s=source();
-    expect(s).toContain('const W=2400,H=1440,pad=140');
+    expect(s).toContain('function drawVectorEventMap');
+    expect(s).toContain('Coordinate plot only');
     expect(s).toContain("title('CONTENTS'");
     expect(s).toContain("title('RESEARCH & CORROBORATION'");
     expect(s).toContain("title('INCIDENT RESEARCH DOSSIER'");

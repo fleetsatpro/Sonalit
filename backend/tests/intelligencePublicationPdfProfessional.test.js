@@ -173,14 +173,16 @@ describe('professional intelligence publication PDF renderer',()=>{
 
 
 test('renders a real boundary map and filters implausible coordinates',async()=>{
-  const {image,points,excludedPoints,totalPoints}=await buildIncidentMap('KE',[
+  const {paths,points,excludedPoints,totalPoints,width,height,source}=await buildIncidentMap('KE',[
     {id:'inside',headline:'Nairobi event',severity:'high',latitude:-1.28,longitude:36.82},
     {id:'outside',headline:'Outlier event',severity:'moderate',latitude:40.0,longitude:120.0}
   ]);
-  const meta=await require('sharp')(image).metadata();
-  expect(meta.format).toBe('png');
-  expect(meta.width).toBe(3200);
-  expect(meta.height).toBe(1800);
+  expect(width).toBe(3200);
+  expect(height).toBe(1800);
+  expect(Array.isArray(paths)).toBe(true);
+  expect(paths.length).toBeGreaterThan(0);
+  expect(paths[0]).toMatch(/^M/);
+  expect(source).toBe('country GeoJSON boundary');
   expect(totalPoints).toBe(2);
   expect(points).toHaveLength(1);
   expect(excludedPoints).toBe(1);

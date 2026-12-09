@@ -6,21 +6,18 @@ function normalizeCentrifugoUrl(raw) {
   const value = String(raw || '').trim().replace(/\/$/, '');
   if (!value) return `http://localhost:${DEFAULT_CENTRIFUGO_PORT}`;
   if (/^https?:\/\//i.test(value)) return value;
-  // Railway RAILWAY_PRIVATE_DOMAIN references are hostname-only. Preserve an
-  // explicitly supplied port, but default the internal Centrifugo API to 8000.
-  if (/(^localhost$|\.railway\.internal$)/i.test(value) && !/:\d+$/.test(value)) {
-    return `http://${value}:${DEFAULT_CENTRIFUGO_PORT}`;
+  if (/^localhost$/i.test(value) && !/:\d+$/.test(value)) {
+    return `http://localhost:${DEFAULT_CENTRIFUGO_PORT}`;
   }
   return `http://${value}`;
 }
 
-const CENTRIFUGO_URL = normalizeCentrifugoUrl(
-  process.env.CENTRIFUGO_API_URL
-  || process.env.CENTRIFUGO_URL
-  || (process.env.RAILWAY_SERVICE_CENTRIFUGO_URL
-    ? `http://${process.env.RAILWAY_SERVICE_CENTRIFUGO_URL}:8000`
-    : 'http://centrifugo.railway.internal:8000')
-);
+function resolveCentrifugoUrl(env = process.env) {
+  const configured = env.CENTRIFUGO_API_URL || env.CENTRIFUGO_URL;
+  return configured ? normalizeCentrifugoUrl(configured) : 'https://api.sonalit.com';
+}
+
+const CENTRIFUGO_URL = resolveCentrifugoUrl();
 const CENTRIFUGO_API_KEY = process.env.CENTRIFUGO_API_KEY || '';
 
 async function publish(channel, data) {
@@ -127,4 +124,4 @@ async function unsubscribeUserFromChannel(userId, channel) {
   }
 }
 
-module.exports = { publish, removeChannelHistory, unsubscribeUserFromChannel, normalizeCentrifugoUrl };
+module.exports = { publish, removeChannelHistory, unsubscribeUserFromChannel, normalizeCentrifugoUrl, resolveCentrifugoUrl };

@@ -1,5 +1,4 @@
 const crypto = require('crypto');
-const sharp = require('sharp');
 const { globalQuery } = require('../config/database');
 
 const MAP_WIDTH = 1200;
@@ -110,9 +109,12 @@ async function renderWithMapbox({ incident, trail }) {
     const body = await response.text().catch(() => '');
     throw new Error(`Mapbox static map failed: ${response.status} ${body.slice(0, 500)}`);
   }
+  if (!contentType.toLowerCase().includes('image/png')) throw new Error(`Mapbox static map returned unsupported image type: ${contentType}`);
   const image = Buffer.from(await response.arrayBuffer());
-  if (image.length < 10000) throw new Error(`Mapbox returned an implausibly small image (${image.length} bytes)`);
-  return sharp(image).png().toBuffer();
+  const pngSignature = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+  if (image.length < 10000 || !image.subarray(0,8).equals(pngSignature)) throw new Error(`Mapbox returned an invalid or implausibly small PNG (${image.length} bytes)`);
+  // Mapbox already returns the requested PNG; no raster transformation is needed.
+  return image;
 }
 async function getIncidentContext(panicId) {
   const panic = await globalQuery(`SELECT p.id, p.device_id, p.latitude, p.longitude, p.created_at, p.message,

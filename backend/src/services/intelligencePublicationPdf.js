@@ -1,6 +1,5 @@
 const PDFDocument = require('pdfkit');
 const crypto = require('node:crypto');
-const sharp = require('sharp');
 const { PutObjectCommand, GetObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { query } = require('../config/database');
@@ -9,7 +8,9 @@ const logger = require('../utils/logger');
 const { buildProfessionalPdf, PDF_RENDERER_VERSION } = require('./intelligencePublicationPdfProfessional');
 const { independentSourceKey } = require('../utils/intelligenceTriage');
 const { safeFetchPublicResearch, MAX_RESPONSE_BYTES: MAX_PDF_IMAGE_BYTES } = require('../utils/publicResearchFetch');
-const PDF_IMAGE_CONTENT_TYPES = new Set(['image/jpeg','image/png','image/webp','image/avif','image/tiff']);
+const PDF_IMAGE_CONTENT_TYPES = new Set(['image/jpeg','image/png']);
+const PNG_SIGNATURE = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+const JPEG_SOF_MARKERS = new Set([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf]);
 
 const COUNTRY_NAMES = { KE:'Kenya', SO:'Somalia', ET:'Ethiopia', UG:'Uganda', TZ:'Tanzania', RW:'Rwanda', BI:'Burundi', SS:'South Sudan', DJ:'Djibouti', ER:'Eritrea', SD:'Sudan', CD:'DR Congo' };
 const BOUNDS = {
@@ -18,18 +19,58 @@ const BOUNDS = {
 
 function esc(v){return String(v ?? '').replace(/[&<>\"]/g, s=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[s]||s));}
 function severityScore(v){return ({critical:4,high:3,moderate:2,low:1,informational:0}[String(v||'').toLowerCase()] ?? 2);}
-function svgMap(country, events){
+function drawVectorEventMap(doc,country,events,x,y,width,height){
   const [minLon,minLat,maxLon,maxLat]=BOUNDS[country]||[20,-20,55,20];
-  const W=2400,H=1440,pad=140;
-  const x=lon=>pad+((lon-minLon)/(maxLon-minLon))*(W-pad*2);
-  const y=lat=>H-pad-((lat-minLat)/(maxLat-minLat))*(H-pad*2);
-  const dots=events.filter(e=>Number.isFinite(Number(e.longitude))&&Number.isFinite(Number(e.latitude))).slice(0,80).map(e=>{
-    const r=4+severityScore(e.severity)*2; const c={critical:'#ef4444',high:'#f97316',moderate:'#f59e0b',low:'#38bdf8',informational:'#94a3b8'}[String(e.severity||'moderate').toLowerCase()]||'#f59e0b';
-    return `<circle cx="${x(Number(e.longitude)).toFixed(1)}" cy="${y(Number(e.latitude)).toFixed(1)}" r="${r}" fill="${c}" opacity=".9"><title>${esc(e.headline||e.title||'Event')}</title></circle>`;
-  }).join('');
-  const graticule=[]; for(let i=0;i<=6;i++){const yy=pad+i*((H-pad*2)/6);graticule.push(`<line x1="${pad}" y1="${yy}" x2="${W-pad}" y2="${yy}" stroke="#334155" stroke-width="1" opacity=".5"/>`)}
-  for(let i=0;i<=8;i++){const xx=pad+i*((W-pad*2)/8);graticule.push(`<line x1="${xx}" y1="${pad}" x2="${xx}" y2="${H-pad}" stroke="#334155" stroke-width="1" opacity=".5"/>`)}
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#0b1220"/><rect x="${pad}" y="${pad}" width="${W-pad*2}" height="${H-pad*2}" rx="26" fill="#0f172a" stroke="#475569" stroke-width="3"/>${graticule.join('')}<text x="${pad}" y="78" fill="#f8fafc" font-family="Arial" font-size="54" font-weight="700">${esc(COUNTRY_NAMES[country]||country)} SECURITY EVENT MAP</text><text x="${pad}" y="118" fill="#94a3b8" font-family="Arial" font-size="28">Geospatial intelligence plot · event coordinates from Sonalit evidence ledger</text><text x="${W-230}" y="78" fill="#cbd5e1" font-family="Arial" font-size="28" font-weight="700">N</text><path d="M${W-220} 96 L${W-200} 150 L${W-180} 96 Z" fill="#cbd5e1"/><line x1="${W-360}" y1="${H-100}" x2="${W-160}" y2="${H-100}" stroke="#cbd5e1" stroke-width="5"/><line x1="${W-360}" y1="${H-112}" x2="${W-360}" y2="${H-88}" stroke="#cbd5e1" stroke-width="5"/><line x1="${W-160}" y1="${H-112}" x2="${W-160}" y2="${H-88}" stroke="#cbd5e1" stroke-width="5"/><text x="${W-360}" y="${H-65}" fill="#94a3b8" font-family="Arial" font-size="20">RELATIVE MAP SCALE</text>${dots}</svg>`);
+  const pad=18, left=x+pad, top=y+pad, innerW=width-pad*2, innerH=height-pad*2;
+  const px=lon=>left+((lon-minLon)/(maxLon-minLon))*innerW;
+  const py=lat=>top+innerH-((lat-minLat)/(maxLat-minLat))*innerH;
+  doc.save();
+  doc.rect(x,y,width,height).fill('#0b1220');
+  doc.roundedRect(left,top,innerW,innerH,8).fillAndStroke('#0f172a','#475569');
+  for(let i=1;i<6;i++){
+    const yy=top+innerH*i/6;
+    doc.save().lineWidth(0.35).strokeColor('#334155').moveTo(left,yy).lineTo(left+innerW,yy).stroke().restore();
+  }
+  for(let i=1;i<8;i++){
+    const xx=left+innerW*i/8;
+    doc.save().lineWidth(0.35).strokeColor('#334155').moveTo(xx,top).lineTo(xx,top+innerH).stroke().restore();
+  }
+  doc.fillColor('#f8fafc').font('Helvetica-Bold').fontSize(8).text((COUNTRY_NAMES[country]||country)+' SECURITY EVENT MAP',left+6,top+6,{width:innerW-12});
+  doc.fillColor('#94a3b8').font('Helvetica').fontSize(5.5).text('Recorded event coordinates · evidence-ledger plot',left+6,top+17,{width:innerW-12});
+  for(const event of (events||[]).filter(e=>Number.isFinite(Number(e.longitude))&&Number.isFinite(Number(e.latitude))).slice(0,80)){
+    const lon=Number(event.longitude),lat=Number(event.latitude);
+    if(lon<minLon||lon>maxLon||lat<minLat||lat>maxLat)continue;
+    const severity=String(event.severity||'moderate').toLowerCase();
+    const color={critical:'#ef4444',high:'#f97316',moderate:'#f59e0b',low:'#38bdf8',informational:'#94a3b8'}[severity]||'#f59e0b';
+    const radius=2.2+severityScore(severity)*0.8;
+    doc.save().circle(px(lon),py(lat),radius).fillAndStroke(color,'#f8fafc').restore();
+  }
+  doc.fillColor('#94a3b8').font('Helvetica').fontSize(5.5)
+    .text('Coordinate plot only · absence from plot does not imply absence of an incident',left+6,top+innerH-12,{width:innerW-12});
+  doc.restore();
+}
+
+function getPdfRasterInfo(buffer,contentType){
+  if(!Buffer.isBuffer(buffer)||buffer.length<24)return null;
+  if(contentType==='image/png'&&buffer.subarray(0,8).equals(PNG_SIGNATURE)){
+    return {format:'png',width:buffer.readUInt32BE(16),height:buffer.readUInt32BE(20)};
+  }
+  if(contentType!=='image/jpeg'||buffer[0]!==0xff||buffer[1]!==0xd8)return null;
+  let offset=2;
+  while(offset+4<buffer.length){
+    if(buffer[offset]!==0xff){offset++;continue;}
+    while(buffer[offset]===0xff)offset++;
+    const marker=buffer[offset++];
+    if(marker===0xd8||marker===0xd9||marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;
+    if(offset+2>buffer.length)break;
+    const length=buffer.readUInt16BE(offset);
+    if(length<2||offset+length>buffer.length)break;
+    if(JPEG_SOF_MARKERS.has(marker)&&length>=7){
+      return {format:'jpeg',height:buffer.readUInt16BE(offset+3),width:buffer.readUInt16BE(offset+5)};
+    }
+    offset+=length;
+  }
+  return null;
 }
 
 async function buildPdf(publication, events, images){
@@ -507,8 +548,7 @@ async function buildPdf(publication, events, images){
     ? body.incident_map.points
     : events.filter(e=>Number.isFinite(Number(e.latitude))&&Number.isFinite(Number(e.longitude))).map(e=>({event_id:e.id,headline:e.headline||e.title,latitude:Number(e.latitude),longitude:Number(e.longitude),severity:e.severity}));
   const mapEvents=plotted.map(p=>({headline:p.headline,latitude:p.latitude,longitude:p.longitude,severity:String(p.severity||'moderate').toLowerCase()}));
-  const map=await sharp(svgMap(publication.country_code,mapEvents)).png().toBuffer();
-  doc.image(map,42,112,{width:511});
+  drawVectorEventMap(doc,publication.country_code,mapEvents,42,112,511,500);
   doc.fillColor(muted).font('Helvetica').fontSize(7.2).text('The plot reflects only events carrying usable coordinates; absence from the plot does not imply absence of an incident.',42,630,{width:511});
   const legend=[['CRITICAL',critical],['HIGH',high],['MODERATE',moderate],['LOW','#38bdf8']];
   legend.forEach((l,i)=>{tag(l[0],42+i*124,655,104,l[1]);});
@@ -597,12 +637,9 @@ async function fetchImages(rows,researchSources=[]){
       if(!PDF_IMAGE_CONTENT_TYPES.has(contentType))continue;
       const raw=Buffer.from(await response.arrayBuffer());
       if(!raw.length||raw.length>MAX_PDF_IMAGE_BYTES)continue;
-      const metadata=await sharp(raw,{limitInputPixels:30_000_000}).metadata();
-      if(!['jpeg','png','webp','avif','heif','tiff'].includes(String(metadata.format||'').toLowerCase()))continue;
-      const buffer=await sharp(raw,{limitInputPixels:30_000_000})
-        .resize({width:1800,height:1200,fit:'inside',withoutEnlargement:true})
-        .jpeg({quality:82,mozjpeg:true})
-        .toBuffer();
+      const dimensions=getPdfRasterInfo(raw,contentType);
+      if(!dimensions||dimensions.width<1||dimensions.height<1||dimensions.width*dimensions.height>30_000_000)continue;
+      const buffer=raw;
       if(!buffer.length||buffer.length>MAX_PDF_IMAGE_BYTES)continue;
       out.push({buffer,label:candidate.label,source_url:candidate.source_url});
       if(out.length>=6)break;

@@ -2,28 +2,18 @@ import { describe, expect, test } from 'vitest';
 
 import { resolveRealtimeWsUrl } from './realtimeEndpoint';
 
+const WORKER_WS = 'wss://rt.sonalit.com/connection/websocket';
+
 describe('resolveRealtimeWsUrl', () => {
-  test('uses the live Railway Centrifugo endpoint by default', () => {
-    expect(resolveRealtimeWsUrl()).toBe('wss://centrifugo-production-c103.up.railway.app/connection/websocket');
+  test('uses the Cloudflare Durable Object Centrifugo endpoint by default', () => expect(resolveRealtimeWsUrl()).toBe(WORKER_WS));
+  test('routes legacy rt and Guardian hosts to Cloudflare', () => {
+    expect(resolveRealtimeWsUrl('wss://rt.sonalit.io/connection/websocket')).toBe(WORKER_WS);
+    expect(resolveRealtimeWsUrl('wss://centrifugo.sonalit.io/connection/websocket')).toBe(WORKER_WS);
   });
-
-  test('rejects the unresolved legacy rt hostname', () => {
-    expect(resolveRealtimeWsUrl('wss://rt.sonalit.io/connection/websocket'))
-      .toBe('wss://centrifugo-production-c103.up.railway.app/connection/websocket');
-  });
-
-  test('rejects the stale Guardian hostname', () => {
-    expect(resolveRealtimeWsUrl('wss://centrifugo.sonalit.io/connection/websocket'))
-      .toBe('wss://centrifugo-production-c103.up.railway.app/connection/websocket');
-  });
-
-  test('preserves an explicitly configured non-legacy endpoint', () => {
-    expect(resolveRealtimeWsUrl('wss://realtime.example.test/connection/websocket'))
-      .toBe('wss://realtime.example.test/connection/websocket');
-  });
-
-  test('fails closed on malformed values', () => {
-    expect(resolveRealtimeWsUrl('not-a-url'))
-      .toBe('wss://centrifugo-production-c103.up.railway.app/connection/websocket');
+  test('routes the former Railway endpoint to Cloudflare', () => expect(resolveRealtimeWsUrl('wss://centrifugo-production-c103.up.railway.app/connection/websocket')).toBe(WORKER_WS));
+  test('preserves an explicitly configured secure non-legacy endpoint', () => expect(resolveRealtimeWsUrl('wss://realtime.example.test/connection/websocket')).toBe('wss://realtime.example.test/connection/websocket'));
+  test('rejects insecure remote and malformed values', () => {
+    expect(resolveRealtimeWsUrl('ws://realtime.example.test/connection/websocket')).toBe(WORKER_WS);
+    expect(resolveRealtimeWsUrl('not-a-url')).toBe(WORKER_WS);
   });
 });

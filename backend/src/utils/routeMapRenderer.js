@@ -165,6 +165,14 @@ async function fetchTiles(zoom, jobs) {
 async function renderTileMap({
   boundsPoints, labelPoints = [], drawOverlay, width, height, minContextKm = 0,
 }) {
+  // Cloudflare Workers cannot run Sharp's native raster compositor. The PDF
+  // generator has a deterministic PDFKit vector fallback, so skip tile
+  // compositing here rather than throwing or emitting a misleading blank map.
+  if (typeof WebSocketPair !== 'undefined') {
+    logger.warn('[routeMapRenderer] raster tile compositing unavailable in Cloudflare Workers; using vector fallback');
+    return null;
+  }
+
   if (!boundsPoints || boundsPoints.length < 2) return null;
   try {
     const lats = boundsPoints.map((p) => p.lat), lngs = boundsPoints.map((p) => p.lng);

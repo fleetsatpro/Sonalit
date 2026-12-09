@@ -1,7 +1,6 @@
 'use strict';
 
 const PDFDocument = require('pdfkit');
-const sharp = require('sharp');
 const { cleanPublicationText, dedupeSources: dedupePublicationSources, uniqueStrings } = require('../utils/publicationQuality');
 
 const PDF_RENDERER_VERSION = '2.5.0';
@@ -490,50 +489,67 @@ async function buildIncidentMap(country, events) {
   const paths=[];
   for(const feature of geometryFeatures(geo)){
     const d=svgPathForGeometry(feature.geometry,bounds,mapBox);
-    if(d)paths.push('<path d="'+d+'" fill="#19313b" stroke="#8ca3ad" stroke-width="3" fill-rule="evenodd"/>');
+    if(d)paths.push(d);
   }
-  const graticule=[];
-  for(let i=1;i<4;i++){
-    const gy=mapBox[1]+mapBox[3]*i/4;
-    const gx=mapBox[0]+mapBox[2]*i/4;
-    graticule.push('<line x1="'+mapBox[0]+'" y1="'+gy+'" x2="'+(mapBox[0]+mapBox[2])+'" y2="'+gy+'" stroke="#cbd5e1" stroke-width="2" opacity=".45"/>');
-    graticule.push('<line x1="'+gx+'" y1="'+mapBox[1]+'" x2="'+gx+'" y2="'+(mapBox[1]+mapBox[3])+'" stroke="#cbd5e1" stroke-width="2" opacity=".45"/>');
-  }
-  const escXml=v=>text(v,220).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const markers=plotPoints.map(p=>{
-    const [x,y]=proj(p),c=severityColor(p.severity),r=9+severityScore(p.severity)*2;
-    const labelX=x+16,labelY=y-9;
-    return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+(r+9).toFixed(1)+'" fill="'+c+'" opacity=".11"/>'+
-      '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+c+'" stroke="#f8fafc" stroke-width="4"/>'+
-      '<text x="'+labelX.toFixed(1)+'" y="'+labelY.toFixed(1)+'" fill="#f8fafc" font-family="Arial" font-size="20" font-weight="700">#'+p.n+'</text>'+
-      '<text x="'+labelX.toFixed(1)+'" y="'+(labelY+20).toFixed(1)+'" fill="#b7c7cd" font-family="Arial" font-size="14">'+escXml(String(p.severity||"moderate").toUpperCase())+'</text>';
-  }).join('');
+  const pointPositions=plotPoints.map(p=>{
+    const [x,y]=proj(p);
+    return {...p,x,y};
+  });
   const label=geo ? (COUNTRY_NAMES[country]||country)+' - INCIDENT GEOGRAPHY' : 'COORDINATE PLOT - GEOGRAPHIC COVERAGE';
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">'+
-    '<rect width="100%" height="100%" fill="#08131a"/>'+
-    '<rect x="55" y="30" width="'+(W-110)+'" height="'+(H-60)+'" rx="18" fill="#0d2028" stroke="#29414b"/>'+
-    '<text x="'+pad+'" y="64" font-family="Arial" font-size="48" font-weight="700" fill="#f4f7f8">'+escXml(label)+'</text>'+
-    '<text x="'+pad+'" y="104" font-family="Arial" font-size="23" fill="#9eb0b8">'+
-      escXml(geo?'Recorded event coordinates; marker numbers correspond to the spatial register.':'Usable event coordinates plotted without inventing a geographic boundary.')+'</text>'+
-    graticule.join('')+paths.join('')+markers+
-    '<text x="'+pad+'" y="'+(H-78)+'" font-family="Arial" font-size="19" fill="#64748b">Extent: '+minLon.toFixed(2)+' to '+maxLon.toFixed(2)+' longitude | '+minLat.toFixed(2)+' to '+maxLat.toFixed(2)+' latitude</text>'+
-    '<rect x="'+pad+'" y="'+(H-166)+'" width="510" height="78" rx="12" fill="#f5f7f8"/>'+
-    '<text x="'+(pad+18)+'" y="'+(H-142)+'" fill="#20313a" font-family="Arial" font-size="16" font-weight="700">LEGEND · SIZE = SEVERITY · NUMBER = REGISTERED EVENT</text>'+
-    '<circle cx="'+(pad+24)+'" cy="'+(H-113)+'" r="7" fill="#b91c1c"/>'+
-    '<text x="'+(pad+41)+'" y="'+(H-108)+'" fill="#5d7078" font-family="Arial" font-size="15">CRITICAL / HIGH PRIORITY</text>'+
-    '<circle cx="'+(pad+274)+'" cy="'+(H-113)+'" r="7" fill="#d97706"/>'+
-    '<text x="'+(pad+291)+'" y="'+(H-108)+'" fill="#5d7078" font-family="Arial" font-size="15">MODERATE</text>'+
-    '<text x="'+(pad+18)+'" y="'+(H-95)+'" fill="#6f858e" font-family="Arial" font-size="14">'+escXml('Position represents the recorded coordinate only; it does not establish an affected-area boundary.')+'</text>'+
-    '<text x="'+pad+'" y="'+(H-46)+'" font-family="Arial" font-size="18" fill="#64748b">'+
-      escXml(geo?'Boundary source: country GeoJSON | Event source: Sonalit evidence ledger':'Boundary source unavailable; this is a coordinate plot, not a country map.')+'</text>'+
-    '</svg>';
   return {
-    image:await sharp(Buffer.from(svg)).png().toBuffer(),
-    points:plotPoints,
+    paths,
+    points:pointPositions,
     excludedPoints,
     totalPoints:allPoints.length,
-    source:geo?'country GeoJSON boundary':'coordinate plot fallback'
+    source:geo?'country GeoJSON boundary':'coordinate plot fallback',
+    countryLabel:label,
+    width:W,
+    height:H,
+    mapBox,
+    bounds
   };
+}
+
+function drawIncidentMapVector(doc,mapResult,x,y,width,height){
+  const sourceW=mapResult.width||3200, sourceH=mapResult.height||1800;
+  const scale=Math.min(width/sourceW,height/sourceH);
+  const drawW=sourceW*scale, drawH=sourceH*scale;
+  const dx=x+(width-drawW)/2, dy=y+(height-drawH)/2;
+  const box=mapResult.mapBox||[150,235,2900,1410];
+  doc.save();
+  doc.rect(x,y,width,height).fill('#08131a');
+  doc.rect(dx,dy,drawW,drawH).fillAndStroke('#0d2028','#29414b');
+  for(let i=1;i<4;i++){
+    const gy=dy+(box[1]+box[3]*i/4)*scale;
+    const gx=dx+(box[0]+box[2]*i/4)*scale;
+    doc.save().lineWidth(0.35).strokeColor('#334b56')
+      .moveTo(dx+box[0]*scale,gy).lineTo(dx+(box[0]+box[2])*scale,gy).stroke().restore();
+    doc.save().lineWidth(0.35).strokeColor('#334b56')
+      .moveTo(gx,dy+box[1]*scale).lineTo(gx,dy+(box[1]+box[3])*scale).stroke().restore();
+  }
+  if(Array.isArray(mapResult.paths)&&mapResult.paths.length){
+    doc.save();
+    doc.translate(dx,dy);
+    doc.scale(scale,scale);
+    for(const path of mapResult.paths){
+      if(typeof path==='string'&&path)doc.path(path).fillAndStroke('#19313b','#8ca3ad','even-odd');
+    }
+    doc.restore();
+  }
+  for(const point of mapResult.points||[]){
+    const px=dx+point.x*scale, py=dy+point.y*scale;
+    const color=severityColor(point.severity);
+    const radius=Math.max(2.1,(9+severityScore(point.severity)*2)*scale);
+    doc.save().circle(px,py,radius+1.2).fillOpacity(0.16).fill(color).restore();
+    doc.save().circle(px,py,radius).fillAndStroke(color,'#f8fafc').restore();
+    doc.fillColor('#f8fafc').font('Helvetica-Bold').fontSize(5.5)
+      .text('#'+String(point.n),px+radius+2,py-3,{width:22,lineBreak:false});
+  }
+  doc.fillColor('#f4f7f8').font('Helvetica-Bold').fontSize(7)
+    .text(mapResult.countryLabel||'INCIDENT GEOGRAPHY',dx+6,dy+5,{width:drawW-12});
+  doc.fillColor('#9eb0b8').font('Helvetica').fontSize(5.5)
+    .text('Boundary / plot source: '+String(mapResult.source||'not recorded'),dx+6,dy+drawH-11,{width:drawW-12});
+  doc.restore();
 }
 
 function drawVectorAnalytics(doc,y,events,publication){
@@ -1017,7 +1033,7 @@ y=sectionHeading(doc,y,trendHasBaseline?'Emerging trends and key drivers':'Obser
   const mapCountry=publication.country_code || body.country_code || 'KE';
   const mapResult=await buildIncidentMap(mapCountry,mergedEvents);
   card(doc,MARGIN,y,CONTENT_W,386);
-  doc.image(mapResult.image,MARGIN+8,y+8,{width:CONTENT_W-16,height:370,fit:[CONTENT_W-16,370]});
+  drawIncidentMapVector(doc,mapResult,MARGIN+8,y+8,CONTENT_W-16,370);
   y+=398;
   const mapPoints=mapResult.points || [];
   if(mapResult.excludedPoints){

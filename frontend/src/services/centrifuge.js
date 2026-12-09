@@ -6,11 +6,11 @@ import api from './api';
 // (backend/src has zero Socket.IO server code), so every "live" event
 // (position updates, panic/SOS, alerts, geofence events) silently never
 // fired. This client replaces that dead transport with the same one
-// apps/web already uses successfully.
+// apps/web uses through the Cloudflare Durable Object gateway.
 
 let client = null;
-const DEFAULT_WS_URL = 'wss://centrifugo-production-c103.up.railway.app/connection/websocket';
-const LEGACY_WS_HOSTS = new Set(['rt.sonalit.io', 'centrifugo.sonalit.io']);
+const DEFAULT_WS_URL = 'wss://rt.sonalit.com/connection/websocket';
+const LEGACY_WS_HOSTS = new Set(['rt.sonalit.io', 'centrifugo.sonalit.io', 'centrifugo-production-c103.up.railway.app']);
 
 function resolveWsUrl(raw) {
   const value = String(raw || '').trim();
