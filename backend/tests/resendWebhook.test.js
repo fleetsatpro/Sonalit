@@ -35,7 +35,7 @@ describe('Resend webhook delivery projection and retry idempotency', () => {
     statusUpdates = [];
 
     globalQuery = jest.fn(async (sql, params = []) => {
-      if (/SELECT id, org_id FROM email_notifications/i.test(sql)) {
+      if (/sonalit_lookup_email_notification_by_provider_id/i.test(sql)) {
         return {
           rows: notificationExists ? [{ id: 'email-row-1', org_id: ORG_ID }] : [],
         };

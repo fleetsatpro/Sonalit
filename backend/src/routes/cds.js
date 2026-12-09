@@ -2006,7 +2006,7 @@ router.get('/transporters', asyncHandler(async (req, res) => {
               ELSE NULL END AS on_time_rate
        ${from}
       GROUP BY tr.id
-      ORDER BY containers_handled DESC, total_trips DESC, tr.company_name ASC
+      ORDER BY containers_handled DESC, COUNT(DISTINCT t.id) DESC, tr.company_name ASC
       LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );

@@ -15,6 +15,7 @@ const { COMMAND_SIGNING_SECRET, signCommand } = require('../utils/commandSigning
 const captureVision = require('../utils/captureVision');
 const { getOrgId } = require('../utils/tenantContext');
 const { runWithOrgContext } = require('../utils/tenantContext');
+const { withOrg } = require('../utils/orgScopedDb');
 
 // ─── Integrity age thresholds per command type (T1.4) ────────────────────────
 const INTEGRITY_MAX_AGE = {
@@ -108,26 +109,21 @@ const commandLimiter = rateLimit({
   handler: (req, res) => res.status(429).json({ error: 'rate_limit_exceeded' }),
 });
 
+async function scopedQuery(orgId, sql, params) {
+  if (!orgId) throw new Error('guardian_tenant_scope_required');
+  return withOrg(orgId, client => client.query(sql, params));
+}
+
 // Resolve a device's org_id (from guardian_devices) and its linked field-officer id
 // (by device link or badge/name). Additive: used to backfill enrollment responses so
 // the agent can subscribe to the correct realtime channel (org#<org_id>).
 async function resolveOrgOfficer(deviceId, badgeName) {
-  let orgId = null;
-  let officerId = null;
-  try {
-    const devRow = await globalQuery(`SELECT org_id FROM guardian_devices WHERE id = $1`, [deviceId]);
-    orgId = devRow.rows[0]?.org_id ?? null;
-    const offRow = await globalQuery(
-      `SELECT id FROM field_officers
-       WHERE (device_id = $1 OR badge_number = $2)
-       ORDER BY (device_id = $1) DESC LIMIT 1`,
-      [deviceId, badgeName || null]
-    );
-    officerId = offRow.rows[0]?.id ?? null;
-  } catch (e) {
-    logger.warn(`resolveOrgOfficer failed for ${deviceId}: ${e.message}`);
-  }
-  return { orgId, officerId };
+  const result = await globalQuery(
+    `SELECT id, org_id FROM public.sonalit_resolve_org_officer($1::uuid, $2::text)`,
+    [deviceId || null, badgeName || null]
+  );
+  const row = result.rows?.[0] || null;
+  return { orgId: row?.org_id || null, officerId: row?.id || null };
 }
 
 // ─── Table Initialisation ────────────────────────────────────────────────────
@@ -515,22 +511,26 @@ function auditLog(actor_type, actor_id, action, target_type, target_id, payload,
 
 async function runCommandExpiryJob() {
   try {
-    const result = await globalQuery(
-      `UPDATE device_commands
-       SET status = 'expired'
-       WHERE status IN ('pending', 'sent') AND expires_at < NOW()`
+    const orgs = await globalQuery(
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
-    if (result.rowCount > 0) {
-      logger.info(`Command expiry job: expired ${result.rowCount} commands`);
+    let expired = 0;
+    for (const { org_id: orgId } of orgs.rows) {
+      const result = await runWithOrgContext(orgId, () => query(
+        `UPDATE device_commands
+         SET status = 'expired'
+         WHERE org_id = $1 AND status IN ('pending', 'sent') AND expires_at < NOW()`,
+        [orgId]
+      ));
+      expired += result.rowCount || 0;
     }
+    if (expired > 0) logger.info(`Command expiry job: expired ${expired} commands across ${orgs.rows.length} tenants`);
   } catch (err) {
     logger.error(`Command expiry job error: ${err.message}`);
   }
 
-  // Purge replay-protection nonces past their 24h window. The
-  // cleanup_command_nonces() function (migration 002) was defined but never
-  // invoked, so guardian_command_nonces grew unbounded. Guarded separately so a
-  // failure here never blocks command expiry above.
+  // This function is SECURITY DEFINER in the validation schema and only removes
+  // replay-protection nonces older than their fixed 24h window.
   try {
     await globalQuery('SELECT cleanup_command_nonces()');
   } catch (err) {
@@ -547,66 +547,60 @@ async function runCommandExpiryJob() {
 // exactly when the officer most needs it and a device-side timer never could.
 async function runDmsMonitorJob() {
   try {
-    // Only devices that (a) have DMS on, (b) have actually checked in at least
-    // once since it was enabled (last_checkin_at NULL = no baseline, never
-    // fire blindly), (c) aren't temporarily suspended, and (d) are past their
-    // window. A NULL dms_timeout_minutes yields NULL here and is skipped.
-    const due = await globalQuery(
-      `SELECT id, org_id, name, last_lat, last_lng
-         FROM guardian_devices
-        WHERE dms_enabled = true
-          AND deleted_at IS NULL
-          AND panic_active = false
-          AND last_checkin_at IS NOT NULL
-          AND (dms_suspended_until IS NULL OR dms_suspended_until < NOW())
-          AND last_checkin_at < NOW() - (dms_timeout_minutes * INTERVAL '1 minute')`
+    const orgs = await globalQuery(
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
+    for (const { org_id: orgId } of orgs.rows) {
+      const due = await runWithOrgContext(orgId, () => query(
+        `SELECT id, org_id, name, last_lat, last_lng
+           FROM guardian_devices
+          WHERE org_id = $1
+            AND dms_enabled = true
+            AND deleted_at IS NULL
+            AND panic_active = false
+            AND last_checkin_at IS NOT NULL
+            AND (dms_suspended_until IS NULL OR dms_suspended_until < NOW())
+            AND last_checkin_at < NOW() - (dms_timeout_minutes * INTERVAL '1 minute')`,
+        [orgId]
+      ));
 
-    for (const dev of due.rows) {
-      // Claim the device atomically: flip dms_enabled off (operator re-enables
-      // after resolving) and mark panic_active. The WHERE dms_enabled = true
-      // guard means only one monitor tick can win, so we never double-fire.
-      const claim = await globalQuery(
-        `UPDATE guardian_devices
-            SET dms_enabled = false, panic_active = true, updated_at = NOW()
-          WHERE id = $1 AND dms_enabled = true
-          RETURNING id`,
-        [dev.id]
-      );
-      if (!claim.rows.length) continue;
+      for (const dev of due.rows) {
+        if (!dev.org_id) { logger.error(`DMS timeout skipped: device=${dev.id} has no tenant scope`); continue; }
+        const claim = await runWithOrgContext(orgId, () => query(
+          `UPDATE guardian_devices
+              SET dms_enabled = false, panic_active = true, updated_at = NOW()
+            WHERE id = $1 AND org_id = $2 AND dms_enabled = true
+            RETURNING id`,
+          [dev.id, orgId]
+        ));
+        if (!claim.rows.length) continue;
 
-      const eventUuid = uuidv4();
-      const ins = await globalQuery(
-        `INSERT INTO panic_events (event_uuid, device_id, org_id, mode, lat, lng, message, created_at)
-         VALUES ($1, $2, $3, 'silent', $4, $5, $6, NOW())
-         RETURNING id, created_at`,
-        [eventUuid, dev.id, dev.org_id ?? null, dev.last_lat ?? null, dev.last_lng ?? null,
-         "Dead Man's Switch: missed check-in"]
-      );
-      const row = ins.rows[0];
-
-      // Same payload shape the POST /panic handler publishes, so the dashboard's
-      // existing 'panic' realtime handler renders it identically.
-      const payload = {
-        type: 'panic',
-        panic_id: row.id,
-        event_uuid: eventUuid,
-        device_id: dev.id,
-        device_name: dev.name,
-        mode: 'silent',
-        lat: dev.last_lat ?? null,
-        lng: dev.last_lng ?? null,
-        message: "Dead Man's Switch: missed check-in",
-        created_at: row.created_at,
-        triggered_at: row.created_at,
-      };
-      if (!dev.org_id) { logger.error(`DMS timeout skipped: device=${dev.id} has no tenant scope`); continue; }
-      publish(`org#${dev.org_id}`, payload);
-      logger.warn(`DMS timeout PANIC: device=${dev.id} name="${dev.name}" org=${dev.org_id ?? 'unknown'}`);
-      // Queue a burst too — a missed check-in is exactly when eyes on the scene
-      // matter most. No fcm_token on this partial row, so it rides the device's
-      // next heartbeat/poll claim (6h TTL covers a late reconnect).
-      autoBurstOnPanic(dev, dev.org_id ?? null).catch(e => logger.warn(`autoBurstOnPanic (DMS) error: ${e.message}`));
+        const eventUuid = uuidv4();
+        const ins = await runWithOrgContext(orgId, () => query(
+          `INSERT INTO panic_events (event_uuid, device_id, org_id, mode, lat, lng, message, created_at)
+           VALUES ($1, $2, $3, 'silent', $4, $5, $6, NOW())
+           RETURNING id, created_at`,
+          [eventUuid, dev.id, orgId, dev.last_lat ?? null, dev.last_lng ?? null,
+           "Dead Man's Switch: missed check-in"]
+        ));
+        const row = ins.rows[0];
+        const payload = {
+          type: 'panic',
+          panic_id: row.id,
+          event_uuid: eventUuid,
+          device_id: dev.id,
+          device_name: dev.name,
+          mode: 'silent',
+          lat: dev.last_lat ?? null,
+          lng: dev.last_lng ?? null,
+          message: "Dead Man's Switch: missed check-in",
+          created_at: row.created_at,
+          triggered_at: row.created_at,
+        };
+        publish(`org#${orgId}`, payload);
+        logger.warn(`DMS timeout PANIC: device=${dev.id} name="${dev.name}" org=${orgId}`);
+        autoBurstOnPanic(dev, orgId).catch(e => logger.warn(`autoBurstOnPanic (DMS) error: ${e.message}`));
+      }
     }
   } catch (err) {
     logger.error(`DMS monitor job error: ${err.message}`);
@@ -622,54 +616,70 @@ const MAX_ESCALATION_LEVEL = 3;
 
 async function runPanicEscalationJob() {
   try {
-    const due = await globalQuery(
-      `SELECT pe.id, pe.org_id, pe.device_id, pe.mode, pe.escalation_level, pe.created_at,
-              gd.name AS device_name
-       FROM panic_events pe
-       JOIN guardian_devices gd ON gd.id = pe.device_id
-       WHERE pe.resolved_at IS NULL
-         AND pe.acknowledged_at IS NULL
-         AND pe.org_id IS NOT NULL
-         AND pe.escalation_level < $1
-         AND pe.created_at < NOW() - ((pe.escalation_level + 1) * $2 || ' minutes')::INTERVAL
-       ORDER BY pe.created_at ASC
-       LIMIT 100`,
-      [MAX_ESCALATION_LEVEL, ESCALATION_MINUTES]
+    // Enumerate tenants globally, then perform panic reads/writes under each
+    // tenant context. This avoids cross-tenant scans and the global pool path
+    // that was timing out in the Cloudflare runtime.
+    const orgs = await globalQuery(
+      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
     );
+    for (const { org_id: orgId } of orgs.rows) {
+      const due = await runWithOrgContext(orgId, () => query(
+        `SELECT pe.id, pe.org_id, pe.device_id, pe.mode, pe.escalation_level, pe.created_at,
+                gd.name AS device_name
+         FROM panic_events pe
+         JOIN guardian_devices gd ON gd.id = pe.device_id
+         WHERE pe.org_id = $3
+           AND pe.resolved_at IS NULL
+           AND pe.acknowledged_at IS NULL
+           AND pe.escalation_level < $1
+           AND pe.created_at < NOW() - ((pe.escalation_level + 1) * $2 || ' minutes')::INTERVAL
+         ORDER BY pe.created_at ASC
+         LIMIT 100`,
+        [MAX_ESCALATION_LEVEL, ESCALATION_MINUTES, orgId]
+      ));
 
-    for (const row of due.rows) {
-      const nextLevel = row.escalation_level + 1;
-      await globalQuery(
-        `UPDATE panic_events SET escalation_level = $2, escalated_at = NOW() WHERE id = $1`,
-        [row.id, nextLevel]
-      );
+      for (const row of due.rows) {
+        const nextLevel = row.escalation_level + 1;
+        // Queue delivery is at-least-once. Atomically claim this escalation
+        // transition before publishing or notifying so concurrent/retried
+        // messages cannot emit the same tier twice.
+        const claim = await runWithOrgContext(orgId, () => query(
+          `UPDATE panic_events
+              SET escalation_level = $2, escalated_at = NOW()
+            WHERE id = $1
+              AND org_id = $3
+              AND escalation_level = $4
+              AND resolved_at IS NULL
+              AND acknowledged_at IS NULL
+          RETURNING id`,
+          [row.id, nextLevel, orgId, row.escalation_level]
+        ));
+        if (!claim.rows.length) continue;
 
-      publish(`org#${row.org_id}`, {
-        type: 'panic_escalated',
-        panic_id: row.id,
-        device_id: row.device_id,
-        device_name: row.device_name,
-        mode: row.mode,
-        escalation_level: nextLevel,
-        escalated_at: new Date().toISOString(),
-      });
+        publish(`org#${row.org_id}`, {
+          type: 'panic_escalated',
+          panic_id: row.id,
+          device_id: row.device_id,
+          device_name: row.device_name,
+          mode: row.mode,
+          escalation_level: nextLevel,
+          escalated_at: new Date().toISOString(),
+        });
 
-      auditLog('system', null, 'panic_escalated', 'panic_event', row.id, { escalation_level: nextLevel }, null, row.org_id);
-      logger.warn(`PANIC escalated: id=${row.id} device=${row.device_name} level=${nextLevel}`);
+        auditLog('system', null, 'panic_escalated', 'panic_event', row.id, { escalation_level: nextLevel }, null, row.org_id);
+        logger.warn(`PANIC escalated: id=${row.id} device=${row.device_name} level=${nextLevel}`);
 
-      // Notify org admins/dispatchers with a phone number on file, fire-and-forget.
-      try {
-        const contacts = await globalQuery(
-          `SELECT phone FROM users WHERE org_id = $1 AND role IN ('admin', 'dispatcher') AND phone IS NOT NULL`,
-          [row.org_id]
-        );
-        const minutesOpen = Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000);
-        const text = `⚠️ PANIC unacknowledged ${minutesOpen}m — ${row.device_name} (${row.mode}). Escalation level ${nextLevel}. Open Panic Center now.`;
-        for (const c of contacts.rows) {
-          sendWhatsAppMessage(row.org_id, c.phone, text).catch(() => {});
+        try {
+          const contacts = await runWithOrgContext(orgId, () => query(
+            `SELECT phone FROM users WHERE org_id = $1 AND role IN ('admin', 'dispatcher') AND phone IS NOT NULL`,
+            [orgId]
+          ));
+          const minutesOpen = Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000);
+          const text = `⚠️ PANIC unacknowledged ${minutesOpen}m — ${row.device_name} (${row.mode}). Escalation level ${nextLevel}. Open Panic Center now.`;
+          for (const c of contacts.rows) sendWhatsAppMessage(orgId, c.phone, text).catch(() => {});
+        } catch (notifyErr) {
+          logger.error(`panic escalation notify error: ${notifyErr.message}`);
         }
-      } catch (notifyErr) {
-        logger.error(`panic escalation notify error: ${notifyErr.message}`);
       }
     }
   } catch (err) {
@@ -677,19 +687,20 @@ async function runPanicEscalationJob() {
   }
 }
 
-// Run immediately on module load
-ensureTables().then(() => {
-  // Start command expiry job after tables are ready
-  runCommandExpiryJob();
-  setInterval(runCommandExpiryJob, 10 * 60 * 1000); // every 10 minutes
-
-  // Start panic escalation job — checks every minute for unacknowledged panics
-  runPanicEscalationJob();
-  setInterval(runPanicEscalationJob, 60 * 1000);
-
-  runDmsMonitorJob();
-  setInterval(runDmsMonitorJob, 2 * 60 * 1000); // every 2 minutes
-});
+// Node hosts retain their legacy bootstrap. Cloudflare uses reviewed SQL migrations
+// for schema and queue-backed cron jobs; runtime roles must never perform DDL.
+if (process.env.CLOUDFLARE_WORKERS === 'true') {
+  logger.info('Guardian schema bootstrap and in-process timers skipped; Cloudflare Queues own scheduled maintenance');
+} else {
+  ensureTables().then(() => {
+    runCommandExpiryJob();
+    setInterval(runCommandExpiryJob, 10 * 60 * 1000);
+    runPanicEscalationJob();
+    setInterval(runPanicEscalationJob, 60 * 1000);
+    runDmsMonitorJob();
+    setInterval(runDmsMonitorJob, 2 * 60 * 1000);
+  });
+}
 
 // ─── Device Auth Middleware ───────────────────────────────────────────────────
 
@@ -701,8 +712,7 @@ async function deviceAuth(req, res, next) {
     }
 
     const result = await globalQuery(
-      `SELECT * FROM guardian_devices
-       WHERE token = $1 AND deleted_at IS NULL`,
+      `SELECT * FROM public.sonalit_guardian_device_by_token($1)`,
       [token]
     );
 
@@ -740,7 +750,7 @@ async function deviceAuth(req, res, next) {
 async function linkOfficerDevice(officer, deviceId) {
   const orgId = officer.org_id;
   if (!orgId) throw new Error('officer_tenant_scope_required');
-  const device = await globalQuery(
+  const device = await scopedQuery(orgId, 
     'SELECT id, org_id FROM guardian_devices WHERE id=$1 AND deleted_at IS NULL',
     [deviceId],
   );
@@ -749,7 +759,7 @@ async function linkOfficerDevice(officer, deviceId) {
   }
 
   if (officer.device_id && officer.device_id !== deviceId) {
-    await globalQuery(
+    await scopedQuery(orgId, 
       `UPDATE guardian_devices
           SET status = 'revoked', deleted_at = NOW(), updated_at = NOW()
         WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL`,
@@ -758,7 +768,7 @@ async function linkOfficerDevice(officer, deviceId) {
     logger.info(`Retired stale device ${officer.device_id} for officer ${officer.id} (now ${deviceId}) org=${orgId}`);
   }
   if (officer.device_id !== deviceId) {
-    await globalQuery(
+    await scopedQuery(orgId, 
       `UPDATE field_officers SET device_id = $1, updated_at = NOW()
        WHERE id = $2 AND org_id = $3`,
       [deviceId, officer.id, orgId],
@@ -786,22 +796,28 @@ router.post('/recover', enrollLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'operator_code is required for recovery' });
     }
 
-    // Android ID is not a secret. It is therefore never sufficient to recover
-    // a device token on its own. The operator badge provides the tenant context,
-    // and the device must currently belong to that exact officer.
-    const officerResult = await globalQuery(
-      `SELECT id, org_id, device_id
-         FROM field_officers
-        WHERE badge_number = $1
-        LIMIT 1`,
+    // Resolve badge ownership using an identity-only SECURITY DEFINER lookup.
+    const officerCandidates = await globalQuery(
+      'SELECT id, org_id FROM public.sonalit_lookup_field_officer_badge($1, NULL)',
       [operator_code.trim()],
+    );
+    if (officerCandidates.rows.length !== 1) {
+      return res.status(404).json({ error: 'unknown_device' });
+    }
+
+    const { id: officerId, org_id: orgId } = officerCandidates.rows[0];
+    const officerResult = await scopedQuery(
+      orgId,
+      'SELECT id, org_id, device_id FROM field_officers WHERE id = $1 AND org_id = $2 LIMIT 1',
+      [officerId, orgId],
     );
     const officer = officerResult.rows[0];
     if (!officer?.org_id || !officer.device_id) {
       return res.status(404).json({ error: 'unknown_device' });
     }
 
-    const result = await globalQuery(
+    const result = await scopedQuery(
+      officer.org_id,
       `SELECT id, token, status, org_id, enrolled_at
          FROM guardian_devices
         WHERE id = $1
@@ -818,9 +834,9 @@ router.post('/recover', enrollLimiter, async (req, res, next) => {
     }
 
     const mappedStatus = (dev.status === 'active' || dev.status === 'enrolled') ? 'enrolled' : dev.status;
-    runWithOrgContext(dev.org_id, () => {
-      auditLog('device', dev.id, 'identity_recovered', 'device', dev.id, {}, req.ip);
-    });
+    await runWithOrgContext(dev.org_id, () => auditLog(
+      'device', dev.id, 'identity_recovered', 'device', dev.id, {}, req.ip,
+    ));
     res.json({
       status: mappedStatus,
       device_uuid: dev.id,
@@ -845,17 +861,54 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
   try {
     // ── v4 format (Guardian Agent APK) ──────────────────────────────────────
     if (!req.body.org_token && req.body.operator_code) {
-      const { device_id, operator_code, platform, fcm_token, app_version } = req.body;
+      const { device_id, operator_code, platform, fcm_token, app_version, enrollment_code } = req.body;
       if (!device_id || !operator_code) {
         return res.status(400).json({ error: 'device_id and operator_code are required' });
       }
 
-      // Find org via field officer badge number
-      // (field_officers has no soft-delete column — a delete is a hard DELETE, see field-officers.js)
-      const officerRes = await globalQuery(
-        `SELECT id, org_id, device_id FROM field_officers WHERE badge_number = $1 LIMIT 1`,
-        [operator_code]
-      );
+      // The one-time console-issued code establishes the tenant before the
+      // badge is resolved. A consumed code is accepted only for the same
+      // Android ID, allowing safe pending-approval retries.
+      const normalizedEnrollmentCode = typeof enrollment_code === 'string'
+        ? enrollment_code.trim().toUpperCase()
+        : '';
+      let enrollmentCredential = null;
+      if (normalizedEnrollmentCode) {
+        const credentialRes = await globalQuery(
+          'SELECT id, org_id, used_at, used_device_id FROM public.sonalit_lookup_enrollment_code($1, $2)',
+          [normalizedEnrollmentCode, device_id],
+        );
+        enrollmentCredential = credentialRes.rows[0] || null;
+      }
+
+      // When the code is available, resolve the badge inside its tenant.
+      // Without it, only the existing-device fast paths may proceed, and a
+      // duplicate badge across organisations is rejected as ambiguous.
+      const officerIdentity = enrollmentCredential
+        ? await scopedQuery(
+            enrollmentCredential.org_id,
+            'SELECT id, org_id FROM field_officers WHERE badge_number = $1 AND org_id = $2 ORDER BY id LIMIT 2',
+            [operator_code.trim(), enrollmentCredential.org_id],
+          )
+        : await globalQuery(
+            'SELECT id, org_id FROM public.sonalit_lookup_field_officer_badge($1, NULL)',
+            [operator_code.trim()],
+          );
+      if (officerIdentity.rows.length > 1) {
+        return res.status(409).json({ error: 'Badge number is ambiguous across organisations. Use a valid organisation enrollment code.' });
+      }
+      let officerRes = { rows: [] };
+      if (officerIdentity.rows[0]?.org_id) {
+        const officerOrgId = officerIdentity.rows[0].org_id;
+        officerRes = await scopedQuery(
+          officerOrgId,
+          'SELECT id, org_id, device_id FROM field_officers WHERE id = $1 AND org_id = $2 LIMIT 1',
+          [officerIdentity.rows[0].id, officerOrgId],
+        );
+      }
+      if (officerRes.rows.length > 1) {
+        return res.status(409).json({ error: 'Badge number is ambiguous across organisations. Use a valid organisation enrollment code.' });
+      }
       // A mistyped/unknown badge number used to fall through silently: the
       // INSERT below still ran with org_id NULL (the column DEFAULT fires),
       // creating a device no admin's org view could ever see — the officer
@@ -866,9 +919,31 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         return res.status(404).json({ error: 'Badge number not recognized. Check with your dispatcher and try again.' });
       }
       const orgId = officerRes.rows[0].org_id;
+      const requireEnrollmentCode = String(process.env.GUARDIAN_REQUIRE_ENROLLMENT_CODE || '').trim().toLowerCase() === 'true';
+      if (normalizedEnrollmentCode && !enrollmentCredential) {
+        return res.status(403).json({ error: 'Invalid or expired organisation enrollment code.' });
+      }
+
+      const claimEnrollmentCodeForDevice = async () => {
+        if (!enrollmentCredential || !orgId ||
+            String(enrollmentCredential.org_id) !== String(orgId)) return false;
+        const claim = await scopedQuery(orgId, 
+          `UPDATE enrollment_codes
+              SET used_at = COALESCE(used_at, NOW()), used_device_id = $2
+            WHERE id = $1
+              AND org_id = $3
+              AND (
+                (used_at IS NULL AND expires_at > NOW())
+                OR used_device_id = $2
+              )
+            RETURNING id`,
+          [enrollmentCredential.id, device_id, orgId]
+        );
+        return claim.rows.length > 0;
+      };
 
       // Dedup: return existing if already enrolled with this android device id
-      const existing = await globalQuery(
+      const existing = await scopedQuery(orgId, 
         `SELECT id, token, status, org_id FROM guardian_devices
          WHERE android_id = $1 AND org_id = $2 AND deleted_at IS NULL
          ORDER BY enrolled_at DESC LIMIT 1`,
@@ -903,7 +978,19 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       // which silently discarded the device's entire position history and
       // flipped the officer to "NO FIX YET" until the fork caught up.
       if (officerRes.rows[0].device_id) {
-        const adopt = await globalQuery(
+        const linkedDevice = await scopedQuery(orgId, 
+          `SELECT android_id FROM guardian_devices
+            WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL
+            LIMIT 1`,
+          [officerRes.rows[0].device_id, orgId]
+        );
+        const priorAndroidId = linkedDevice.rows[0]?.android_id;
+        if (linkedDevice.rows[0] && priorAndroidId !== device_id &&
+            (requireEnrollmentCode || enrollmentCredential) &&
+            !(await claimEnrollmentCodeForDevice())) {
+          return res.status(403).json({ error: 'A valid one-time code is required to move Guardian enrollment to different hardware.' });
+        }
+        const adopt = await scopedQuery(orgId, 
           `UPDATE guardian_devices
               SET android_id = $2,
                   fcm_token = COALESCE($3, fcm_token),
@@ -928,6 +1015,16 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         }
       }
 
+      // Codes are tenant-checked and device-bound whenever supplied. Mandatory
+      // enforcement is switched on only after the updated console and APK are
+      // both released; keep the old production console compatible until then.
+      if (enrollmentCredential && !(await claimEnrollmentCodeForDevice())) {
+        return res.status(403).json({ error: 'Enrollment code has expired or was consumed by another device.' });
+      }
+      if (requireEnrollmentCode && !enrollmentCredential) {
+        return res.status(403).json({ error: 'A valid, unused organisation enrollment code is required for a new device.' });
+      }
+
       // New enrollment — omit org_id when null so the column DEFAULT fires
       // rather than explicitly passing NULL against a NOT NULL constraint.
       const enrollParams = [operator_code, device_id, fcm_token ?? null, app_version ?? null];
@@ -937,7 +1034,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       const enrollSql = `INSERT INTO guardian_devices (name, android_id, fcm_token, app_version, org_id, status)
            VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING id, token, org_id`;
       enrollParams.push(orgId);
-      const { rows } = await globalQuery(enrollSql, enrollParams);
+      const { rows } = await scopedQuery(orgId, enrollSql, enrollParams);
 
       // Auto-link device to field officer (see linkOfficerDevice — retires
       // any previous device this officer had so it doesn't linger as an
@@ -967,8 +1064,11 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'org_token is required' });
     }
 
-    const expectedToken = process.env.GUARDIAN_ORG_TOKEN || 'fleet-guardian-2024';
-    if (org_token !== expectedToken) {
+    // A tenant-scoped, single-use enrollment code is the primary credential.
+    // Keep the legacy shared org token as an additional guard only when configured;
+    // never fall back to the public development token.
+    const expectedToken = String(process.env.GUARDIAN_ORG_TOKEN || '').trim();
+    if (expectedToken && org_token !== expectedToken) {
       logger.warn(`Guardian enroll rejected: bad org_token from device "${name}"`);
       return res.status(403).json({ error: 'Invalid organisation token' });
     }
@@ -977,20 +1077,28 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'enrollment_code is required for tenant-scoped enrollment' });
     }
 
-    const codeClaim = await globalQuery(
-      `UPDATE enrollment_codes
-          SET used_at = NOW()
-        WHERE code = $1
-          AND used_at IS NULL
-          AND expires_at > NOW()
-          AND org_id IS NOT NULL
-        RETURNING id, org_id`,
+    const credential = await globalQuery(
+      'SELECT id, org_id FROM public.sonalit_lookup_enrollment_code($1, NULL)',
       [enrollment_code.trim().toUpperCase()],
+    );
+    const code = credential.rows[0];
+    if (!code?.id || !code?.org_id) {
+      return res.status(403).json({ error: 'Invalid or expired enrollment code' });
+    }
+    const codeClaim = await scopedQuery(
+      code.org_id,
+      `UPDATE enrollment_codes
+          SET used_at = COALESCE(used_at, NOW()), used_device_id = COALESCE(used_device_id, $2)
+        WHERE id = $1
+          AND org_id = $3
+          AND (used_at IS NULL OR used_device_id = $2)
+        RETURNING id, org_id`,
+      [code.id, android_id && android_id !== 'unknown' ? android_id : null, code.org_id],
     );
     if (!codeClaim.rows.length) {
       return res.status(403).json({ error: 'Invalid or expired enrollment code' });
     }
-    const orgId = codeClaim.rows[0].org_id;
+    const orgId = codeClaim.rows[0]?.org_id || code.org_id;
 
     // Deduplication: if this hardware is already enrolled return its existing token.
     // T5.5: hash IMEI with PEPPER — never store raw IMEI in persistent storage
@@ -1004,7 +1112,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
     let existingDev = null;
 
     if (safeImei || safeAndroidId) {
-      const r = await globalQuery(
+      const r = await scopedQuery(orgId, 
         `SELECT id, token, status, enrolled_at FROM guardian_devices
          WHERE deleted_at IS NULL
            AND org_id = $3
@@ -1022,7 +1130,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
     // Legacy fallback: records enrolled before android_id tracking have both hardware IDs null,
     // OR when a device reports unknown hardware IDs. Match by name + model.
     if (!existingDev) {
-      const r = await globalQuery(
+      const r = await scopedQuery(orgId, 
         `SELECT id, token, status, enrolled_at FROM guardian_devices
          WHERE deleted_at IS NULL AND org_id = $3 AND android_id IS NULL AND imei IS NULL
            AND name = $1 AND (model = $2 OR $2 IS NULL)
@@ -1033,7 +1141,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       if (r.rows.length) {
         existingDev = r.rows[0];
         // Backfill hardware IDs so the fast path works on every subsequent enrollment
-        await globalQuery(
+        await scopedQuery(orgId, 
           `UPDATE guardian_devices SET android_id = $1, imei_hash = $2, manufacturer = $3 WHERE id = $4 AND org_id = $5`,
           [safeAndroidId, safeImei, manufacturer || null, existingDev.id, orgId]
         );
@@ -1047,7 +1155,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         return res.status(403).json({ error: `Device is ${dev.status} — contact your administrator` });
       }
       // Re-enrollment: refresh metadata, keep token
-      await globalQuery(
+      await scopedQuery(orgId, 
         `UPDATE guardian_devices
          SET name = $1, os_version = $2, app_version = $3,
              manufacturer = $4, model = $5, updated_at = NOW()
@@ -1055,7 +1163,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
         [name, os_version || null, app_version || null, manufacturer || null, model || null, dev.id, orgId]
       );
       // Soft-delete any other PENDING records for the same physical device
-      await globalQuery(
+      await scopedQuery(orgId, 
         `UPDATE guardian_devices SET deleted_at = NOW()
          WHERE id <> $1 AND org_id = $6 AND status = 'pending' AND deleted_at IS NULL
            AND (
@@ -1081,7 +1189,7 @@ router.post('/enroll', enrollLimiter, async (req, res, next) => {
       });
     }
 
-    const result = await globalQuery(
+    const result = await scopedQuery(orgId, 
       `INSERT INTO guardian_devices
          (org_id, name, imei_hash, android_id, manufacturer, model, os_version, app_version, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
@@ -1175,7 +1283,7 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
     if (lat != null && lng != null) {
       await query(
         `UPDATE guardian_devices
-         SET last_seen = NOW(), last_checkin_at = NOW(), telemetry_at = NOW(), status = 'active',
+         SET last_seen = NOW(), status = 'active',
              last_lat = $2, last_lng = $3, last_speed = $4,
              last_fix_at = NOW(), updated_at = NOW()
          WHERE id = $1`,
@@ -1184,24 +1292,11 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
     } else {
       await query(
         `UPDATE guardian_devices
-         SET last_seen = NOW(), last_checkin_at = NOW(), telemetry_at = NOW(), status = 'active', updated_at = NOW()
+         SET last_seen = NOW(), status = 'active', updated_at = NOW()
          WHERE id = $1`,
         [deviceId]
       );
     }
-
-    // A genuine device-authenticated heartbeat restores connectivity and
-    // closes only the automatic signal-loss alert for this same tenant/device.
-    await query(
-      `UPDATE alerts
-          SET resolved_at = COALESCE(resolved_at, NOW()), updated_at = NOW()
-        WHERE org_id = $1 AND device_id = $2
-          AND type = 'communication'
-          AND resolved_at IS NULL AND deleted_at IS NULL
-          AND metadata->>'source' = 'guardian-heartbeat'
-          AND metadata->>'eventType' = 'GUARDIAN_SIGNAL_LOST'`,
-      [req.device.org_id, deviceId]
-    );
 
     // Update FCM token if device sent one (Task 4.1)
     if (fcm_token) {
@@ -3568,3 +3663,6 @@ router.post('/capture-event', deviceAuth, async (req, res, next) => {
 module.exports = router;
 module.exports.deviceAuth = deviceAuth;
 module.exports.processLocationBatch = processLocationBatch;
+module.exports.runCommandExpiryJob = runCommandExpiryJob;
+module.exports.runDmsMonitorJob = runDmsMonitorJob;
+module.exports.runPanicEscalationJob = runPanicEscalationJob;

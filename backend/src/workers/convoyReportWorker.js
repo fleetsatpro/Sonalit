@@ -30,8 +30,8 @@ function getRedisConnection() {
 async function withConvoyOrg(convoyId, fn) {
   if (!convoyId) throw new Error('convoy_id is required');
   const owner = await globalQuery(
-    'SELECT org_id FROM convoys WHERE id = $1 AND deleted_at IS NULL',
-    [convoyId],
+    'SELECT public.sonalit_resolve_org_id($1,$2) AS org_id',
+    ['convoy', convoyId],
   );
   const orgId = owner.rows[0]?.org_id;
   if (!orgId) throw new Error(`Convoy ${convoyId} has no tenant scope`);
@@ -372,16 +372,25 @@ async function handleGenerateArchive({ convoy_id }) {
 }
 
 async function handleScheduledRecount() {
-  const active = await globalQuery(
-    `SELECT DISTINCT cdr.convoy_id, cdr.report_date, c.org_id
-     FROM convoy_daily_reports cdr
-     JOIN convoys c ON c.id = cdr.convoy_id
-     WHERE c.status = 'active' AND cdr.status IN ('pending','partial')
-       AND cdr.report_date >= CURRENT_DATE - INTERVAL '3 days'
-       AND c.org_id IS NOT NULL`,
+  const { rows: orgs = [] } = await globalQuery(
+    'SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id'
   );
-  logger.info(`[convoyReport] scheduledRecount: ${active.rows.length} reports to recheck`);
-  await Promise.allSettled(active.rows.map(r =>
+  const active = [];
+  for (const { org_id: orgId } of orgs) {
+    if (!orgId) continue;
+    const scoped = await withOrg(orgId, () => query(
+      `SELECT DISTINCT cdr.convoy_id, cdr.report_date, c.org_id
+         FROM convoy_daily_reports cdr
+         JOIN convoys c ON c.id = cdr.convoy_id AND c.org_id = $1
+        WHERE c.org_id = $1 AND c.status = 'active'
+          AND cdr.status IN ('pending','partial')
+          AND cdr.report_date >= CURRENT_DATE - INTERVAL '3 days'`,
+      [orgId]
+    ));
+    active.push(...(scoped.rows || []));
+  }
+  logger.info(`[convoyReport] scheduledRecount: ${active.length} reports to recheck`);
+  await Promise.allSettled(active.map(r =>
     withOrg(r.org_id, () => recountPhotos(r.convoy_id, String(r.report_date).slice(0, 10)))
   ));
 }

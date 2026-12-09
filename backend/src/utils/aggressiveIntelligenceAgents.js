@@ -234,17 +234,26 @@ async function sweepOrg(orgId) {
 }
 
 async function runAggressiveMesh() {
-  const {rows:orgs}=await globalQuery(`SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL`);
+  const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');
   const output=[];
   for(const {org_id} of orgs){ try{output.push({org_id,...await sweepOrg(org_id)});}catch(error){logger.warn(`Aggressive Intelligence Mesh org=${org_id} failed: ${error.message}`);output.push({org_id,status:'failed',error:error.message});} }
   return output;
 }
 
-if (process.env.NODE_ENV!=='test' && !global.__sonalitAggressiveIntelligenceMesh) {
-  global.__sonalitAggressiveIntelligenceMesh=true;
-  runAggressiveMesh().catch(e=>logger.warn(`Aggressive Intelligence Mesh startup failed: ${e.message}`));
-  setInterval(()=>runAggressiveMesh().catch(e=>logger.warn(`Aggressive Intelligence Mesh sweep failed: ${e.message}`)), INTERVAL_MS);
-  logger.info(`Aggressive Intelligence Mesh enabled: ${AGENT_COUNT} specialist agents, ${MAX_PARALLEL} concurrent collectors, interval=${INTERVAL_MS/60000}m`);
+const CLOUDFlare_QUEUE_RUNTIME = String(process.env.SONALIT_QUEUE_PROVIDER || '').trim().toLowerCase() === 'cloudflare'
+  || String(process.env.SONALIT_RUNTIME_PROVIDER || '').trim().toLowerCase() === 'cloudflare-workers'
+  || String(process.env.RUNTIME_PROVIDER || '').trim().toLowerCase() === 'cloudflare-workers';
+
+// Cloudflare request lifetimes are not process lifetimes. The API imports
+// intelligenceEngine for request-time assessment, so a module-level interval
+// would launch promises outside a durable queue invocation. The Cloudflare
+// Worker already has a per-tenant "agents" queue stage; it invokes sweepOrg()
+// there. Retain the interval scheduler only for long-lived Node deployments.
+if (!CLOUDFlare_QUEUE_RUNTIME && process.env.NODE_ENV !== 'test' && !global.__sonalitAggressiveIntelligenceMesh) {
+  global.__sonalitAggressiveIntelligenceMesh = true;
+  runAggressiveMesh().catch(e => logger.warn(`Aggressive Intelligence Mesh startup failed: ${e.message}`));
+  setInterval(() => runAggressiveMesh().catch(e => logger.warn(`Aggressive Intelligence Mesh sweep failed: ${e.message}`)), INTERVAL_MS);
+  logger.info(`Aggressive Intelligence Mesh enabled: ${AGENT_COUNT} specialist agents, ${MAX_PARALLEL} concurrent collectors, interval=${INTERVAL_MS / 60000}m`);
 }
 
 module.exports={AGENTS,runAggressiveMesh,sweepOrg,defaultWhatsappChannels};

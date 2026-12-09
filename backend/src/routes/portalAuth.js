@@ -12,6 +12,7 @@ const nodemailer = require('nodemailer');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const { globalQuery } = require('../config/database');
+const { withOrg } = require('../utils/orgScopedDb');
 const { asyncHandler } = require('../middleware/error');
 const { clientAuth } = require('../middleware/clientAuth');
 const logger = require('../utils/logger');
@@ -72,7 +73,7 @@ router.post('/request-link', requestLinkLimiter, asyncHandler(async (req, res) =
 
   // Always return 200 — no account enumeration
   const clientResult = await globalQuery(
-    `SELECT id, org_id FROM cargo_clients WHERE email = $1 AND deleted_at IS NULL LIMIT 1`,
+    'SELECT id, org_id FROM public.sonalit_lookup_cargo_client_for_magic_link($1)',
     [email],
   );
 
@@ -83,11 +84,11 @@ router.post('/request-link', requestLinkLimiter, asyncHandler(async (req, res) =
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-    await globalQuery(
+    await withOrg(org_id, client => client.query(
       `INSERT INTO client_magic_links (org_id, client_id, token_hash, expires_at)
        VALUES ($1, $2, $3, $4)`,
       [org_id, client_id, tokenHash, expiresAt],
-    );
+    ));
 
     // Never derive an authentication URL from the request Host header. A hostile
     // Host value could turn the emailed credential into a link to an attacker
@@ -133,12 +134,7 @@ router.post('/verify', asyncHandler(async (req, res) => {
   // two concurrent verifications could both observe an unused token. The single
   // conditional UPDATE makes the magic link genuinely one-time.
   const linkResult = await globalQuery(
-    `UPDATE client_magic_links
-        SET used_at = NOW()
-      WHERE token_hash = $1
-        AND used_at IS NULL
-        AND expires_at > NOW()
-      RETURNING id, client_id, org_id, expires_at, used_at`,
+    'SELECT * FROM public.sonalit_consume_client_magic_link($1)',
     [tokenHash],
   );
 
@@ -149,17 +145,25 @@ router.post('/verify', asyncHandler(async (req, res) => {
   const link = linkResult.rows[0];
 
   // Load linked convoy_ids
-  const linksResult = await globalQuery(
-    `SELECT ccl.convoy_id
-       FROM cargo_client_links ccl
-       JOIN convoys c ON c.id = ccl.convoy_id
-      WHERE ccl.client_id = $1
-        AND ccl.org_id = $2
-        AND c.org_id = $2
-        AND c.deleted_at IS NULL`,
-    [link.client_id, link.org_id],
-  );
-  const convoy_ids = linksResult.rows.map(r => r.convoy_id);
+  const convoy_ids = await withOrg(link.org_id, async (client) => {
+    const linksResult = await client.query(
+      `SELECT ccl.convoy_id
+         FROM cargo_client_links ccl
+         JOIN convoys c ON c.id = ccl.convoy_id
+        WHERE ccl.client_id = $1
+          AND ccl.org_id = $2
+          AND c.org_id = $2
+          AND c.deleted_at IS NULL`,
+      [link.client_id, link.org_id],
+    );
+    try {
+      await client.query(
+        'UPDATE cargo_clients SET last_login_at = NOW() WHERE id = $1 AND org_id = $2',
+        [link.client_id, link.org_id],
+      );
+    } catch (_) {}
+    return linksResult.rows.map(r => r.convoy_id);
+  });
 
   const secret = process.env.CLIENT_JWT_SECRET ?? process.env.JWT_SECRET;
   if (!secret) return res.status(503).json({ error: 'Auth not configured' });
@@ -186,12 +190,6 @@ router.post('/verify', asyncHandler(async (req, res) => {
     path: '/api/v1/portal',
     maxAge: 86400000,
   });
-
-  // Update last_login_at (best-effort)
-  globalQuery(
-    `UPDATE cargo_clients SET last_login_at = NOW() WHERE id = $1`,
-    [link.client_id],
-  ).catch(() => {});
 
   res.json({ data: { client_id: link.client_id, org_id: link.org_id, convoy_ids } });
 }));

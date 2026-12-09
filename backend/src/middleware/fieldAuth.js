@@ -79,19 +79,21 @@ async function resolveDevice(req) {
   const token = req.headers['x-field-device'];
   if (!token || typeof token !== 'string') return null;
 
-  // Device resolution is bootstrap only when no tenant has been established.
-  // That is the case for /field/app/device and /field/app/me. Some Field routes
-  // deliberately run requireDevice() before fieldAuthenticate(), so a second
-  // resolution happens inside an existing tenant context; globalQuery() is
-  // forbidden there by design. Use the scoped query whenever context exists,
-  // and reserve globalQuery() strictly for the pre-tenant bootstrap boundary.
-  const lookup = getOrgId() ? query : globalQuery;
-  const result = await lookup(
-    `SELECT * FROM field_devices
-      WHERE token_hash = $1 AND status = 'active' AND revoked_at IS NULL`,
-    [sha256(token)]
+  // A bootstrap lookup uses the narrow SECURITY DEFINER function; when
+  // the tenant is already known, retain the ordinary RLS-scoped table read.
+  if (getOrgId()) {
+    const scoped = await query(
+      `SELECT * FROM field_devices
+        WHERE token_hash = $1 AND status = 'active' AND revoked_at IS NULL`,
+      [sha256(token)],
+    );
+    return scoped.rows[0] || null;
+  }
+  const bootstrap = await globalQuery(
+    'SELECT * FROM public.sonalit_lookup_field_device_by_token($1)',
+    [sha256(token)],
   );
-  return result.rows[0] || null;
+  return bootstrap.rows[0] || null;
 }
 
 /**

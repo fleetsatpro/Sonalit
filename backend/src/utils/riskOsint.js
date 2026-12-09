@@ -440,7 +440,7 @@ async function runOsintSweep() {
   sweeping = true;
   try {
     const { rows: orgRows } = await globalQuery(
-      `SELECT DISTINCT org_id FROM risk_zones WHERE is_active = true AND org_id IS NOT NULL`
+      `SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id`
     );
     if (!orgRows.length) return { zonesChecked: 0 };
 

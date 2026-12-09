@@ -20,9 +20,7 @@ async function portalAuth(req, res, next) {
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
     const result = await globalQuery(
-      `SELECT id, org_id, convoy_id, cargo_owner_ref, expires_at, revoked_at
-         FROM portal_tokens
-        WHERE token_hash = $1`,
+      'SELECT id, org_id, convoy_id, cargo_owner_ref, expires_at, revoked_at FROM public.sonalit_lookup_portal_token($1)',
       [tokenHash],
     );
 
@@ -40,10 +38,10 @@ async function portalAuth(req, res, next) {
       return res.status(401).json({ error: 'Portal token has expired' });
     }
 
-    query(
-      `UPDATE portal_tokens SET last_used_at = NOW() WHERE id = $1`,
-      [row.id],
-    ).catch(err => logger.warn(`portal last_used_at update failed: ${err.message}`));
+    withOrg(row.org_id, client => client.query(
+      'UPDATE portal_tokens SET last_used_at = NOW() WHERE id = $1 AND org_id = $2',
+      [row.id, row.org_id],
+    )).catch(err => logger.warn(`portal last_used_at update failed: ${err.message}`));
 
     req.portal = {
       token_id: row.id,

@@ -826,7 +826,15 @@ async function runIntelligenceAgents(options={}){
  const includePublications=Boolean(options.includePublications);
  const forceDailyPublications=Boolean(options.forceDailyPublications);
  const now=options.now instanceof Date?options.now:new Date();
- const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+ const cloudflareQueueRuntime=String(process.env.SONALIT_QUEUE_PROVIDER||'').trim().toLowerCase()==='cloudflare'
+   || String(process.env.SONALIT_RUNTIME_PROVIDER||'').trim().toLowerCase()==='cloudflare-workers'
+   || String(process.env.RUNTIME_PROVIDER||'').trim().toLowerCase()==='cloudflare-workers';
+ const requestedOrgIds=Array.isArray(options.orgIds)
+   ? [...new Set(options.orgIds.map(id=>String(id||'').trim()).filter(Boolean))]
+   : null;
+ const orgs=requestedOrgIds
+   ? requestedOrgIds.map(org_id=>({org_id}))
+   : (await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id')).rows;
  const output=[];
  for(const {org_id} of orgs){
    try{
@@ -836,6 +844,18 @@ async function runIntelligenceAgents(options={}){
        const publications=includePublications?await publishDue(org_id,now,{forceDaily:forceDailyPublications}):{processed:0,results:[],skipped:'scheduled publication boundary only'};
        return{translation,synthesis,publications};
      });
+     // The Cloudflare queue dispatcher already supplies exactly one org_id
+     // per "agents" stage. Run the 24-agent mesh inside that invocation rather
+     // than relying on a module-level setInterval in a request-scoped isolate.
+     if(cloudflareQueueRuntime){
+       try{
+         const {sweepOrg}=require('./aggressiveIntelligenceAgents');
+         result.aggressive_mesh=await sweepOrg(org_id);
+       }catch(meshError){
+         result.aggressive_mesh={status:'failed',error:meshError.message};
+         logger.warn('Aggressive Intelligence Mesh org='+org_id+' queue stage failed: '+meshError.message);
+       }
+     }
      output.push({org_id,...result});
    }catch(error){output.push({org_id,error:error.message});logger.warn('Intelligence agents org='+org_id+' failed: '+error.message);}
  }

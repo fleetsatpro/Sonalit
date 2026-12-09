@@ -4,7 +4,7 @@
  * Every data endpoint enforces convoy_id ∈ req.client.convoy_ids.
  */
 const jwt = require('jsonwebtoken');
-const { globalQuery } = require('../config/database');
+const { query } = require('../config/database');
 const { runWithOrgContext } = require('../utils/tenantContext');
 
 async function clientAuth(req, res, next) {
@@ -28,7 +28,7 @@ async function clientAuth(req, res, next) {
     // Resolve the current client/convoy relationship instead of trusting the
     // snapshot embedded in the JWT. This makes newly-created or repaired
     // convoy links available immediately without re-login.
-    const access = await globalQuery(
+    const access = await runWithOrgContext(claims.org_id, () => query(
       `SELECT cc.id AS client_id, cc.org_id,
               ARRAY(
                 SELECT DISTINCT ccl.convoy_id
@@ -44,7 +44,7 @@ async function clientAuth(req, res, next) {
         AND cc.org_id = $2
         AND cc.deleted_at IS NULL`,
       [claims.client_id, claims.org_id],
-    );
+    ));
 
     if (!access.rows.length) {
       return res.status(401).json({ error: 'Client account is unavailable' });

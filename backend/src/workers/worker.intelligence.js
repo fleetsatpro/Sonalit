@@ -7,6 +7,7 @@ const { generateMissingPublicationPdfs } = require('../services/intelligencePubl
 const { buildWorldContext } = require('../services/spatial/worldContextService');
 const { providerCapabilities, startFabricHydration } = require('../utils/aiClient');
 const { withOrg } = require('../utils/orgScopedDb');
+const { getSpatialEyeTenantPage } = require('../services/spatial/spatialEyeTenantPage');
 const { publish } = require('../realtime/centrifugo');
 const { query, globalQuery, pool } = require('../config/database');
 const { withAdvisoryLock, startAdvisoryLeader } = require('../utils/workerExecutionGuard');
@@ -40,21 +41,24 @@ async function evaluateSpatialEyeUnsafe(reason = 'scheduled') {
     const cursor = spatialCursor.orgId && spatialCursor.convoyId
       ? { orgId: spatialCursor.orgId, convoyId: spatialCursor.convoyId }
       : null;
-    const baseSql = "SELECT id, org_id FROM convoys " +
-      "WHERE org_id IS NOT NULL AND status = 'active' AND deleted_at IS NULL ";
-    const page = cursor
-      ? await globalQuery(
-          baseSql +
-          "AND (org_id > $1 OR (org_id = $1 AND id > $2)) ORDER BY org_id, id LIMIT $3",
-          [cursor.orgId, cursor.convoyId, spatialMaxConvoys]
-        )
-      : await globalQuery(baseSql + "ORDER BY org_id, id LIMIT $1", [spatialMaxConvoys]);
-
+    let page = await getSpatialEyeTenantPage({
+      globalQuery,
+      query,
+      withOrg,
+      limit: spatialMaxConvoys,
+      cursor,
+    });
     let rows = page.rows || [];
     if (!rows.length && cursor) {
       spatialCursor = { orgId: null, convoyId: null };
-      const wrapped = await globalQuery(baseSql + "ORDER BY org_id, id LIMIT $1", [spatialMaxConvoys]);
-      rows = wrapped.rows || [];
+      page = await getSpatialEyeTenantPage({
+        globalQuery,
+        query,
+        withOrg,
+        limit: spatialMaxConvoys,
+        cursor: null,
+      });
+      rows = page.rows || [];
     }
     if (!rows.length) return { evaluated: 0, eventCount: 0, skipped: false };
 
@@ -175,7 +179,7 @@ async function runPublicationRecovery(reason='scheduled-recovery'){
   const guarded=await withAdvisoryLock('sonalit:intelligence:publication-recovery',async()=>{
     const started=Date.now();
     const now=new Date();
-    const {rows:orgs}=await globalQuery('SELECT DISTINCT org_id FROM users WHERE org_id IS NOT NULL AND deleted_at IS NULL');
+    const {rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');
     const results=[];
     const pdfs=[];
     const pdfBatchSize=Math.max(1,Math.min(12,Number(process.env.INTEL_PUBLICATION_PDF_BATCH || 8)));
@@ -318,8 +322,8 @@ process.on('SIGINT', () => shutdown('SIGINT'));
   await startFabricHydration();
   logger.info(`Intelligence AI provider readiness: ${JSON.stringify(providerCapabilities())}`);
   try {
-    const context = await globalQuery(`SELECT current_user, session_user, current_setting('app.current_org_id', true) AS rls_org, (SELECT count(*)::int FROM users WHERE deleted_at IS NULL) AS visible_users`);
-    logger.info(`Intelligence worker DB context: current_user=${context.rows[0]?.current_user} session_user=${context.rows[0]?.session_user} rls_org=${context.rows[0]?.rls_org || 'unset'} visible_users=${context.rows[0]?.visible_users ?? 0}`);
+    const context = await globalQuery(`SELECT current_user, session_user, current_setting('app.current_org_id', true) AS rls_org, (SELECT count(*)::int FROM public.sonalit_list_active_org_ids()) AS visible_orgs`);
+    logger.info(`Intelligence worker DB context: current_user=${context.rows[0]?.current_user} session_user=${context.rows[0]?.session_user} rls_org=${context.rows[0]?.rls_org || 'unset'} visible_orgs=${context.rows[0]?.visible_orgs ?? 0}`);
   } catch (error) {
     logger.warn(`Intelligence worker DB context probe failed: ${error.message}`);
   }
