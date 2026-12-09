@@ -1,5 +1,4 @@
 const PDFDocument = require('pdfkit');
-const sharp = require('sharp');
 const logger = require('./logger');
 const { geocode, renderRouteMapImage, renderCorridorMapImage } = require('./routeMapRenderer');
 const { assessConvoy, haversineKm } = require('./convoyIntegrity');
@@ -699,11 +698,15 @@ function tableHeader(doc, cols, widths, headers) {
 
 // ─── Photo fetch / prefetch helpers (unchanged from prior implementation) ──
 
+const MAX_CONVOY_PHOTO_BYTES = 8 * 1024 * 1024;
+const PNG_SIGNATURE = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+
 async function fetchImageBuffer(url) {
   if (!url || !/^https?:\/\//.test(url)) return null;
-  let raw;
+  let raw, contentType = '';
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    contentType = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!res.ok) {
       logger.warn(`[convoyPdf] photo fetch non-2xx (${res.status}): ${url}`);
       return null;
@@ -713,16 +716,16 @@ async function fetchImageBuffer(url) {
     logger.warn(`[convoyPdf] photo fetch failed: ${url} -- ${err.message}`);
     return null;
   }
-  try {
-    return await sharp(raw, { failOn: 'none' })
-      .rotate()
-      .resize({ width: 640, withoutEnlargement: true })
-      .jpeg({ quality: 70 })
-      .toBuffer();
-  } catch (err) {
-    logger.warn(`[convoyPdf] sharp processing failed, using raw bytes: ${url} -- ${err.message}`);
-    return raw;
+  const isPng=raw.length>=8&&raw.subarray(0,8).equals(PNG_SIGNATURE);
+  const isJpeg=raw.length>=3&&raw[0]===0xff&&raw[1]===0xd8&&raw[2]===0xff;
+  if(raw.length>MAX_CONVOY_PHOTO_BYTES||(!isPng&&!isJpeg)||
+     (contentType&&contentType!=='image/png'&&contentType!=='image/jpeg')){
+    logger.warn(`[convoyPdf] unsupported, oversized, or invalid photo image skipped: ${url}`);
+    return null;
   }
+  // PDFKit embeds JPEG and PNG directly. Keep original bytes rather than
+  // requiring native image codecs that are unavailable in Cloudflare Workers.
+  return raw;
 }
 
 async function prefetchPhotoBuffers(photos) {
