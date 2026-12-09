@@ -6,6 +6,10 @@ on:
     paths:
       - 'android/PEGAGENT/**'
       - '.github/workflows/pegagent-release.yml'
+  pull_request:
+    paths:
+      - 'android/PEGAGENT/**'
+      - '.github/workflows/pegagent-release.yml'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -110,7 +114,16 @@ jobs:
           echo "TAG=$TAG" >> $GITHUB_OUTPUT
           echo "COMMIT_SHA=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
 
+      - name: Upload pull-request APK artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PEGAGENT-PR-${{ github.run_number }}
+          path: dist/PEGAGENT.apk
+          retention-days: 7
+
       - name: Create GitHub Release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.TAG }}
@@ -139,7 +152,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Update PEGAGENT_LATEST_VERSION on Railway
-        if: success()
+        if: success() && github.event_name != 'pull_request'
         continue-on-error: true
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
