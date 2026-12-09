@@ -30,7 +30,10 @@ describe('browser-native publication PDF compatibility', () => {
     const s = fs.readFileSync(path.join(__dirname, '../src/services/intelligencePublicationPdf.js'), 'utf8');
     expect(s).toContain("safeFetchPublicResearch(url,{timeoutMs:10000,maxBytes:MAX_PDF_IMAGE_BYTES})");
     expect(s).toContain("PDF_IMAGE_CONTENT_TYPES.has(contentType)");
-    expect(s).toContain("limitInputPixels:30_000_000");
+    expect(s).toContain("getPdfRasterInfo(raw,contentType)");
+    expect(s).toContain("dimensions.width*dimensions.height>30_000_000");
+    expect(s).toContain("raw.length>MAX_PDF_IMAGE_BYTES");
+    expect(s).not.toContain("sharp(");
     expect(s).toContain("response.arrayBuffer()");
     expect(s).not.toContain("fetch(url,{redirect:'follow'");
   });
