@@ -6,7 +6,7 @@ Last verified: 2026-12-09.
 
 - **Web application:** Vercel, served on sonalit.com and www.sonalit.com.
 - **API and realtime publish API:** Cloudflare Worker exposed through api.sonalit.com.
-- **Realtime WebSocket:** Cloudflare Durable Object, Centrifugo JSON v2 compatible, at wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket.
+- **Realtime WebSocket:** Cloudflare Durable Object, Centrifugo JSON v2 compatible, at wss://rt.sonalit.com/connection/websocket.
 - **Database:** Neon PostgreSQL database sonalit_prod, recovery branch recovery-2026-12-05, connected through Hyperdrive sonalit-neon-runtime.
 - **Queues and schedules:** Cloudflare Queues and Worker Cron Triggers. Redis is intentionally disabled in this production topology.
 - **Object storage:** Cloudflare R2.
@@ -18,16 +18,16 @@ The active Worker script retains the legacy name sonalit-api-container-staging; 
 ## Health and smoke checks
 
 ```bash
-curl -i https://sonalit-api-container-staging.griffinonyari.workers.dev/health
-curl -i https://sonalit-api-container-staging.griffinonyari.workers.dev/api/v1/health
+curl -i https://api.sonalit.com/health
+curl -i https://api.sonalit.com/api/v1/health
 ```
 
 Check the response body and database status; HTTP 200 alone is not proof that authenticated application workflows work.
 
 Realtime endpoints:
 
-- Browser WebSocket: wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket
-- Backend publish API: https://sonalit-api-container-staging.griffinonyari.workers.dev/api/publish
+- Browser WebSocket: wss://rt.sonalit.com/connection/websocket
+- Backend publish API: https://api.sonalit.com/api/publish
 - Backend publish requests require the X-API-Key header.
 - Client connection and subscription tokens are signed with CENTRIFUGO_TOKEN_HMAC_SECRET.
 
@@ -38,11 +38,11 @@ Never publish synthetic operational events to live user channels as a health che
 | Variable or binding | Purpose |
 |---|---|
 | sonalit-neon-runtime Hyperdrive binding | PostgreSQL connection to the approved Neon recovery branch |
-| CENTRIFUGO_API_URL | https://sonalit-api-container-staging.griffinonyari.workers.dev |
+| CENTRIFUGO_API_URL | https://api.sonalit.com |
 | CENTRIFUGO_API_KEY | Secret authorizing backend publish/history API calls |
 | CENTRIFUGO_TOKEN_HMAC_SECRET | Shared JWT signing/verification secret for realtime |
 | CENTRIFUGO_ALLOWED_ORIGINS | Explicit approved browser origins, including https://sonalit.com and https://www.sonalit.com |
-| VITE_CENTRIFUGO_URL | wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket |
+| VITE_CENTRIFUGO_URL | wss://rt.sonalit.com/connection/websocket |
 | JWT_SECRET | API authentication signing secret |
 | SENTRY_DSN / VITE_SENTRY_DSN | Optional error reporting |
 
@@ -71,7 +71,7 @@ Inspect primary queues and their dead-letter queues in Cloudflare. Record messag
 1. Confirm rt.sonalit.com resolves to the Cloudflare Worker.
 2. Confirm the Worker has the SonalitRealtime Durable Object binding.
 3. Confirm CENTRIFUGO_ALLOWED_ORIGINS contains the actual application origin.
-4. Confirm the backend CENTRIFUGO_API_URL is https://sonalit-api-container-staging.griffinonyari.workers.dev.
+4. Confirm the backend CENTRIFUGO_API_URL is https://api.sonalit.com.
 5. Confirm CENTRIFUGO_API_KEY and CENTRIFUGO_TOKEN_HMAC_SECRET are configured without exposing their values.
 6. Test an authenticated browser connection and subscription using a real authorized user; do not infer browser health from the Durable Object health endpoint alone.
 
