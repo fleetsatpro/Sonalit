@@ -44,13 +44,13 @@ describe('centrifugo publish()', () => {
 
   test('prefers the dedicated API URL over the legacy connection URL', async () => {
     process.env.CENTRIFUGO_API_KEY = 'secret-key';
-    process.env.CENTRIFUGO_API_URL = 'https://api.sonalit.com';
+    process.env.CENTRIFUGO_API_URL = 'https://sonalit-api-container-staging.griffinonyari.workers.dev';
     process.env.CENTRIFUGO_URL = 'https://legacy-api.example.test';
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ result: {} }) });
     const { publish } = require('../src/realtime/centrifugo');
     await publish('vehicle:update', { vehicleId: 'v1' });
     expect(mockFetch).toHaveBeenCalledWith(
-      'https://api.sonalit.com/api/publish',
+      'https://sonalit-api-container-staging.griffinonyari.workers.dev/api/publish',
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({ 'X-API-Key': 'secret-key' }),

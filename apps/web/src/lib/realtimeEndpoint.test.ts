@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { resolveRealtimeWsUrl } from './realtimeEndpoint';
 
-const WORKER_WS = 'wss://rt.sonalit.com/connection/websocket';
+const WORKER_WS = 'wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket';
 
 describe('resolveRealtimeWsUrl', () => {
   test('uses the Cloudflare Durable Object Centrifugo endpoint by default', () => expect(resolveRealtimeWsUrl()).toBe(WORKER_WS));

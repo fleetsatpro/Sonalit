@@ -1,7 +1,8 @@
-const DEFAULT_REALTIME_WS_URL = 'wss://rt.sonalit.com/connection/websocket';
+const DEFAULT_REALTIME_WS_URL = 'wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket';
 
 const LEGACY_REALTIME_HOSTS = new Set([
   'rt.sonalit.io',
+  'rt.sonalit.com',
   'centrifugo.sonalit.io',
   'centrifugo-production-c103.up.railway.app',
 ]);

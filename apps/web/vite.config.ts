@@ -48,7 +48,7 @@ export default defineConfig({
         globIgnores: ['**/cesium/**', '**/Cesium.js', '**/SjmAirspaceGlobe-*.js', 'convoy.html', 'convoy-assets/**'],
         runtimeCaching: [
           {
-            urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/api/'),
+            urlPattern: ({ url, request }: { url: URL; request: Request }) => url.pathname.startsWith('/api/') && request.method === 'GET' && request.credentials === 'omit' && !request.headers.has('authorization'),
             method: 'GET',
             handler: 'NetworkFirst',
             options: {

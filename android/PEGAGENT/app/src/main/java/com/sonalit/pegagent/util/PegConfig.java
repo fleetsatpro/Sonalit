@@ -18,7 +18,7 @@ public class PegConfig {
     private static final String KEY_CMD_CHANNEL = "command_channel";
 
     /** Single source of truth for the default backend (P3-3). */
-    public static final String DEFAULT_SERVER_URL = "https://api.sonalit.com";
+    public static final String DEFAULT_SERVER_URL = "https://sonalit-api-container-staging.griffinonyari.workers.dev";
 
     // Telemetry interval: 30 seconds
     public static final long TELEMETRY_INTERVAL_MS = 30_000L;

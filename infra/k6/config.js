@@ -1,6 +1,7 @@
 import { sleep } from 'k6';
+import http from 'k6/http';
 
-export const BASE_URL = __ENV.BASE_URL || 'https://api.sonalit.io';
+export const BASE_URL = __ENV.BASE_URL || 'https://sonalit-api-container-staging.griffinonyari.workers.dev';
 
 export const DEFAULT_HEADERS = {
   'Content-Type': 'application/json',
@@ -88,4 +89,4 @@ export function jitteredSleep(nominalSeconds) {
 }
 
 // Re-export http so callers can import a single config module.
-export { default as http } from 'k6/http';
+export { http };

@@ -14,7 +14,7 @@ function normalizeCentrifugoUrl(raw) {
 
 function resolveCentrifugoUrl(env = process.env) {
   const configured = env.CENTRIFUGO_API_URL || env.CENTRIFUGO_URL;
-  return configured ? normalizeCentrifugoUrl(configured) : 'https://api.sonalit.com';
+  return configured ? normalizeCentrifugoUrl(configured) : 'https://sonalit-api-container-staging.griffinonyari.workers.dev';
 }
 
 const CENTRIFUGO_URL = resolveCentrifugoUrl();
