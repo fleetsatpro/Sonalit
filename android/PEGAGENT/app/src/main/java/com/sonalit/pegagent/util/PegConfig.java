@@ -3,6 +3,8 @@ package com.sonalit.pegagent.util;
 import android.content.Context;
 import android.provider.Settings;
 
+import java.net.URI;
+
 public class PegConfig {
 
     // Keys stored in SecureStore
@@ -37,9 +39,35 @@ public class PegConfig {
     public static final long LOCATION_FASTEST_MS   = 5_000L;
     public static final float LOCATION_MIN_DISTANCE = 5.0f; // meters
 
+    /**
+     * Resolve a persisted server URL without changing customer-configured hosts.
+     * Only the two retired Sonalit endpoints are migrated automatically so an
+     * in-place APK update preserves the device ID, tenant, auth token and enrollment.
+     */
+    static String resolveServerUrl(String stored) {
+        if (stored == null || stored.trim().isEmpty()) return DEFAULT_SERVER_URL;
+        String value = stored.trim();
+        try {
+            String host = new URI(value).getHost();
+            if ("sonalit-production.up.railway.app".equalsIgnoreCase(host)
+                    || "sonalit-api-container-staging.griffinonyari.workers.dev".equalsIgnoreCase(host)) {
+                return DEFAULT_SERVER_URL;
+            }
+        } catch (Exception ignored) {
+            // Preserve non-standard customer values rather than silently replacing them.
+        }
+        return value;
+    }
+
     public static String getServerUrl(Context ctx) {
-        String val = SecureStore.get(KEY_SERVER_URL);
-        return val != null ? val : DEFAULT_SERVER_URL;
+        String stored = SecureStore.get(KEY_SERVER_URL);
+        String resolved = resolveServerUrl(stored);
+        if (stored != null && !resolved.equals(stored)) {
+            // Persist only the endpoint migration. All enrollment credentials and
+            // identity fields remain untouched.
+            SecureStore.put(KEY_SERVER_URL, resolved);
+        }
+        return resolved;
     }
 
     public static String getWsUrl(Context ctx) {
