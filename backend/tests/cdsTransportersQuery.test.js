@@ -20,6 +20,8 @@ describe('CDS transporter list query', () => {
     expect(route).toContain(
       'ORDER BY containers_handled DESC, COUNT(DISTINCT t.id) DESC, tr.company_name ASC',
     );
-    expect(route).not.toMatch(/ORDER BY[^;`]*\\btotal_trips\\b/i);
+    const sortClause = route.match(/ORDER BY ([\\s\\S]*?) LIMIT/);
+    expect(sortClause).not.toBeNull();
+    expect(sortClause[1]).not.toContain('total_trips');
   });
 });
