@@ -18,7 +18,8 @@ public class PegConfig {
     private static final String KEY_CMD_CHANNEL = "command_channel";
 
     /** Single source of truth for the default backend (P3-3). */
-    public static final String DEFAULT_SERVER_URL = "https://sonalit-api-container-staging.griffinonyari.workers.dev";
+    public static final String DEFAULT_SERVER_URL = "https://api.sonalit.com";
+    public static final String DEFAULT_WS_URL = "wss://rt.sonalit.com/connection/websocket";
 
     // Telemetry interval: 30 seconds
     public static final long TELEMETRY_INTERVAL_MS = 30_000L;
@@ -42,7 +43,9 @@ public class PegConfig {
     }
 
     public static String getWsUrl(Context ctx) {
-        String base = getServerUrl(ctx).replace("https://", "wss://").replace("http://", "ws://");
+        String serverUrl = getServerUrl(ctx);
+        if (DEFAULT_SERVER_URL.equals(serverUrl)) return DEFAULT_WS_URL;
+        String base = serverUrl.replace("https://", "wss://").replace("http://", "ws://");
         return base + "/connection/websocket";
     }
 

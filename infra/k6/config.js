@@ -1,7 +1,7 @@
 import { sleep } from 'k6';
 import http from 'k6/http';
 
-export const BASE_URL = __ENV.BASE_URL || 'https://sonalit-api-container-staging.griffinonyari.workers.dev';
+export const BASE_URL = __ENV.BASE_URL || 'https://api.sonalit.com';
 
 export const DEFAULT_HEADERS = {
   'Content-Type': 'application/json',

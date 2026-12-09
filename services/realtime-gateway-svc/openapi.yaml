@@ -11,7 +11,7 @@ info:
     email: platform@sonalit.io
 
 servers:
-  - url: https://sonalit-api-container-staging.griffinonyari.workers.dev
+  - url: https://api.sonalit.com
     description: Production
   - url: https://staging-api.sonalit.io
     description: Staging

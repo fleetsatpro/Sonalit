@@ -9,8 +9,8 @@ import api from './api';
 // apps/web uses through the Cloudflare Durable Object gateway.
 
 let client = null;
-const DEFAULT_WS_URL = 'wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket';
-const LEGACY_WS_HOSTS = new Set(['rt.sonalit.io', 'rt.sonalit.com', 'centrifugo.sonalit.io', 'centrifugo-production-c103.up.railway.app']);
+const DEFAULT_WS_URL = 'wss://rt.sonalit.com/connection/websocket';
+const LEGACY_WS_HOSTS = new Set(['rt.sonalit.io', 'centrifugo.sonalit.io', 'centrifugo-production-c103.up.railway.app']);
 
 function resolveWsUrl(raw) {
   const value = String(raw || '').trim();
