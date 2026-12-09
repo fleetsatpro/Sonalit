@@ -142,4 +142,16 @@ describe('Intelligence observation text normalization and threat triage',()=>{
  test('keeps an unverified bomb threat below Critical',()=>{
   const threat=assessIncidentSeverity('ied','Police investigate a bomb threat; no device found and no injuries');expect(threat.severity).toBe('medium');expect(threat.preliminary).toBe(true);expect(threat.caveat).toMatch(/does not establish that the report is true/i);
  });
+ test('retains catastrophic civilian casualty reports for security triage even when category is other',()=>{
+  const report='20 civilians killed by SAF drone in North Darfur';
+  expect(incidentCategory(report)).toBe('other');
+  expect(assessIncidentSeverity('other',report)).toMatchObject({severity:'critical',impact:'catastrophic'});
+  expect(securityRelevance('other',report)).toBe('security_relevant');
+ });
+ test('does not promote explicitly denied mass-casualty reports',()=>{
+  const denied='No mass-casualty event was reported in the area';
+  expect(assessIncidentSeverity('other',denied).severity).toBe('low');
+  expect(securityRelevance('other',denied)).toBe('not_security_relevant');
+ });
+
 });

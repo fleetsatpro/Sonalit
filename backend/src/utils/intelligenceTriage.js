@@ -50,6 +50,12 @@ function incidentCategory(value) {
 function securityRelevance(category, value) {
   const text = plainText(value, 12000).toLowerCase();
   const cat = String(category || incidentCategory(text) || 'other').toLowerCase();
+  // Keep confirmed catastrophic impact in security triage even when the
+  // vocabulary category is broad. This does not mark the report verified.
+  const impactEvidence = assessIncidentSeverity(cat, text);
+  if ((impactEvidence.reason_codes || []).some(code =>
+    code === 'MASS_CASUALTY_IMPACT' || code === 'MASS_HOSTAGE_CRISIS'
+  )) return 'security_relevant';
   const rhetoricalObjection = /\b(?:ignore[sd]?|dismiss(?:es|ed|ing)?|reject(?:s|ed|ing)?|stands? by|defends?)\b.{0,90}\b(?:protests?|objections?|outcry)\b/i.test(text)
     && /\b(?:allocation|budget|funding|policy|decision|proposal|bill|plan|appointment|ruling)\b/i.test(text)
     && !/\b(?:protesters?|demonstrators?|march(?:ed|ing)?|rall(?:y|ies)|crowd|gather(?:ed|ing)|roadblock|clash|riot|police|security forces|tear gas|blocked road|thousands|hundreds|mass demonstration)\b/i.test(text);
@@ -81,7 +87,10 @@ function securityRelevance(category, value) {
     .replace(/\b(?:no|without)\s+(?:(?:reported|confirmed|known)\s+)?(?:(?:unexploded|undetonated|explosive|suspicious)\s+)?(?:bomb|device|ordnance|ied)\s+(?:(?:was|were|has been|have been)\s+)?(?:found|discovered|located|detected|recovered)\b/gi, ' ')
     .replace(/\b(?:no|without)\s+(?:(?:reported|confirmed|known)\s+)?(?:bomb|explosive|ied)\s+threat\b/gi, ' ')
     .replace(/\bno\s+evidence\s+of\s+(?:an?\s+)?(?:(?:unexploded|undetonated|explosive|suspicious)\s+)?(?:bomb|device|ordnance|ied)\b/gi, ' ');
-  const explicit = /\b(?:security incident|security alert|security threat|credible threat|imminent threat|threat to (?:life|personal safety|public safety)|suspicious (?:package|device|vehicle|activity)|explosive device|bomb threat|terror plot|terrorist cell|hostage (?:taking|crisis)|armed incursion|border incursion|cross[- ]border attack|sabotage|arson attack|targeted attack|armed men (?:seen|reported|approached)|weapons cache|arms cache|cyber[- ]attack|ransomware attack|data breach|critical infrastructure attack|embassy attack|attack on (?:police|civilians|security forces|checkpoint|convoy)|kidnapp(?:ed|ing)|abduct(?:ed|ion)|mass[- ]casualt(?:y|ies)|massacre|mass killing|mass shooting|genocide)\b/.test(positiveSecurityEvidenceText);
+  const positiveSecurityEvidence = positiveSecurityEvidenceText
+    .replace(/\b(?:no|without)\s+(?:(?:reported|confirmed|known)\s+)?(?:mass[- ]casualt(?:y|ies)(?:\s+(?:incident|event|attack))?|massacre|mass killing|genocide)\b/gi, ' ')
+    .replace(/\bno\s+evidence\s+of\s+(?:a\s+)?(?:mass[- ]casualt(?:y|ies)|massacre|mass killing|genocide)\b/gi, ' ');
+  const explicit = /\b(?:security incident|security alert|security threat|credible threat|imminent threat|threat to (?:life|personal safety|public safety)|suspicious (?:package|device|vehicle|activity)|explosive device|bomb threat|terror plot|terrorist cell|hostage (?:taking|crisis)|armed incursion|border incursion|cross[- ]border attack|sabotage|arson attack|targeted attack|armed men (?:seen|reported|approached)|weapons cache|arms cache|cyber[- ]attack|ransomware attack|data breach|critical infrastructure attack|embassy attack|attack on (?:police|civilians|security forces|checkpoint|convoy)|kidnapp(?:ed|ing)|abduct(?:ed|ion)|mass[- ]casualt(?:y|ies)|massacre|mass killing|mass shooting|genocide)\b/.test(positiveSecurityEvidence);
   return explicit ? 'potential_security_relevant' : 'not_security_relevant';
 }
 
