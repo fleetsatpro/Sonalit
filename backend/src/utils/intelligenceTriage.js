@@ -88,8 +88,8 @@ function securityRelevance(category, value) {
     .replace(/\b(?:no|without)\s+(?:(?:reported|confirmed|known)\s+)?(?:bomb|explosive|ied)\s+threat\b/gi, ' ')
     .replace(/\bno\s+evidence\s+of\s+(?:an?\s+)?(?:(?:unexploded|undetonated|explosive|suspicious)\s+)?(?:bomb|device|ordnance|ied)\b/gi, ' ');
   const positiveSecurityEvidence = positiveSecurityEvidenceText
-    .replace(/\\b(?:no|without)\\s+(?:(?:reported|confirmed|known)\\s+)?(?:mass[- ]casualt(?:y|ies)(?:\\s+(?:incident|event|attack))?|massacre|mass killing|genocide)\\b/gi, ' ')
-    .replace(/\\bno\\s+evidence\\s+of\\s+(?:a\\s+)?(?:mass[- ]casualt(?:y|ies)|massacre|mass killing|genocide)\\b/gi, ' ');
+    .replace(/\b(?:no|without)\s+(?:(?:reported|confirmed|known)\s+)?(?:mass[- ]casualt(?:y|ies)(?:\s+(?:incident|event|attack))?|massacre|mass killing|genocide)\b/gi, ' ')
+    .replace(/\bno\s+evidence\s+of\s+(?:a\s+)?(?:mass[- ]casualt(?:y|ies)|massacre|mass killing|genocide)\b/gi, ' ');
   const explicit = /\b(?:security incident|security alert|security threat|credible threat|imminent threat|threat to (?:life|personal safety|public safety)|suspicious (?:package|device|vehicle|activity)|explosive device|bomb threat|terror plot|terrorist cell|hostage (?:taking|crisis)|armed incursion|border incursion|cross[- ]border attack|sabotage|arson attack|targeted attack|armed men (?:seen|reported|approached)|weapons cache|arms cache|cyber[- ]attack|ransomware attack|data breach|critical infrastructure attack|embassy attack|attack on (?:police|civilians|security forces|checkpoint|convoy)|kidnapp(?:ed|ing)|abduct(?:ed|ion)|mass[- ]casualt(?:y|ies)|massacre|mass killing|mass shooting|genocide)\b/.test(positiveSecurityEvidence);
   return explicit ? 'potential_security_relevant' : 'not_security_relevant';
 }
