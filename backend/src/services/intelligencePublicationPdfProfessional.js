@@ -1,6 +1,6 @@
 'use strict';
 
-const PDFDocument = require('pdfkit');
+const PDFDocument = require('../utils/pdfkit');
 const { cleanPublicationText, dedupeSources: dedupePublicationSources, uniqueStrings } = require('../utils/publicationQuality');
 
 const PDF_RENDERER_VERSION = '2.5.0';

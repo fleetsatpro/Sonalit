@@ -2,7 +2,7 @@
  * Generates a custody chain PDF for a convoy portal view.
  * Uses pdfkit consistent with convoyPdfGenerator.js patterns.
  */
-const PDFDocument = require('pdfkit');
+const PDFDocument = require('./pdfkit');
 
 const C = {
   dark: '#0d1426',
