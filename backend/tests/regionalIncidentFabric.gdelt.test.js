@@ -39,7 +39,7 @@ describe('regional GDELT discovery query',()=>{
     expect(new Set(batches.flat().map(feed=>feed.name)).size).toBe(64);
   });
 
-  test('query stays short and uses separate, non-nested geography and incident OR groups',()=>
+  test('query stays short and uses separate, non-nested geography and incident OR groups',()=>{
     const query=buildGdeltQuery();
     expect(query.length).toBeLessThanOrEqual(GDELT_QUERY_MAX_LENGTH);
     expect(GDELT_QUERY_MAX_LENGTH).toBe(240);
