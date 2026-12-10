@@ -20,7 +20,7 @@ const mocks = [
   }],
   ['../src/services/intelligencePublicationPdfProfessional', { PDF_RENDERER_VERSION: 'test' }],
 ];
-for (const [modulePath, factory] of mocks) jest.mock(modulePath, () => factory);
+for (const [modulePath, factory] of mocks) jest.doMock(modulePath, () => factory);
 
 const { publicationWindow } = require('../src/utils/intelligenceAgents');
 
