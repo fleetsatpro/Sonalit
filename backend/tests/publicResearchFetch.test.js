@@ -3,6 +3,7 @@
 const {
   createPublicResearchFetcher,
   isPublicResearchAddress,
+  _resolvePublicAddressesForTests: resolvePublicAddressesForTests,
 } = require('../src/utils/publicResearchFetch');
 
 const PUBLIC_V4 = [{ address: '93.184.216.34', family: 4 }];
@@ -155,5 +156,168 @@ describe('bounded compressed source responses',()=>{
     expect(source).toContain("'Accept-Encoding': 'gzip, deflate, br'");
     expect(source).toContain('decodeExternalResearchBody(Buffer.concat(chunks, bytes), encoding, maxBytes)');
     expect(source).toContain('maxOutputLength:maxBytes');
+  });
+});
+
+
+describe('Cloudflare Worker research transport and DNS resolution', () => {
+  function dnsError(code) {
+    return Object.assign(new Error(code), { code });
+  }
+
+  function workerResponse(status, headers = {}, chunks = []) {
+    const normalizedHeaders = Object.fromEntries(
+      Object.entries(headers).map(([key, value]) => [key.toLowerCase(), String(value)])
+    );
+    let index = 0;
+    const reader = {
+      read: jest.fn(async () => {
+        if (index >= chunks.length) return { done: true };
+        const value = chunks[index++];
+        return { done: false, value: Uint8Array.from(value) };
+      }),
+      cancel: jest.fn(async () => {}),
+    };
+    const body = {
+      getReader: () => reader,
+      cancel: jest.fn(async () => {}),
+    };
+    const bytes = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)));
+    return {
+      status,
+      headers: { get: name => normalizedHeaders[String(name).toLowerCase()] ?? null },
+      body,
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      _reader: reader,
+    };
+  }
+
+  test('resolves a hostname with only an A record when AAAA returns no data', async () => {
+    const resolver = {
+      resolve4: jest.fn().mockResolvedValue(['93.184.216.34']),
+      resolve6: jest.fn().mockRejectedValue(dnsError('ENODATA')),
+    };
+
+    await expect(resolvePublicAddressesForTests('feeds.test', resolver, true))
+      .resolves.toEqual(PUBLIC_V4);
+    expect(resolver.resolve4).toHaveBeenCalledWith('feeds.test');
+    expect(resolver.resolve6).toHaveBeenCalledWith('feeds.test');
+  });
+
+  test('resolves a hostname with only an AAAA record when A returns no data', async () => {
+    const ipv6 = [{ address: '2606:4700:4700::1111', family: 6 }];
+    const resolver = {
+      resolve4: jest.fn().mockRejectedValue(dnsError('ENOTFOUND')),
+      resolve6: jest.fn().mockResolvedValue(['2606:4700:4700::1111']),
+    };
+
+    await expect(resolvePublicAddressesForTests('feeds.test', resolver, true))
+      .resolves.toEqual(ipv6);
+  });
+
+  test('rejects private answers even when the other DNS family is public', async () => {
+    const resolver = {
+      resolve4: jest.fn().mockResolvedValue(['93.184.216.34']),
+      resolve6: jest.fn().mockResolvedValue(['fd00::1']),
+    };
+
+    await expect(resolvePublicAddressesForTests('feeds.test', resolver, true))
+      .rejects.toThrow('private or reserved address');
+  });
+
+  test('does not disguise resolver service failures as an absent DNS family', async () => {
+    const resolver = {
+      resolve4: jest.fn().mockResolvedValue(['93.184.216.34']),
+      resolve6: jest.fn().mockRejectedValue(dnsError('SERVFAIL')),
+    };
+
+    await expect(resolvePublicAddressesForTests('feeds.test', resolver, true))
+      .rejects.toThrow('resolve6 failed: SERVFAIL');
+  });
+
+  test('reports a no-address result when both DNS families have no records', async () => {
+    const resolver = {
+      resolve4: jest.fn().mockRejectedValue(dnsError('ENODATA')),
+      resolve6: jest.fn().mockRejectedValue(dnsError('ENOTFOUND')),
+    };
+
+    await expect(resolvePublicAddressesForTests('feeds.test', resolver, true))
+      .rejects.toThrow('has no resolved address');
+  });
+
+  test('uses manual redirects and re-resolves each target in Worker mode', async () => {
+    const resolvedHosts = [];
+    const resolveAddresses = jest.fn(async host => {
+      resolvedHosts.push(host);
+      return host === 'publisher.test' ? PUBLIC_V4 : PUBLIC_V4_ALT;
+    });
+    const first = workerResponse(302, { location: 'https://cdn.test/security/report' });
+    const second = workerResponse(200, { 'content-type': 'text/plain' }, [
+      Buffer.from('verified research article'),
+    ]);
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses,
+      fetchImpl,
+      useFetchTransport: true,
+    });
+    const result = await fetchPublic('https://publisher.test/start');
+
+    expect(result.ok).toBe(true);
+    expect(result.url).toBe('https://cdn.test/security/report');
+    await expect(result.text()).resolves.toBe('verified research article');
+    expect(resolvedHosts).toEqual(['publisher.test', 'cdn.test']);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0][1]).toEqual(expect.objectContaining({
+      method: 'GET',
+      redirect: 'manual',
+    }));
+    expect(fetchImpl.mock.calls[1][1]).toEqual(expect.objectContaining({
+      method: 'GET',
+      redirect: 'manual',
+    }));
+    expect(first.body.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test('blocks a Worker redirect to a private target before a second fetch', async () => {
+    const redirect = workerResponse(302, { location: 'https://127.0.0.1/private' });
+    const fetchImpl = jest.fn().mockResolvedValue(redirect);
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses: jest.fn(async () => PUBLIC_V4),
+      fetchImpl,
+      useFetchTransport: true,
+    });
+
+    await expect(fetchPublic('https://publisher.test/redirect'))
+      .rejects.toThrow('Private or reserved research target blocked');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(redirect.body.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test('enforces the byte limit while streaming Worker responses', async () => {
+    const response = workerResponse(200, { 'content-type': 'text/plain' }, [
+      Buffer.from('1234'),
+      Buffer.from('5678'),
+    ]);
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses: jest.fn(async () => PUBLIC_V4),
+      fetchImpl: jest.fn().mockResolvedValue(response),
+      useFetchTransport: true,
+    });
+
+    await expect(fetchPublic('https://publisher.test/large', { maxBytes: 5 }))
+      .rejects.toThrow('exceeds the byte limit');
+    expect(response._reader.cancel).toHaveBeenCalled();
+  });
+
+  test('keeps the Node HTTPS transport address-pinned', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const source = fs.readFileSync(path.join(__dirname, '../src/utils/publicResearchFetch.js'), 'utf8');
+    expect(source).toContain('lookup: pinnedLookup');
+    expect(source).toContain("useFetchTransport = isCloudflareWorkerRuntime()");
   });
 });
