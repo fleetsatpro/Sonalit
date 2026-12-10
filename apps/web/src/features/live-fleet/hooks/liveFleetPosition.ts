@@ -102,7 +102,27 @@ export function secondsSinceGpsFix(timestamp: string | null, now = Date.now()): 
   return Math.max(0, age);
 }
 
-export function isRecentDeviceHeartbeat(timestamp: string | null, now = Date.now(), limitSeconds = 300): boolean {
+export const DEFAULT_DEVICE_HEARTBEAT_GRACE_SECONDS = 20 * 60;
+
+export function latestDeviceActivityTimestamp(...timestamps: Array<string | null | undefined>): string | null {
+  let latest: string | null = null;
+  let latestEpoch = Number.NEGATIVE_INFINITY;
+  for (const timestamp of timestamps) {
+    if (!timestamp) continue;
+    const epoch = Date.parse(timestamp);
+    if (Number.isFinite(epoch) && epoch > latestEpoch) {
+      latest = timestamp;
+      latestEpoch = epoch;
+    }
+  }
+  return latest;
+}
+
+export function isRecentDeviceHeartbeat(
+  timestamp: string | null,
+  now = Date.now(),
+  limitSeconds = DEFAULT_DEVICE_HEARTBEAT_GRACE_SECONDS,
+): boolean {
   if (!timestamp) return false;
   const epoch = Date.parse(timestamp);
   if (!Number.isFinite(epoch)) return false;
