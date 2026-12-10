@@ -5,6 +5,7 @@ const {XMLParser}=require('fast-xml-parser');
 const {query,globalQuery}=require('../config/database');
 const {runWithOrgContext}=require('./tenantContext');
 const logger=require('./logger');
+const { googleNewsUrl } = require('./intelligenceNewsMeshLocale');
 const { plainText, incidentCategory, securityRelevance } = require('./intelligenceTriage');
 
 const parser=new XMLParser({ignoreAttributes:true});
@@ -41,7 +42,6 @@ function rssText(v){if(v==null)return'';if(typeof v==='string')return v;if(typeo
 function rssLink(v){if(v==null)return null;if(typeof v==='string')return v;if(Array.isArray(v))return rssLink(v[0]);if(typeof v==='object')return v.href||v.url||v['#text']||null;return String(v);}
 async function get(url){return fetch(url,{signal:AbortSignal.timeout(TIMEOUT_MS),headers:{Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9,*/*;q=0.1','User-Agent':'Sonalit-Intelligence/2.0'}});}
 
-function googleNewsUrl(queryText,country){const gl=country==='SO'?'SO':country==='ET'?'ET':country==='TZ'?'TZ':country==='UG'?'UG':country==='RW'?'RW':country==='SS'?'SS':country==='SD'?'SD':'KE';return`https://news.google.com/rss/search?q=${encodeURIComponent(queryText)}&hl=en-${gl}&gl=${gl}&ceid=${gl}:en`;}
 function googleSourceUrl(domain,country){return googleNewsUrl(`site:${domain} ${country==='CD'?'DR Congo':country}`,country);}
 
 async function fetchGoogle(queryText,country){const url=googleNewsUrl(queryText,country);const r=await get(url);if(!r.ok)throw new Error(`Google News RSS HTTP ${r.status}`);const x=parser.parse(await r.text()),raw=x?.rss?.channel?.item||x?.feed?.entry||[],items=Array.isArray(raw)?raw:[raw];return items.slice(0,MAX_ITEMS_PER_QUERY).map(i=>{const source=rssText(i.source);const title=clean(rssText(i.title),900);const link=rssLink(i.link);let publishedAt=null;try{const p=rssText(i.pubDate)||rssText(i.published)||rssText(i.updated);publishedAt=p?new Date(p).toISOString():null}catch{}return{external_id:`newsmesh:${sha(link||`${title}|${publishedAt||''}`)}`,title,body:clean(rssText(i.description)||rssText(i.content)||title,6000),url:link,published_at:publishedAt,language:'en',country_code:country,raw_metadata:{discovery:'google-news-rss',query:queryText,aggregator_source:source||null,local_discovery:true}}});}

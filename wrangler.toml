@@ -1,0 +1,181 @@
+name = "sonalit-api-container-staging"
+main = "cloudflare/worker.mjs"
+compatibility_date = "2026-12-06"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+workers_dev = true
+
+[vars]
+NODE_ENV = "production"
+PORT = "3000"
+SONALIT_STANDBY = "true"
+SONALIT_STANDBY_OVERRIDE = "false"
+SONALIT_CRON_STANDBY = "false"
+GUARDIAN_REQUIRE_ENROLLMENT_CODE = "false"
+DISABLE_REDIS = "true"
+ENABLE_INPROCESS_WORKERS = "false"
+SONALIT_QUEUE_PROVIDER = "cloudflare"
+WORKER_BASE_URL = "https://sonalit-api-container-staging.griffinonyari.workers.dev"
+FRONTEND_URL = "https://sonalit.com"
+CORS_ORIGINS = "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com,https://localhost,capacitor://localhost"
+CENTRIFUGO_ALLOWED_ORIGINS = "https://sonalit.com,https://www.sonalit.com,https://get.sonalit.com,https://localhost,capacitor://localhost,https://sonalit.vercel.app"
+R2_ACCOUNT_ID = "f045c058c56890d76c10f78f0edfe679"
+R2_BUCKET = "sonalit-convoy-photos"
+R2_INTELLIGENCE_BUCKET = "sonalit-intelligence-publications"
+R2_PUBLIC_URL = "https://convoyreports.sonalit.com"
+SJM_R2_BUCKET = "sonalit-sjm-private-evidence"
+INTEL_ALLOW_FREE_OPEN_WEIGHT = "true"
+INTEL_COLLECTION_INTERVAL_MINUTES = "30"
+INTEL_PUBLICATION_DATA_CLASSIFICATION = "public"
+CDS_CLIENT_PULSE_ENABLED = "true"
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "f035b64f1b7e45b4b5522cb5e8767d1f"
+
+[[durable_objects.bindings]]
+name = "SECRETS"
+class_name = "SonalitSecrets"
+
+[[durable_objects.bindings]]
+name = "REALTIME"
+class_name = "SonalitRealtime"
+
+[exports.SonalitSecrets]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.SonalitRealtime]
+type = "durable-object"
+storage = "sqlite"
+
+[[queues.producers]]
+binding = "GPS_QUEUE"
+queue = "sonalit-gps"
+
+[[queues.producers]]
+binding = "ALERT_QUEUE"
+queue = "sonalit-alert"
+
+[[queues.producers]]
+binding = "NOTIFICATION_QUEUE"
+queue = "sonalit-notification"
+
+[[queues.producers]]
+binding = "EMAIL_QUEUE"
+queue = "sonalit-email"
+
+[[queues.producers]]
+binding = "CONVOY_REPORT_QUEUE"
+queue = "sonalit-convoy-report"
+
+[[queues.producers]]
+binding = "CONVOY_ARCHIVE_QUEUE"
+queue = "sonalit-convoy-archive"
+
+[[queues.producers]]
+binding = "DEVICE_QUEUE"
+queue = "sonalit-device"
+
+[[queues.producers]]
+binding = "KNOX_QUEUE"
+queue = "sonalit-knox"
+
+[[queues.producers]]
+binding = "INTELLIGENCE_QUEUE"
+queue = "sonalit-intelligence"
+
+[[queues.consumers]]
+queue = "sonalit-gps"
+max_batch_size = 10
+max_batch_timeout = 2
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-gps-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-alert"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-alert-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-notification"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-notification-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-email"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-email-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-convoy-report"
+max_batch_size = 5
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-convoy-report-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-convoy-archive"
+max_batch_size = 2
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-convoy-archive-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-device"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-device-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-knox"
+max_batch_size = 5
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "sonalit-knox-dlq"
+
+[[queues.consumers]]
+queue = "sonalit-intelligence"
+max_batch_size = 1
+max_batch_timeout = 5
+max_retries = 3
+max_concurrency = 1
+dead_letter_queue = "sonalit-intelligence-dlq"
+
+[[r2_buckets]]
+binding = "CONVOY_PHOTOS"
+bucket_name = "sonalit-convoy-photos"
+
+[[r2_buckets]]
+binding = "SJM_EVIDENCE"
+bucket_name = "sonalit-sjm-private-evidence"
+
+[[r2_buckets]]
+binding = "INTELLIGENCE_PUBLICATIONS"
+bucket_name = "sonalit-intelligence-publications"
+
+[observability]
+enabled = true
+
+
+[alias]
+bullmq = "./cloudflare/stubs/bullmq.js"
+ioredis = "./cloudflare/stubs/ioredis.js"
+sharp = "./cloudflare/stubs/sharp.js"
+
+[triggers]
+crons = ["* * * * *", "*/2 * * * *", "*/5 * * * *", "*/15 * * * *", "*/30 * * * *"]

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ArrowUpRight, BookOpen, Database, ExternalLink, Filter, Link2, Radio, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { api } from '../lib/api.js';
+import { getIntelSourceRunState, isIntelDiscoverySource } from './intelligenceSourceHealth.js';
 
 type Row = Record<string, any>;
 type RunState = { label: string; tone: 'healthy' | 'warning' | 'danger' | 'neutral'; explanation: string };
@@ -38,31 +39,8 @@ const safeSourceUrl = (value: unknown): string | null => {
   }
 };
 
-const isDiscovery = (source: Row) => {
-  const meta = metadata(source);
-  return String(meta.role || '').toLowerCase() === 'discovery'
-    || String(meta.collection_mode || '').toLowerCase() === 'link_out'
-    || meta.observation_ingestion === false;
-};
-const runState = (source: Row, run?: Row): RunState => {
-  const meta = metadata(source);
-  if (isDiscovery(source)) return { label: 'DISCOVERY / LINK-OUT', tone: 'neutral', explanation: 'Registered for discovery and navigation only. It is not ingested as an observation feed.' };
-  if (meta.authorized_only === true && meta.configured !== true) return { label: 'AUTHORISED FEED PENDING', tone: 'warning', explanation: 'The authorized ingestion bridge is registered but is not configured. No private group scraping is attempted.' };
-  if (source.active === false) return { label: 'INACTIVE', tone: 'neutral', explanation: 'The source is disabled in the source registry.' };
-  const record = run?.health || null;
-  if (!record) return { label: 'NO VERIFIED RUN', tone: 'neutral', explanation: 'The registry returned no provider run record. Collection health is unknown.' };
-  const state = String(record.status || '').toLowerCase();
-  const errorCount = Number(record.error_count || 0);
-  if (['running', 'queued', 'pending', 'started', 'in_progress', 'in-progress'].includes(state)) return { label: 'RUN IN PROGRESS', tone: 'neutral', explanation: 'The latest provider run has not completed.' };
-  if (['failed', 'failure', 'error', 'unavailable', 'partial', 'degraded'].includes(state) || errorCount > 0) return { label: 'LATEST RUN FAILED', tone: 'danger', explanation: record.error_message || 'The provider run returned an error. Older observations remain available but do not prove current collection health.' };
-  if (['success', 'succeeded', 'complete', 'completed', 'ok'].includes(state)) {
-    const finished = Date.parse(record.finished_at || record.started_at || '');
-    if (!Number.isFinite(finished)) return { label: 'SUCCESS · TIME UNKNOWN', tone: 'warning', explanation: 'The provider reported success but no usable completion timestamp was returned.' };
-    if (Date.now() - finished > 24 * 60 * 60 * 1000) return { label: 'STALE SUCCESS', tone: 'warning', explanation: 'The latest successful run is older than 24 hours.' };
-    return { label: 'RECENT RUN SUCCEEDED', tone: 'healthy', explanation: 'A recent run completed without a recorded provider error. This does not establish source completeness.' };
-  }
-  return { label: 'HEALTH UNKNOWN', tone: 'neutral', explanation: 'The provider returned an unrecognised run state. No healthy status is inferred.' };
-};
+const isDiscovery = isIntelDiscoverySource;
+const runState = getIntelSourceRunState;
 
 function SourceCard({ source, run, onOpen }: { source: Row; run?: Row; onOpen: (source: Row) => void }) {
   const meta = metadata(source);
