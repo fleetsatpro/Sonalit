@@ -5,7 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { api } from '../lib/api.js';
 import { subscribe } from '../lib/centrifuge.js';
 import { useAuthStore } from '../stores/auth.js';
-import { isDeviceSeenRecently, isGpsFixFresh } from '../lib/gpsFreshness.js';
+import { isDeviceSeenRecently, isGpsFixFresh, latestTimestamp } from '../lib/gpsFreshness.js';
 
 const C = {
   bg:'#080C14', surf:'#0D1420', panel:'#111827', border:'#1E2D40',
@@ -266,7 +266,7 @@ function DeviceMatrix({ devices, onLink, onApprove }: { devices: GuardianDevice[
                         </div>
                         <div>
                           <div style={{ fontFamily: 'Barlow Condensed, sans-serif', fontWeight: 700, fontSize: 10, color: C.gold, letterSpacing: '0.08em', marginBottom: 6 }}>TELEMETRY</div>
-                          {([['Battery', pct(d.battery_pct ?? d.battery_level) != null ? `${pct(d.battery_pct ?? d.battery_level)}%` : '—'], ['Signal', pct(d.signal_pct ?? d.signal_strength) != null ? `${pct(d.signal_pct ?? d.signal_strength)}%` : '—'], ['Link', isDeviceSeenRecently(d.last_seen ?? d.last_checkin_at ?? d.last_heartbeat_at) ? 'Connected' : 'Offline'], ['GPS', isGpsFixFresh(d.last_fix_at) ? 'Fresh' : d.last_fix_at ? 'Stale' : 'No Fix'], ['Last Seen', fmtRel(d.last_seen ?? d.last_checkin_at ?? d.last_seen_at ?? d.last_heartbeat_at)]] as [string, string][]).map(([k, v]) => (
+                          {([['Battery', pct(d.battery_pct ?? d.battery_level) != null ? `${pct(d.battery_pct ?? d.battery_level)}%` : '—'], ['Signal', pct(d.signal_pct ?? d.signal_strength) != null ? `${pct(d.signal_pct ?? d.signal_strength)}%` : '—'], ['Link', isDeviceSeenRecently(latestTimestamp(d.last_seen, d.last_checkin_at, d.last_heartbeat_at, d.last_seen_at)) ? 'Connected' : 'Offline'], ['GPS', isGpsFixFresh(d.last_fix_at) ? 'Fresh' : d.last_fix_at ? 'Stale' : 'No Fix'], ['Last Seen', fmtRel(latestTimestamp(d.last_seen, d.last_checkin_at, d.last_seen_at, d.last_heartbeat_at))]] as [string, string][]).map(([k, v]) => (
                             <div key={k} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                               <span style={{ color: C.sub, fontSize: 10 }}>{k}</span>
                               <span style={{ color: C.txt, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>{v}</span>

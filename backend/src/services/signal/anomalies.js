@@ -8,9 +8,8 @@
  *
  *  - comms_blackout: no contact at all past the threshold. Device dark —
  *    jammed on cellular, powered off, or battery pulled.
- *  - gps_frozen:     still heartbeating, but no GPS fix for a while. Classic
- *    GPS jammer: the satellite fix dies while the cellular link survives, so
- *    the truck's position sticks while the device still "checks in".
+ *  - gps_frozen:     still checking in, but no GPS fix for a while. This can
+ *    indicate a GPS reception/provider interruption; it does not prove jamming.
  *
  * Severity escalates to critical when the device is on an active convoy — a
  * blackout mid-run is the moment that precedes a hijack, versus a phone idle
@@ -25,11 +24,13 @@ const MIN = 60000;
 function minsAgo(ms) { return Math.round(ms / MIN); }
 
 function classifySignal(dev, now, opts = {}) {
-  const commsBlackoutMs = opts.commsBlackoutMs ?? 6 * MIN;
+  const commsBlackoutMs = opts.commsBlackoutMs ?? 20 * MIN;
   const gpsStaleMs = opts.gpsStaleMs ?? 5 * MIN;
 
   const nowMs = now instanceof Date ? now.getTime() : now;
-  const lastSeen = dev.last_seen ? new Date(dev.last_seen).getTime() : null;
+  const activityTimes = [dev.last_seen, dev.last_checkin_at, dev.telemetry_at]
+    .filter(Boolean).map(value => new Date(value).getTime()).filter(Number.isFinite);
+  const lastSeen = activityTimes.length ? Math.max(...activityTimes) : null;
   const lastFix = dev.last_fix_at ? new Date(dev.last_fix_at).getTime() : null;
   const onConvoy = !!dev.on_active_convoy;
 
@@ -51,7 +52,7 @@ function classifySignal(dev, now, opts = {}) {
   if (fixAge > gpsStaleMs) {
     const detail = lastFix == null ? 'no GPS fix on record' : `no GPS fix for ${minsAgo(fixAge)} min`;
     return { state: 'gps_frozen', severity: crit,
-      reasons: [`online but ${detail} — possible GPS jamming${onConvoy ? ' on an active convoy' : ''}`],
+      reasons: [`online but ${detail} — possible GPS signal or provider interruption${onConvoy ? ' on an active convoy' : ''}`],
       seen_age_ms: seenAge, fix_age_ms: Number.isFinite(fixAge) ? fixAge : null };
   }
 

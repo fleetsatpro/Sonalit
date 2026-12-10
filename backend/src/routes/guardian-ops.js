@@ -16,17 +16,21 @@ const geoEnv = require('../services/geo/providerEnv');
 
 router.use(authenticate);
 
-const GUARDIAN_ONLINE_WINDOW_MS = 10 * 60 * 1000;
+const GUARDIAN_ONLINE_WINDOW_MS = 20 * 60 * 1000;
 
 // Present database enrollment status separately from observed connectivity.
 // A stale active/enrolled device must never be represented as live.
 function deriveGuardianConnectivity(device, now = Date.now()) {
-  const observed = [device.telemetry_at, device.last_checkin_at, device.last_seen, device.created_at]
+  const observed = [device.telemetry_at, device.last_checkin_at, device.last_seen]
     .filter(Boolean)
     .map(value => new Date(value).getTime())
     .filter(Number.isFinite);
   const lastActivity = observed.length ? Math.max(...observed) : null;
-  const recentlySeen = lastActivity != null && now - lastActivity <= GUARDIAN_ONLINE_WINDOW_MS;
+  const ageMs = lastActivity == null ? null : now - lastActivity;
+  const recentlySeen = ageMs != null && ageMs >= -60000 && ageMs <= GUARDIAN_ONLINE_WINDOW_MS;
+  if (lastActivity == null) {
+    return { ...device, connectivity: 'unknown', last_activity_at: null };
+  }
   if (['active', 'enrolled'].includes(device.status) && !recentlySeen) {
     return { ...device, status: 'offline', connectivity: 'stale', last_activity_at: lastActivity == null ? null : new Date(lastActivity).toISOString() };
   }
@@ -976,7 +980,7 @@ router.get('/signal/health', async (req, res, next) => {
   try {
     const orgId = req.user.org_id;
     const { rows } = await query(
-      `SELECT d.id, d.name, d.status, d.last_seen, d.last_fix_at,
+      `SELECT d.id, d.name, d.status, d.last_seen, d.last_checkin_at, d.telemetry_at, d.last_fix_at,
               fo.name AS officer_name,
               EXISTS (
                 SELECT 1 FROM convoy_cfos cc
@@ -993,7 +997,7 @@ router.get('/signal/health', async (req, res, next) => {
     const devices = rows.map(d => ({
       id: d.id, name: d.name, officer_name: d.officer_name ?? null,
       on_active_convoy: d.on_active_convoy,
-      last_seen: d.last_seen, last_fix_at: d.last_fix_at,
+      last_seen: d.last_seen, last_checkin_at: d.last_checkin_at, telemetry_at: d.telemetry_at, last_fix_at: d.last_fix_at,
       ...classifySignal(d, now),
     })).sort(bySeverity);
     const summary = devices.reduce((a, v) => { a[v.state] = (a[v.state] || 0) + 1; return a; }, {});

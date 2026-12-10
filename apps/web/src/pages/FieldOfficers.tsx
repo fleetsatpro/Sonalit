@@ -4,7 +4,7 @@ import { MapPin, ChevronRight, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { subscribe } from '../lib/centrifuge.js';
 import { useAuthStore } from '../stores/auth.js';
-import { isDeviceSeenRecently, isGpsFixFresh } from '../lib/gpsFreshness.js';
+import { isDeviceSeenRecently, isGpsFixFresh, latestTimestamp } from '../lib/gpsFreshness.js';
 
 const C = {
   bg:'#080C14', surf:'#0D1420', panel:'#111827', border:'#1E2D40',
@@ -44,7 +44,7 @@ function officerFix(o: FieldOfficer, now = Date.now()): {
   const lat = o.last_lat ?? o.gps_lat;
   const lng = o.last_lng ?? o.gps_lng;
   const at = o.last_fix_at ?? o.last_gps_at;
-  const lastActivity = o.last_seen ?? o.last_checkin_at;
+  const lastActivity = latestTimestamp(o.last_seen, o.last_checkin_at);
   if (!o.device_id) return { state: 'no_device' };
   if (!isDeviceSeenRecently(lastActivity, now)) return { lat, lng, at, state: 'device_offline' };
   if (lat == null || lng == null) return { at, state: 'no_fix' };

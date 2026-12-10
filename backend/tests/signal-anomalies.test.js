@@ -12,16 +12,28 @@ describe('classifySignal', () => {
     expect(v.severity).toBe('low');
   });
 
-  test('gps_frozen: heartbeating but GPS stale (jamming signature)', () => {
+  test('gps_frozen: heartbeating but GPS stale', () => {
     const v = classifySignal({ last_seen: ago(1), last_fix_at: ago(20) }, NOW);
     expect(v.state).toBe('gps_frozen');
     expect(v.severity).toBe('high');
-    expect(v.reasons[0]).toMatch(/jamming/i);
+    expect(v.reasons[0]).toMatch(/signal or provider interruption/i);
   });
 
-  test('comms_blackout: no contact at all past threshold', () => {
+  test('comms_blackout: no contact at all past twenty-minute threshold', () => {
     const v = classifySignal({ last_seen: ago(30), last_fix_at: ago(30) }, NOW);
     expect(v.state).toBe('comms_blackout');
+  });
+
+  test('normal fifteen-minute heartbeat does not become a communications blackout', () => {
+    const v = classifySignal({ last_seen: ago(35), last_checkin_at: ago(15), last_fix_at: ago(35) }, NOW);
+    expect(v.state).toBe('gps_frozen');
+    expect(v.seen_age_ms).toBe(15 * 60000);
+  });
+
+  test('latest telemetry activity wins over an older location last_seen timestamp', () => {
+    const v = classifySignal({ last_seen: ago(40), telemetry_at: ago(16), last_fix_at: ago(40) }, NOW);
+    expect(v.state).toBe('gps_frozen');
+    expect(v.seen_age_ms).toBe(16 * 60000);
   });
 
   test('comms_blackout outranks gps staleness when both are old', () => {
