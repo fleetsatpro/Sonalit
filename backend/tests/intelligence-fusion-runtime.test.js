@@ -2,8 +2,12 @@
 
 jest.mock('../src/config/database', () => ({ query: jest.fn() }));
 jest.mock('../src/utils/intelligenceExtendedProviders', () => ({ buildExtendedAdapters: jest.fn(() => []) }));
+jest.mock('../src/utils/orgScopedDb', () => ({ withOrg: jest.fn(async (_orgId, work) => work()) }));
 
+const originalRuntimeProvider = process.env.RUNTIME_PROVIDER;
+process.env.RUNTIME_PROVIDER = 'cloudflare-workers';
 const { query } = require('../src/config/database');
+const { withOrg } = require('../src/utils/orgScopedDb');
 const { fuseOrg } = require('../src/utils/intelligenceFusionRuntime');
 
 const ORG = '00000000-0000-0000-0000-000000000001';
@@ -11,7 +15,8 @@ const EVENT = '00000000-0000-0000-0000-000000000002';
 const OBS = '00000000-0000-0000-0000-000000000003';
 
 describe('intelligence fused-event persistence contract', () => {
-  beforeEach(() => query.mockReset());
+  beforeEach(() => { query.mockReset(); withOrg.mockClear().mockImplementation(async (_orgId, work) => work()); });
+  afterAll(() => { if (originalRuntimeProvider === undefined) delete process.env.RUNTIME_PROVIDER; else process.env.RUNTIME_PROVIDER = originalRuntimeProvider; });
 
   test('uses impact thresholds for threat severity while keeping confidence separate',()=>{
     const {severityFor,confidenceFor,sourceKey}=require('../src/utils/intelligenceFusionRuntime');
@@ -93,6 +98,9 @@ describe('intelligence fused-event persistence contract', () => {
       .mockResolvedValueOnce({rows:[{id:'quality-2'}]});
     const result=await fuseOrg(ORG);
     expect(result.created).toBe(1);
+    expect(withOrg).toHaveBeenCalledTimes(1);
+    expect(withOrg).toHaveBeenCalledWith(ORG, expect.any(Function));
+    expect(withOrg.mock.invocationCallOrder[0]).toBeGreaterThan(query.mock.invocationCallOrder[0]);
     const insert=query.mock.calls[3];
     expect(insert[1][12]).toBe(1);
     expect(insert[1][13]).toBe(1);
@@ -129,6 +137,9 @@ describe('intelligence fused-event persistence contract', () => {
     const result = await fuseOrg(ORG);
 
     expect(result.created).toBe(1);
+    expect(withOrg).toHaveBeenCalledTimes(1);
+    expect(withOrg).toHaveBeenCalledWith(ORG, expect.any(Function));
+    expect(withOrg.mock.invocationCallOrder[0]).toBeGreaterThan(query.mock.invocationCallOrder[0]);
     const insert = query.mock.calls[3];
     expect(insert).toBeDefined();
     expect(insert[0]).toContain('INSERT INTO intel_events');
