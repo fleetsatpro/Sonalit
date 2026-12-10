@@ -44,7 +44,7 @@ function officerFix(o: FieldOfficer, now = Date.now()): {
   const lat = o.last_lat ?? o.gps_lat;
   const lng = o.last_lng ?? o.gps_lng;
   const at = o.last_fix_at ?? o.last_gps_at;
-  const lastActivity = o.last_seen ?? o.last_checkin_at ?? o.last_seen_at;
+  const lastActivity = o.last_seen ?? o.last_checkin_at;
   if (!o.device_id) return { state: 'no_device' };
   if (!isDeviceSeenRecently(lastActivity, now)) return { lat, lng, at, state: 'device_offline' };
   if (lat == null || lng == null) return { at, state: 'no_fix' };
@@ -309,8 +309,8 @@ export default function FieldOfficers() {
   const [showEnroll, setShowEnroll] = useState(false);
   const [assignOfficer, setAssignOfficer] = useState<FieldOfficer | null>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     const params: Record<string, string> = {};
     if (filters.status) params['status'] = filters.status;
     api.get<{ data?: FieldOfficer[] } | FieldOfficer[]>('/field-officers', { params })
@@ -320,6 +320,14 @@ export default function FieldOfficers() {
   }, [filters.status]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Re-evaluate device-presence age even when no location event arrives.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) load(true);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   useEffect(() => {
     if (!user?.org_id) return;

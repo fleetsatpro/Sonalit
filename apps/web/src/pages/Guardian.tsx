@@ -266,7 +266,7 @@ function DeviceMatrix({ devices, onLink, onApprove }: { devices: GuardianDevice[
                         </div>
                         <div>
                           <div style={{ fontFamily: 'Barlow Condensed, sans-serif', fontWeight: 700, fontSize: 10, color: C.gold, letterSpacing: '0.08em', marginBottom: 6 }}>TELEMETRY</div>
-                          {([['Battery', pct(d.battery_pct ?? d.battery_level) != null ? `${pct(d.battery_pct ?? d.battery_level)}%` : '—'], ['Signal', pct(d.signal_pct ?? d.signal_strength) != null ? `${pct(d.signal_pct ?? d.signal_strength)}%` : '—'], ['Link', isDeviceSeenRecently(d.last_seen ?? d.last_seen_at ?? d.last_checkin_at ?? d.last_heartbeat_at) ? 'Connected' : 'Offline'], ['GPS', isGpsFixFresh(d.last_fix_at) ? 'Fresh' : d.last_fix_at ? 'Stale' : 'No Fix'], ['Last Seen', fmtRel(d.last_seen ?? d.last_checkin_at ?? d.last_seen_at ?? d.last_heartbeat_at)]] as [string, string][]).map(([k, v]) => (
+                          {([['Battery', pct(d.battery_pct ?? d.battery_level) != null ? `${pct(d.battery_pct ?? d.battery_level)}%` : '—'], ['Signal', pct(d.signal_pct ?? d.signal_strength) != null ? `${pct(d.signal_pct ?? d.signal_strength)}%` : '—'], ['Link', isDeviceSeenRecently(d.last_seen ?? d.last_checkin_at ?? d.last_heartbeat_at) ? 'Connected' : 'Offline'], ['GPS', isGpsFixFresh(d.last_fix_at) ? 'Fresh' : d.last_fix_at ? 'Stale' : 'No Fix'], ['Last Seen', fmtRel(d.last_seen ?? d.last_checkin_at ?? d.last_seen_at ?? d.last_heartbeat_at)]] as [string, string][]).map(([k, v]) => (
                             <div key={k} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                               <span style={{ color: C.sub, fontSize: 10 }}>{k}</span>
                               <span style={{ color: C.txt, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>{v}</span>
@@ -387,6 +387,14 @@ export default function Guardian() {
       .then(r => { const d = r.data; setCommands(Array.isArray(d) ? d : (d?.data ?? [])); }).catch(() => {});
     api.get<{ data?: AlertRule[] } | AlertRule[]>('/guardian/alert-rules')
       .then(r => { const d = r.data; setRules(Array.isArray(d) ? d : (d?.data ?? [])); }).catch(() => {});
+  }, [loadDevices]);
+
+  // Re-evaluate heartbeat freshness while the device panel remains open.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) loadDevices();
+    }, 60_000);
+    return () => window.clearInterval(timer);
   }, [loadDevices]);
 
   useEffect(() => {
