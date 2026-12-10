@@ -1,8 +1,32 @@
 'use strict';
 
-const NOTIFY_ACTIONS = new Set(['notify', 'alert', 'escalate']);
+const NOTIFY_ACTIONS = new Set(['notify_admins', 'notify', 'alert', 'escalate']);
 const SIREN_ACTIONS = new Set(['siren', 'trigger_siren']);
 const { signCommand } = require('../utils/commandSigning');
+
+const DEFAULT_SIGNAL_LOST_THRESHOLD_MINUTES = 10;
+const MAX_SIGNAL_LOST_THRESHOLD_MINUTES = 1440;
+
+function getSignalLostThresholdMinutes(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_SIGNAL_LOST_THRESHOLD_MINUTES;
+  return Math.min(MAX_SIGNAL_LOST_THRESHOLD_MINUTES, Math.max(1, Math.floor(parsed)));
+}
+
+function latestDeviceActivityAt(device) {
+  const timestamps = [device?.telemetry_at, device?.last_checkin_at, device?.last_seen, device?.created_at]
+    .filter(Boolean)
+    .map(value => new Date(value).getTime())
+    .filter(Number.isFinite);
+  if (!timestamps.length) return null;
+  return new Date(Math.max(...timestamps)).toISOString();
+}
+
+function isSignalLostDue(device, thresholdMinutes, now = Date.now()) {
+  const lastActivity = latestDeviceActivityAt(device);
+  if (!lastActivity) return false;
+  return now - Date.parse(lastActivity) >= getSignalLostThresholdMinutes(thresholdMinutes) * 60000;
+}
 
 async function processSignalLostRule({ query, orgId, device, rule, logger = console }) {
   if (typeof query !== 'function') throw new TypeError('query is required');
@@ -23,8 +47,9 @@ async function processSignalLostRule({ query, orgId, device, rule, logger = cons
     );
     if (existing.rows.length) return { kind: 'deduped', alertId: existing.rows[0].id };
 
-    const lastSeen = device.telemetry_at || device.last_checkin_at || device.last_seen || null;
-    const message = `Guardian device ${device.name || device.id} has not reported a heartbeat for at least 10 minutes.`;
+    const thresholdMinutes = getSignalLostThresholdMinutes(rule.threshold);
+    const lastSeen = latestDeviceActivityAt(device);
+    const message = `Guardian device ${device.name || device.id} has reported no activity for at least ${thresholdMinutes} minutes.`;
     const inserted = await query(
       `INSERT INTO alerts
          (org_id, device_id, rule_id, type, severity, message, metadata, created_at, updated_at)
@@ -83,4 +108,9 @@ async function processSignalLostRule({ query, orgId, device, rule, logger = cons
   return { kind: 'skipped', reason: 'unsupported_action' };
 }
 
-module.exports = { processSignalLostRule };
+module.exports = {
+  processSignalLostRule,
+  getSignalLostThresholdMinutes,
+  latestDeviceActivityAt,
+  isSignalLostDue,
+};

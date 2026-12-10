@@ -3,7 +3,7 @@ const { Worker } = require('bullmq');
 const { query, globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
-const { processSignalLostRule } = require('./guardianSignalLoss');
+const { processSignalLostRule, isSignalLostDue } = require('./guardianSignalLoss');
 
 function startGuardianWorkers() {
   if (!process.env.REDIS_URL || process.env.DISABLE_REDIS === 'true') {
@@ -40,7 +40,7 @@ function startGuardianWorkers() {
                   COALESCE(gd.last_checkin_at, '-infinity'::timestamptz),
                   COALESCE(gd.last_seen, '-infinity'::timestamptz),
                   gd.created_at
-                ) < NOW() - INTERVAL '10 minutes'
+                ) < NOW() - INTERVAL '1 minute'
             AND gd.deleted_at IS NULL
             AND gd.status = 'active'`
       );
@@ -48,14 +48,14 @@ function startGuardianWorkers() {
         if (!device.org_id) continue;
         await withOrg(device.org_id, async () => {
           const rule = await query(
-            `SELECT id, action
+            `SELECT id, action, threshold
                FROM alert_rules
               WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true
               ORDER BY created_at ASC
               LIMIT 1`,
             [device.org_id]
           );
-          if (!rule.rows.length) return;
+          if (!rule.rows.length || !isSignalLostDue(device, rule.rows[0].threshold)) return;
           await processSignalLostRule({
             query,
             orgId: device.org_id,

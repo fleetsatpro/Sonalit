@@ -1,5 +1,7 @@
 /* Deterministic observation -> event fusion for the Intelligence Centre. */
 const { query } = require('../config/database');
+const { withOrg } = require('./orgScopedDb');
+const IS_CLOUDFLARE_RUNTIME = process.env.CLOUDFLARE_WORKERS === 'true' || process.env.RUNTIME_PROVIDER === 'cloudflare-workers' || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
 const logger = require('./logger');
 const { buildExtendedAdapters } = require('./intelligenceExtendedProviders');
 const { plainText, incidentCategory, assessIncidentSeverity, securityRelevance, independentSourceKey } = require('./intelligenceTriage');
@@ -27,7 +29,7 @@ async function linkObservations(eventId,observations,latest){if(!observations.le
 
 async function recordQuality(orgId,eventId,severity,confidence,quality,contradiction,velocity,sourceCount,observationCount,drivers){await query(`INSERT INTO intel_event_quality_history (org_id,event_id,severity,confidence,quality_score,contradiction_score,risk_velocity,source_count,observation_count,drivers) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,[orgId,eventId,severity,confidence,quality,contradiction,velocity,sourceCount,observationCount,JSON.stringify(drivers)]).catch(e=>logger.warn(`Intelligence quality history write failed: ${e.message}`));}
 
-async function fuseOrg(orgId){const extended=await collectExtendedProviders(orgId);const {rows}=await query(`SELECT io.*,s.reliability,s.provider FROM intel_observations io LEFT JOIN intel_sources s ON s.id=io.source_id WHERE io.org_id=$1 AND io.observed_at>=now()-interval '48 hours' ORDER BY io.observed_at DESC LIMIT 5000`,[orgId]);const groups=new Map();for(const o of rows){if(!o.country_code)continue;const key=`${o.country_code}:${normalizeTitle(o.title||o.body)}`;if(!key.split(':')[1])continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);}let created=0,linked=0,contradictions=0;
+async function fuseOrg(orgId){const extended=await collectExtendedProviders(orgId);const runFusion=async()=>{const {rows}=await query(`SELECT io.*,s.reliability,s.provider FROM intel_observations io LEFT JOIN intel_sources s ON s.id=io.source_id WHERE io.org_id=$1 AND io.observed_at>=now()-interval '48 hours' ORDER BY io.observed_at DESC LIMIT 5000`,[orgId]);const groups=new Map();for(const o of rows){if(!o.country_code)continue;const key=`${o.country_code}:${normalizeTitle(o.title||o.body)}`;if(!key.split(':')[1])continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);}let created=0,linked=0,contradictions=0;
  for(const observations of groups.values()){
   const relevances=observations.map(o=>{const text=plainText((o.title||'')+' '+(o.body||''),12000);return securityRelevance(incidentCategory(text),text)});
   const eligibleObservations=observations.filter((_,index)=>relevances[index]!=='not_security_relevant');
@@ -55,5 +57,5 @@ async function fuseOrg(orgId){const extended=await collectExtendedProviders(orgI
   const links=await linkObservations(eventId,eligibleObservations,relevantLatest);linked+=links.linked;contradictions+=links.contradictions;
   await recordQuality(orgId,eventId,severity,confidence,quality,contradictionScore,velocity,sourceCount,eligibleObservations.length,drivers);
  }
- return{observations:rows.length,groups:groups.size,created,linked,contradictions,extended_providers:extended};}
+ return{observations:rows.length,groups:groups.size,created,linked,contradictions,extended_providers:extended};};return IS_CLOUDFLARE_RUNTIME?withOrg(orgId,runFusion):runFusion();}
 module.exports={fuseOrg,collectExtendedProviders,severityFor,confidenceFor,sourceKey};
