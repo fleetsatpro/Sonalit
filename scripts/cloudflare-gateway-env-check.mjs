@@ -31,6 +31,10 @@ assert.equal((config.match(/\[\[r2_buckets\]\]/g) || []).length, 3);
 assert.equal((config.match(/\[\[durable_objects\.bindings\]\]/g) || []).length, 2);
 assert.match(config, /binding = "HYPERDRIVE"/);
 assert.match(config, /name = "sonalit-api-container-staging"/);
+assert.match(config, /workers_dev = true/);
+assert.match(config, /pattern = "api\.sonalit\.com"\ncustom_domain = true/);
+assert.match(config, /pattern = "rt\.sonalit\.com"\ncustom_domain = true/);
+assert.match(config, /pattern = "get\.sonalit\.com\/\*"\nzone_name = "sonalit\.com"/);
 assert.match(config, /SONALIT_AI_GATEWAY_URL = "https:\/\/sonalit-intel-ai-gateway\.griffinonyari\.workers\.dev"/);
 assert.doesNotMatch(config, /SONALIT_AI_GATEWAY_TOKEN/);
 
