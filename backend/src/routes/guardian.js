@@ -1245,106 +1245,105 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
     const lat = req.body.lat ?? req.body.latitude ?? null;
     const lng = req.body.lng ?? req.body.longitude ?? null;
     const speed = req.body.speed ?? null;
-
     const deviceId = req.device.id;
 
-    // Min-APK-version enforcement — cached 60 s to avoid per-heartbeat DB hit
-    if (app_version_code != null) {
+    // Keep the version gate, health snapshot, last_seen/location, FCM token and
+    // command claim inside one RLS-enforced transaction. The gate runs before
+    // all writes, so an obsolete APK still receives HTTP 426 without mutation.
+    const heartbeat = await withOrg(req.device.org_id, async (client) => {
       const minCode = await getMinApkVersionCode();
-      if (parseInt(app_version_code) < minCode) {
-        const backendBase = process.env.BACKEND_URL || '';
-        return res.status(426).json({
-          error: 'upgrade_required',
-          min_version_code: minCode,
-          download_url: `${backendBase}/api/v1/guardian/apk/download`,
-        });
+      if (app_version_code != null && parseInt(app_version_code) < minCode) {
+        return { upgradeRequired: true, minCode };
       }
-    }
 
-    // Upsert health record (delete old for device then insert, or use plain insert)
-    await query(
-      `INSERT INTO device_health
-         (device_id, battery_level, battery_charging, signal_strength, network_type,
-          storage_free_mb, ram_free_mb, app_version)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [
-        deviceId,
-        battery_level ?? null,
-        battery_charging ?? null,
-        signal_strength ?? null,
-        network_type || null,
-        storage_free_mb ?? null,
-        ram_free_mb ?? null,
-        app_version || null,
-      ]
-    );
-
-    // Update device last_seen and optionally location
-    if (lat != null && lng != null) {
-      await query(
-        `UPDATE guardian_devices
-         SET last_seen = NOW(), status = 'active',
-             last_lat = $2, last_lng = $3, last_speed = $4,
-             last_fix_at = NOW(), updated_at = NOW()
-         WHERE id = $1`,
-        [deviceId, lat, lng, speed ?? null]
+      await client.query(
+        `INSERT INTO device_health
+           (device_id, battery_level, battery_charging, signal_strength, network_type,
+            storage_free_mb, ram_free_mb, app_version)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          deviceId,
+          battery_level ?? null,
+          battery_charging ?? null,
+          signal_strength ?? null,
+          network_type || null,
+          storage_free_mb ?? null,
+          ram_free_mb ?? null,
+          app_version || null,
+        ]
       );
-    } else {
-      await query(
-        `UPDATE guardian_devices
-         SET last_seen = NOW(), status = 'active', updated_at = NOW()
-         WHERE id = $1`,
+
+      if (lat != null && lng != null) {
+        await client.query(
+          `UPDATE guardian_devices
+           SET last_seen = NOW(), status = 'active',
+               last_lat = $2, last_lng = $3, last_speed = $4,
+               last_fix_at = NOW(), updated_at = NOW()
+           WHERE id = $1`,
+          [deviceId, lat, lng, speed ?? null]
+        );
+      } else {
+        await client.query(
+          `UPDATE guardian_devices
+           SET last_seen = NOW(), status = 'active', updated_at = NOW()
+           WHERE id = $1`,
+          [deviceId]
+        );
+      }
+
+      if (fcm_token) {
+        await client.query(
+          `UPDATE guardian_devices SET fcm_token = $2, updated_at = NOW() WHERE id = $1`,
+          [deviceId, fcm_token]
+        );
+      }
+
+      const commands = await client.query(
+        `WITH claimed AS (
+          SELECT id FROM device_commands
+          WHERE device_id = $1 AND status = 'pending' AND signature IS NOT NULL
+          ORDER BY issued_at ASC
+          LIMIT 50
+          FOR UPDATE SKIP LOCKED
+        )
+        UPDATE device_commands dc
+        SET status = 'sent', sent_at = NOW()
+        FROM claimed
+        WHERE dc.id = claimed.id
+        RETURNING dc.id, dc.command_type, dc.payload, dc.status,
+                  dc.issued_at, dc.expires_at, dc.executed_at, dc.signature`,
         [deviceId]
       );
-    }
 
-    // Update FCM token if device sent one (Task 4.1)
-    if (fcm_token) {
-      await query(
-        `UPDATE guardian_devices SET fcm_token = $2, updated_at = NOW() WHERE id = $1`,
-        [deviceId, fcm_token]
-      );
-    }
-
-    // Atomically claim and mark pending commands as 'sent' (FOR UPDATE SKIP LOCKED
-    // prevents duplicate delivery when multiple heartbeats arrive concurrently)
-    const commands = await query(
-      `WITH claimed AS (
-        SELECT id FROM device_commands
-        WHERE device_id = $1 AND status = 'pending' AND signature IS NOT NULL
-        ORDER BY issued_at ASC
-        LIMIT 50
-        FOR UPDATE SKIP LOCKED
-      )
-      UPDATE device_commands dc
-      SET status = 'sent', sent_at = NOW()
-      FROM claimed
-      WHERE dc.id = claimed.id
-      RETURNING dc.id, dc.command_type, dc.payload, dc.status,
-                dc.issued_at, dc.expires_at, dc.executed_at, dc.signature`,
-      [deviceId]
-    );
-
-    // T5.4: include min_required_version so clients can proactively check
-    const minCode = await getMinApkVersionCode();
-    const forceUpdate = app_version_code != null && parseInt(app_version_code) < minCode;
-    const backendBase = process.env.BACKEND_URL || '';
-
-    // T5.3: mark commands as delivered
-    if (commands.rows.length) {
-      for (const cmd of commands.rows) {
-        query(`INSERT INTO device_command_events (org_id, command_id, status)
-         SELECT org_id, id, 'delivered' FROM device_commands WHERE id = $1`, [cmd.id]).catch(() => {});
+      if (commands.rows.length) {
+        await client.query(
+          `INSERT INTO device_command_events (org_id, command_id, status)
+           SELECT $1::uuid, delivered.command_id, 'delivered'
+             FROM unnest($2::uuid[]) AS delivered(command_id)`,
+          [req.device.org_id, commands.rows.map(cmd => cmd.id)]
+        );
       }
+
+      return { upgradeRequired: false, minCode, commands };
+    });
+
+    const backendBase = process.env.BACKEND_URL || '';
+    if (heartbeat.upgradeRequired) {
+      return res.status(426).json({
+        error: 'upgrade_required',
+        min_version_code: heartbeat.minCode,
+        download_url: `${backendBase}/api/v1/guardian/apk/download`,
+      });
     }
 
+    const forceUpdate = app_version_code != null && parseInt(app_version_code) < heartbeat.minCode;
     res.json({
       status: 'ok',
       server_time: Date.now(),
-      commands: commands.rows.map(serializeCommandPayload),
+      commands: heartbeat.commands.rows.map(serializeCommandPayload),
       command_signing_secret: COMMAND_SIGNING_SECRET,
       org_id: req.device.org_id ?? null,
-      min_required_version: minCode,
+      min_required_version: heartbeat.minCode,
       force_update: forceUpdate,
       ...(forceUpdate ? { download_url: `${backendBase}/api/v1/guardian/apk/download` } : {}),
     });
@@ -1352,7 +1351,6 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
     next(err);
   }
 });
-
 /**
  * POST /api/v1/guardian/commands/poll
  * Lightweight command pickup for the app's 60s in-service poll — the same
@@ -1365,33 +1363,39 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
 router.post('/commands/poll', deviceAuth, heartbeatLimiter, async (req, res, next) => {
   try {
     const deviceId = req.device.id;
-    const commands = await query(
-      `WITH claimed AS (
-        SELECT id FROM device_commands
-        WHERE device_id = $1 AND status = 'pending' AND signature IS NOT NULL
-        ORDER BY issued_at ASC
-        LIMIT 50
-        FOR UPDATE SKIP LOCKED
-      )
-      UPDATE device_commands dc
-      SET status = 'sent', sent_at = NOW()
-      FROM claimed
-      WHERE dc.id = claimed.id
-      RETURNING dc.id, dc.command_type, dc.payload, dc.status,
-                dc.issued_at, dc.expires_at, dc.signature`,
-      [deviceId]
-    );
-    if (commands.rows.length) {
-      for (const cmd of commands.rows) {
-        query(`INSERT INTO device_command_events (command_id, status) VALUES ($1, 'delivered')`, [cmd.id]).catch(() => {});
+    const commands = await withOrg(req.device.org_id, async (client) => {
+      const claimed = await client.query(
+        `WITH claimed AS (
+          SELECT id FROM device_commands
+          WHERE device_id = $1 AND status = 'pending' AND signature IS NOT NULL
+          ORDER BY issued_at ASC
+          LIMIT 50
+          FOR UPDATE SKIP LOCKED
+        )
+        UPDATE device_commands dc
+        SET status = 'sent', sent_at = NOW()
+        FROM claimed
+        WHERE dc.id = claimed.id
+        RETURNING dc.id, dc.command_type, dc.payload, dc.status,
+                  dc.issued_at, dc.expires_at, dc.signature`,
+        [deviceId]
+      );
+
+      if (claimed.rows.length) {
+        await client.query(
+          `INSERT INTO device_command_events (org_id, command_id, status)
+           SELECT $1::uuid, delivered.command_id, 'delivered'
+             FROM unnest($2::uuid[]) AS delivered(command_id)`,
+          [req.device.org_id, claimed.rows.map(cmd => cmd.id)]
+        );
       }
-    }
+      return claimed;
+    });
     res.json({ commands: commands.rows.map(serializeCommandPayload) });
   } catch (err) {
     next(err);
   }
 });
-
 /**
  * The app treats a command's payload as an opaque string and parses it as
  * JSON itself (see CommandExecutor). When these endpoints returned the jsonb
@@ -1512,41 +1516,41 @@ router.post(
 router.post('/location', deviceAuth, locationLimiter, async (req, res, next) => {
   try {
     const { lat, lng, altitude, heading, speed, accuracy, timestamp } = req.body;
-
     if (lat == null || lng == null) {
       return res.status(400).json({ error: 'lat and lng are required' });
     }
 
     const deviceId = req.device.id;
+    const result = await withOrg(req.device.org_id, async (client) => {
+      const inserted = await client.query(
+        `INSERT INTO device_locations (device_id, lat, lng, altitude, heading, speed, accuracy, timestamp)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::TIMESTAMPTZ, NOW()))
+         RETURNING id, timestamp`,
+        [
+          deviceId,
+          lat,
+          lng,
+          altitude ?? null,
+          heading ?? null,
+          speed ?? null,
+          accuracy ?? null,
+          timestamp || null,
+        ]
+      );
 
-    const result = await query(
-      `INSERT INTO device_locations (device_id, lat, lng, altitude, heading, speed, accuracy, timestamp)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::TIMESTAMPTZ, NOW()))
-       RETURNING id, timestamp`,
-      [
-        deviceId,
-        lat,
-        lng,
-        altitude ?? null,
-        heading ?? null,
-        speed ?? null,
-        accuracy ?? null,
-        timestamp || null,
-      ]
-    );
-
-    // Update last known position on device record
-    await query(
-      `UPDATE guardian_devices
-       SET last_seen = NOW(),
-           last_lat = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $2 ELSE last_lat END,
-           last_lng = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $3 ELSE last_lng END,
-           last_speed = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $4 ELSE last_speed END,
-           last_fix_at = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $5 ELSE last_fix_at END,
-           updated_at = NOW()
-       WHERE id = $1`,
-      [deviceId, lat, lng, speed ?? null, result.rows[0].timestamp]
-    );
+      await client.query(
+        `UPDATE guardian_devices
+         SET last_seen = NOW(),
+             last_lat = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $2 ELSE last_lat END,
+             last_lng = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $3 ELSE last_lng END,
+             last_speed = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $4 ELSE last_speed END,
+             last_fix_at = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $5 ELSE last_fix_at END,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [deviceId, lat, lng, speed ?? null, inserted.rows[0].timestamp]
+      );
+      return inserted;
+    });
 
     const locationPayload = {
       type: 'location',
@@ -1564,18 +1568,12 @@ router.post('/location', deviceAuth, locationLimiter, async (req, res, next) => 
       last_seen_at: new Date().toISOString(),
       position_source: 'device_locations',
     };
-    if (req.device.org_id) {
-      publish(`org#${req.device.org_id}`, locationPayload);
-    } else {
-      publish('device:location', locationPayload);
-    }
-
+    publish(`org#${req.device.org_id}`, locationPayload);
     res.json({ ok: true });
   } catch (err) {
     next(err);
   }
 });
-
 // Auto-burst on panic: the instant an SOS fires, silently capture imagery from
 // both lenses so dispatch has a located photo of the scene the moment the alert
 // lands — no operator action, no waiting. Reuses the standard capture_photo
@@ -3447,26 +3445,9 @@ router.get('/apk/download', async (req, res) => {
 // before calling in.
 async function processLocationBatch(device, points) {
   const deviceId = device.id;
-  const cfgRow = await query(
-    `SELECT value_int FROM guardian_config WHERE key = 'batch_location_max_points'`
-  );
-  const maxPoints = cfgRow.rows[0]?.value_int ?? 500;
-  if (points.length > maxPoints) {
-    const err = new Error(`Too many points. Max allowed: ${maxPoints}`);
-    err.statusCode = 400;
-    throw err;
-  }
 
-  let accepted = 0;
-  let lastLat = null;
-  let lastLng = null;
-  let lastSpeed = null;
-  let lastHeading = null;
-  let lastAccuracy = null;
-  let lastTimestamp = null;
-
-  // Order by device-recorded time; delayed/offline uploads are not necessarily
-  // in chronological order.
+  // Validate and normalize device-recorded points before holding a database
+  // connection. Offline uploads are not guaranteed to arrive chronologically.
   const orderedPoints = points
     .filter(pt => pt && pt.lat != null && pt.lng != null)
     .map(pt => {
@@ -3475,14 +3456,20 @@ async function processLocationBatch(device, points) {
     })
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 
-  // Bulk insert using unnest for efficiency.
-  const lats      = [];
-  const lngs      = [];
-  const alts      = [];
-  const headings  = [];
-  const speeds    = [];
-  const accuracies= [];
-  const timestamps= [];
+  const lats = [];
+  const lngs = [];
+  const alts = [];
+  const headings = [];
+  const speeds = [];
+  const accuracies = [];
+  const timestamps = [];
+
+  let lastLat = null;
+  let lastLng = null;
+  let lastSpeed = null;
+  let lastHeading = null;
+  let lastAccuracy = null;
+  let lastTimestamp = null;
 
   for (const pt of orderedPoints) {
     lats.push(pt.lat);
@@ -3498,26 +3485,40 @@ async function processLocationBatch(device, points) {
     lastHeading = pt.heading ?? null;
     lastAccuracy = pt.accuracy ?? null;
     lastTimestamp = pt.timestamp;
-    accepted++;
   }
+
+  const accepted = orderedPoints.length;
   if (accepted === 0) {
     const err = new Error('No valid points (lat/lng required)');
     err.statusCode = 400;
     throw err;
   }
 
-  await query(
-    `INSERT INTO device_locations (device_id, lat, lng, altitude, heading, speed, accuracy, timestamp)
-     SELECT $1, unnest($2::decimal[]), unnest($3::decimal[]),
-            unnest($4::decimal[]), unnest($5::decimal[]),
-            unnest($6::decimal[]), unnest($7::decimal[]),
-            unnest($8::timestamptz[])`,
-    [deviceId, lats, lngs, alts, headings, speeds, accuracies, timestamps]
-  );
+  // Canonical GPS history and the map's last-known marker are one atomic
+  // tenant-scoped write. withOrg keeps RLS active and reuses one DB client for
+  // the config read, bulk insert and device update instead of opening a new
+  // BEGIN/SET ROLE/GUC/COMMIT cycle for each query.
+  const persisted = await withOrg(device.org_id, async (client) => {
+    const cfgRow = await client.query(
+      `SELECT value_int FROM guardian_config WHERE key = 'batch_location_max_points'`
+    );
+    const maxPoints = cfgRow.rows[0]?.value_int ?? 500;
+    if (points.length > maxPoints) {
+      const err = new Error(`Too many points. Max allowed: ${maxPoints}`);
+      err.statusCode = 400;
+      throw err;
+    }
 
-  // Update last known position to the last point in the batch
-  if (lastLat != null) {
-    await query(
+    await client.query(
+      `INSERT INTO device_locations (device_id, lat, lng, altitude, heading, speed, accuracy, timestamp)
+       SELECT $1, unnest($2::decimal[]), unnest($3::decimal[]),
+              unnest($4::decimal[]), unnest($5::decimal[]),
+              unnest($6::decimal[]), unnest($7::decimal[]),
+              unnest($8::timestamptz[])`,
+      [deviceId, lats, lngs, alts, headings, speeds, accuracies, timestamps]
+    );
+
+    await client.query(
       `UPDATE guardian_devices
        SET last_seen = NOW(),
            last_lat = CASE WHEN last_fix_at IS NULL OR last_fix_at <= $5 THEN $2 ELSE last_lat END,
@@ -3528,80 +3529,66 @@ async function processLocationBatch(device, points) {
        WHERE id = $1`,
       [deviceId, lastLat, lastLng, lastSpeed, lastTimestamp]
     );
-  }
 
-  // Publish the newest point to the live map. The single /location route has
-  // always done this, but batches never did — so devices that upload via the
-  // batch path (the Guardian app's only path) moved on the dashboard solely
-  // on a page reload, never live. Same payload shape as /location.
-  if (lastLat != null) {
-    const locationPayload = {
-      type: 'location',
-      device_id: deviceId,
-      name: device.name ?? null,
-      lat: lastLat,
-      lng: lastLng,
-      altitude: null,
-      heading: lastHeading,
-      speed: lastSpeed,
-      speed_kmh: lastSpeed == null ? null : Number(lastSpeed) * 3.6,
-      accuracy: lastAccuracy ?? null,
-      accuracy_m: lastAccuracy ?? null,
-      timestamp: lastTimestamp || new Date().toISOString(),
-      last_seen_at: new Date().toISOString(),
-      position_source: 'device_locations',
-    };
-    if (device.org_id) {
-      publish(`org#${device.org_id}`, locationPayload);
-    } else {
-      publish('device:location', locationPayload);
-    }
-  }
+    return { accepted, total: points.length };
+  });
 
-  // If this device is rostered on an active convoy, mirror the GPS batch into
-  // convoy_waypoints so the convoy report's live route track populates straight
-  // from the Guardian Agent — the same data the (now folded-in) Guardian Convoy
-  // app's /track endpoint used to write. convoy_cfos.guardian_device_id is the
-  // device→convoy link. Best-effort: a failure here must never break the device
-  // location batch, which drives the live map.
+  // Publish only after the canonical GPS transaction has committed.
+  const locationPayload = {
+    type: 'location',
+    device_id: deviceId,
+    name: device.name ?? null,
+    lat: lastLat,
+    lng: lastLng,
+    altitude: null,
+    heading: lastHeading,
+    speed: lastSpeed,
+    speed_kmh: lastSpeed == null ? null : Number(lastSpeed) * 3.6,
+    accuracy: lastAccuracy ?? null,
+    accuracy_m: lastAccuracy ?? null,
+    timestamp: lastTimestamp || new Date().toISOString(),
+    last_seen_at: new Date().toISOString(),
+    position_source: 'device_locations',
+  };
+  publish(`org#${device.org_id}`, locationPayload);
+
+  // Convoy route mirroring is deliberately isolated from canonical GPS
+  // persistence. Its failure rolls back only this best-effort transaction.
   try {
-    const convoyRow = await query(
-      `SELECT cc.convoy_id
-         FROM convoy_cfos cc
-         JOIN convoys c ON c.id = cc.convoy_id
-        WHERE cc.guardian_device_id = $1
-          AND c.status IN ('active', 'completing')
-          AND c.deleted_at IS NULL
-        ORDER BY c.start_date DESC
-        LIMIT 1`,
-      [deviceId]
-    );
-    const convoyId = convoyRow.rows[0]?.convoy_id;
-    if (convoyId) {
-      const nowIso = new Date().toISOString();
-      // device_locations stores raw m/s (Android Location.speed); the convoy
-      // route track wants km/h. Null speeds stay null.
-      const speedsKmh = speeds.map((s) =>
-        s == null ? null : Math.max(0, Math.round(s * 3.6 * 10) / 10)
+    await withOrg(device.org_id, async (client) => {
+      const convoyRow = await client.query(
+        `SELECT cc.convoy_id
+           FROM convoy_cfos cc
+           JOIN convoys c ON c.id = cc.convoy_id
+          WHERE cc.guardian_device_id = $1
+            AND c.status IN ('active', 'completing')
+            AND c.deleted_at IS NULL
+          ORDER BY c.start_date DESC
+          LIMIT 1`,
+        [deviceId]
       );
-      const recordedAt = timestamps.map((t) => t || nowIso);
-      await query(
+      const convoyId = convoyRow.rows[0]?.convoy_id;
+      if (!convoyId) return;
+
+      const speedsKmh = speeds.map((speed) =>
+        speed == null ? null : Math.max(0, Math.round(speed * 3.6 * 10) / 10)
+      );
+      await client.query(
         `INSERT INTO convoy_waypoints (convoy_id, lat, lng, speed_kmh, heading, accuracy_m, recorded_at)
          SELECT $1::uuid, unnest($2::decimal[]), unnest($3::decimal[]),
                 unnest($4::decimal[]), unnest($5::decimal[]),
                 unnest($6::decimal[]), unnest($7::timestamptz[])`,
-        [convoyId, lats, lngs, speedsKmh, headings, accuracies, recordedAt]
+        [convoyId, lats, lngs, speedsKmh, headings, accuracies, timestamps]
       );
       logger.info(`Batch location → convoy_waypoints: device=${deviceId} convoy=${convoyId} points=${accepted}`);
-    }
+    });
   } catch (err) {
     logger.warn(`convoy_waypoints mirror failed for device ${deviceId}: ${err.message}`);
   }
 
   logger.info(`Batch location: device=${deviceId} accepted=${accepted}/${points.length}`);
-  return { accepted, total: points.length };
+  return persisted;
 }
-
 router.post('/location/batch', deviceAuth, async (req, res, next) => {
   try {
     const { points } = req.body;
