@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           for package_json in "${ICONV_PACKAGES[@]}"; do
-            node -e 'const p = require(process.argv[1]); if (p.version !== "0.7.2" || p.browser) { console.error("Unexpected iconv-lite runtime mapping:", p.version, p.browser); process.exit(1); }' "$package_json"
+            node -e 'const p = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (p.version !== "0.7.2" || p.browser) { console.error("Unexpected iconv-lite runtime mapping:", p.version, p.browser); process.exit(1); }' "$package_json"
           done
       - name: Build Cloudflare Worker bundle without deploying
         run: pnpm dlx wrangler@4.172.1 deploy --dry-run --outdir .wrangler/build-check --config wrangler.toml
