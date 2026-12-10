@@ -7,7 +7,7 @@ name: CI
 # CI until its PR is opened, which is the moment the result first matters.
 on:
   push:
-    branches: ["main", "recovery/guardian-deps-security-20261208"]
+    branches: ["main", "recovery/guardian-deps-security-20261208", "fix/cloudflare-research-fetch-dualstack-20261210"]
   pull_request:
     branches: ["main"]
   # Manual escape hatch. On 2026-08-06 both automatic triggers silently stopped
@@ -104,6 +104,18 @@ jobs:
             node --check "$file"
           done < <(find backend/src -type f -name '*.js' ! -path 'backend/src/sonalit/*' -print0)
 
+
+      - name: Cloudflare Worker syntax gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check cloudflare/worker.mjs
+          node --check cloudflare/realtime.mjs
+          node --check cloudflare/standby.mjs
+          node --check cloudflare/requestLifecycle.mjs
+          node --check cloudflare/stubs/bullmq.js
+          node --check cloudflare/stubs/ioredis.js
+          node --check cloudflare/stubs/sharp.js
 
       - name: Build contracts
         run: pnpm --filter @sonalit/contracts build
