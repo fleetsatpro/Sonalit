@@ -10,7 +10,7 @@
 - Created: `2026-12-09T23:39:51.96758Z`.
 - Worker annotation commit: `15551cb496bdc0ed9c73ff63f24270d0ef06e792`.
 - The Worker content endpoint returned a compiled `worker.js` module of 25,309,797 characters. It references `worker.js.map`, but the endpoint response contained no separate source-map module.
-- The compiled bundle includes 263 identifiable source-module markers, including the Worker entry, Durable Object/realtime code, Guardian routes and Intel collection modules.
+- The compiled bundle includes 256 identifiable backend source-module markers, including the Worker entry, Durable Object/realtime code, Guardian routes and Intel collection modules.
 
 ## Recovered source baseline
 
@@ -25,9 +25,14 @@ The source tree has been restored from repository commit
 - `cloudflare/stubs/bullmq.js`
 - `cloudflare/stubs/ioredis.js`
 - `cloudflare/stubs/sharp.js`
+- `backend/src/utils/pdfkit.js`
+- `backend/src/utils/r2ProxyBootstrap.cjs`
+- `backend/src/workers/clientPulseScheduler.js`
+- `backend/src/workers/cloudflareScheduledJobs.js`
+- `backend/src/workers/cloudflareQueueProcessor.js`
 - `wrangler.toml`
 
-The production v240 bundle contains the distinctive `client-pulse:run` scheduled job and Guardian panic-escalation marker used by this source baseline. This is useful source provenance, **not proof that the restored branch is byte-for-byte or build-for-build identical to v240**. The production version annotation points to the main commit above, while this recovered source tree was found on a separate feature branch.
+The four backend modules above were recovered from their corresponding v240 module bodies; bundled dependency references were mapped back to repository import paths, and targeted tests plus syntax checks were added. The production v240 bundle contains the distinctive `client-pulse:run` scheduled job and Guardian panic-escalation marker used by this source baseline. This is useful source provenance, **not proof that the restored branch is byte-for-byte or build-for-build identical to v240**. The production version annotation points to the main commit above, while this recovered source tree was found on a separate feature branch.
 
 The recovered Wrangler file now includes `https://sonalit.vercel.app` in
 `CENTRIFUGO_ALLOWED_ORIGINS`, matching the currently observed production Worker setting. The separate `CORS_ORIGINS` list has deliberately not been broadened.

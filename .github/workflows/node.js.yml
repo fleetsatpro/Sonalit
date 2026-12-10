@@ -116,6 +116,10 @@ jobs:
           node --check cloudflare/stubs/bullmq.js
           node --check cloudflare/stubs/ioredis.js
           node --check cloudflare/stubs/sharp.js
+          node --check backend/src/utils/pdfkit.js
+          node --check backend/src/workers/clientPulseScheduler.js
+          node --check backend/src/workers/cloudflareScheduledJobs.js
+          node --check backend/src/workers/cloudflareQueueProcessor.js
 
       - name: Cloudflare Worker bundle dry-run
         # Pin Wrangler so this check proves the actual Worker module graph can
