@@ -1,4 +1,4 @@
-// Recovered from active production Worker v240 bundle.
+// Recovered from active production Worker v240 bundle; dependency edges resolved to repository source.
 "use strict";
     var { globalQuery } = require("../config/database.js");
     var { withOrg } = require("../utils/orgScopedDb.js");
@@ -219,4 +219,17 @@
           logger2.warn(`CDS intelligence scan failed org=${orgId}: ${error.message}`);
         }
       }
-      return {  --- TRUNCATED --- 9,660 chars
+      return { organisations: rows.length, inserted, skipped: false };
+    }
+
+    module.exports = {
+      runPartitionRoll,
+      runPartitionArchive,
+      runCfoEodFinalization,
+      runRiskZoneStatsRefresh,
+      runRiskOsintSweep,
+      runGdprPurge,
+      runSyncRetention,
+      runSjmDailyReports,
+      runCdsIntelligenceScan
+    };

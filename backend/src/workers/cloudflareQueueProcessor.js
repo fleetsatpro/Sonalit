@@ -1,4 +1,4 @@
-// Recovered from active production Worker v240 bundle.
+// Recovered from active production Worker v240 bundle; dependency edges resolved to repository source.
 "use strict";
     var crypto2 = require("crypto");
     var logger2 = require("../utils/logger.js");
@@ -131,4 +131,126 @@ throw new Error(`Unsupported device job: ${job.name}`);
       let result = null;
       switch (stage) {
         case "news-mesh":
-          result = await require("../utils/tenantContext.js").runWithOrgContext(orgId, () => require("../utils/intelligenceNewsMesh.js --- TRUNCATED --- 16,694 chars
+          result = await require("../utils/tenantContext.js").runWithOrgContext(orgId, () => require("../utils/intelligenceNewsMesh.js").collectForOrg(orgId));
+          break;
+        case "collection":
+          result = await require("../utils/collectionFabric.js").collectForOrg(orgId);
+          break;
+        case "extended":
+          result = await require("../utils/tenantContext.js").runWithOrgContext(orgId, () => require("../utils/intelligenceFusionRuntime.js").collectExtendedProviders(orgId));
+          break;
+        case "fusion":
+          result = await require("../utils/tenantContext.js").runWithOrgContext(orgId, () => require("../utils/intelligenceFusionRuntime.js").fuseOrg(orgId, { skipExtendedProviders: true }));
+          break;
+        case "regional":
+          result = await require("../utils/regionalIncidentFabric.js").runRegionalIncidentSweep(orgId);
+          break;
+        case "agents": {
+          const rows = await require("../utils/intelligenceAgents.js").runIntelligenceAgents({ orgIds: [orgId], includePublications: false });
+          result = rows.find((row) => String(row.org_id) === orgId) || null;
+          if (result?.error) throw new Error(`Intelligence agents failed for tenant: ${result.error}`);
+          break;
+        }
+        case "enrichment": {
+          result = await require("../utils/tenantContext.js").runWithOrgContext(orgId, () => require("../utils/intelligenceAdvancedRuntime.js").enrichOrg(orgId));
+          if (result?.error) throw new Error(`Intelligence enrichment failed for tenant: ${result.error}`);
+          break;
+        }
+      }
+      const nextIndex = stageIndex + 1;
+      const nextStage = INTELLIGENCE_TENANT_STAGES[nextIndex] || null;
+      if (nextStage) {
+        const queue = env?.INTELLIGENCE_QUEUE;
+        if (!queue || typeof queue.send !== "function") throw new Error("Intelligence queue producer is unavailable for next stage");
+        await queue.send({
+          id: crypto2.randomUUID(),
+          name: "intelligence:tenant-cycle",
+          data: { org_id: orgId, stage: nextStage, stage_index: nextIndex },
+          enqueuedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }, { contentType: "json" });
+      }
+      logger2.info(`Intelligence tenant stage complete: org=${orgId}, stage=${stage}, next=${nextStage || "complete"}, duration_ms=${Date.now() - startedAt}`);
+      return { org_id: orgId, stage, next_stage: nextStage, duration_ms: Date.now() - startedAt, result };
+    }
+
+    async function processQueueJob(queueName, message2, env = {}) {
+      if (!message2 || typeof message2.name !== "string") throw new Error("Invalid queue job envelope");
+      const job = { id: message2.id || null, name: message2.name, data: message2.data || {} };
+      switch (queueName) {
+        case "sonalit-gps":
+          return require("./gpsWorker.js").processGPS(job);
+        case "sonalit-alert":
+          if (job.name === "alert:battery_low") {
+            const { device_id, battery_pct, org_id } = job.data;
+            logger2.info(`Battery low alert: device ${device_id} at ${battery_pct}% for org ${org_id}`);
+            return;
+          }
+          return require("./alertWorker.js").processAlert(job);
+        case "sonalit-notification":
+          if (job.name === "client-pulse:run") {
+            const snapshotAt = job.data?.snapshotAt ? new Date(job.data.snapshotAt) : /* @__PURE__ */ new Date();
+            if (!Number.isFinite(snapshotAt.getTime())) {
+              throw new Error("Invalid client-pulse snapshot timestamp");
+            }
+            return require("./clientPulseScheduler.js").runScheduledClientPulse(snapshotAt);
+          }
+          if (job.name !== "notify") throw new Error(`Unsupported notification job: ${job.name}`);
+          return require("./notificationWorker.js").processNotification(job);
+        case "sonalit-email":
+          return require("./resendEmailWorker.js").processEmail(job);
+        case "sonalit-convoy-report": {
+          require("../utils/r2ProxyBootstrap.cjs");
+          const reports = require("./convoyReportWorker.js");
+          if (job.name === "checkProgress") return reports.handleCheckProgress(job.data);
+          if (job.name === "generateReport") return reports.handleGenerateReport(job.data);
+          if (job.name === "generatePDFReport") {
+            return reports.handleGenerateReport({
+              convoy_id: job.data.convoy_id,
+              report_date: job.data.report_date || job.data.date,
+              force: true
+            });
+          }
+          if (job.name === "scheduledRecount") return reports.handleScheduledRecount();
+          if (job.name === "convoy:eod-finalization") {
+            return require("./cloudflareScheduledJobs.js").runCfoEodFinalization();
+          }
+          throw new Error(`Unsupported convoy report job: ${job.name}`);
+        }
+        case "sonalit-convoy-archive": {
+          require("../utils/r2ProxyBootstrap.cjs");
+          const reports = require("./convoyReportWorker.js");
+          if (job.name === "generateArchive") return reports.handleGenerateArchive(job.data);
+          throw new Error(`Unsupported convoy archive job: ${job.name}`);
+        }
+        case "sonalit-device":
+          if (job.name === "guardian:command-expiry") return require("../routes/guardian.js").runCommandExpiryJob();
+          if (job.name === "guardian:dms-monitor") return require("../routes/guardian.js").runDmsMonitorJob();
+          if (job.name === "guardian:panic-escalation") return require("../routes/guardian.js").runPanicEscalationJob();
+          return processDeviceJob(job, env);
+        case "sonalit-knox":
+          return processKnoxJob(job);
+        case "sonalit-intelligence": {
+          const scheduled2 = require("./cloudflareScheduledJobs.js");
+          if (job.name === "system:partition-roll") return scheduled2.runPartitionRoll();
+          if (job.name === "system:partition-archive") return scheduled2.runPartitionArchive();
+          if (job.name === "system:risk-zone-refresh") return scheduled2.runRiskZoneStatsRefresh();
+          if (job.name === "system:risk-osint") return scheduled2.runRiskOsintSweep();
+          if (job.name === "system:gdpr-purge") return scheduled2.runGdprPurge();
+          if (job.name === "system:sync-retention") return scheduled2.runSyncRetention();
+          if (job.name === "system:sjm-daily-reports") return scheduled2.runSjmDailyReports();
+          if (job.name === "system:cds-intelligence-scan") return scheduled2.runCdsIntelligenceScan();
+          if (job.name === "intelligence:cycle") return dispatchIntelligenceCycle(env);
+          if (job.name === "intelligence:tenant-cycle") return processIntelligenceTenantStage(job, env);
+          require("../utils/productionRiskIntelligencePatches.cjs");
+          const intelligence = require("./worker.intelligence.js");
+          if (job.name === "intelligence:spatial") return intelligence.evaluateSpatialEye("cloudflare-cron");
+          if (job.name === "intelligence:publication-recovery") return intelligence.runPublicationRecovery("cloudflare-cron");
+          if (job.name === "intelligence:publication-boundary") return intelligence.runPublicationBoundary("cloudflare-cron");
+          throw new Error(`Unsupported intelligence job: ${job.name}`);
+        }
+        default:
+          throw new Error(`Unknown Sonalit queue: ${queueName}`);
+      }
+    }
+
+    module.exports = { processQueueJob, dispatchIntelligenceCycle, processIntelligenceTenantStage };
