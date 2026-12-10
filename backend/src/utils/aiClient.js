@@ -652,8 +652,8 @@ function providerCapabilities() {
       data_classification:'public',
       preferred:true,
       fallback_models:CLOUDFLARE_WORKERS_AI_FALLBACK_MODELS,
-      cooling_down:providerCooling(CLOUDFLARE_WORKERS_AI_PROVIDER),
-      retry_in_ms:Math.max(0,providerResumeAt(CLOUDFLARE_WORKERS_AI_PROVIDER)-Date.now()),
+      cooling_down:providerCooling({name:CLOUDFLARE_WORKERS_AI_PROVIDER,providerGroup:'cloudflare-workers-ai'}),
+      retry_in_ms:Math.max(0,providerResumeAt({name:CLOUDFLARE_WORKERS_AI_PROVIDER,providerGroup:'cloudflare-workers-ai'})-Date.now()),
     },
     circuit_persistence:{
       enabled:providerCircuitPersistence.enabled,
