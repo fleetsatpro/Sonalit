@@ -13,6 +13,7 @@ WORKDIR /app
 # production dependency graph; do not create a second npm lock contract.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/package.json backend/package.json
+COPY patches/ patches/
 
 RUN npm install --global pnpm@11.28.4 --no-audit --fund=false \
   && pnpm install --filter fleetops-backend --prod --frozen-lockfile --ignore-scripts
