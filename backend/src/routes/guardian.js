@@ -1276,7 +1276,7 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
       if (lat != null && lng != null) {
         await client.query(
           `UPDATE guardian_devices
-           SET last_seen = NOW(), status = 'active',
+           SET last_seen = NOW(), last_checkin_at = NOW(), telemetry_at = NOW(), status = 'active',
                last_lat = $2, last_lng = $3, last_speed = $4,
                last_fix_at = NOW(), updated_at = NOW()
            WHERE id = $1`,
@@ -1285,11 +1285,24 @@ router.post('/heartbeat', deviceAuth, heartbeatLimiter, async (req, res, next) =
       } else {
         await client.query(
           `UPDATE guardian_devices
-           SET last_seen = NOW(), status = 'active', updated_at = NOW()
+           SET last_seen = NOW(), last_checkin_at = NOW(), telemetry_at = NOW(), status = 'active', updated_at = NOW()
            WHERE id = $1`,
           [deviceId]
         );
       }
+
+      // Preserve the live Worker recovery behavior: a successful heartbeat
+      // clears only this device's open signal-loss communication alert. This
+      // remains under the same org-scoped RLS transaction as the heartbeat.
+      await client.query(
+        `UPDATE alerts
+         SET resolved_at = COALESCE(resolved_at, NOW()), updated_at = NOW()
+         WHERE org_id = $1 AND device_id = $2 AND type = 'communication'
+           AND resolved_at IS NULL AND deleted_at IS NULL
+           AND metadata->>'source' = 'guardian-heartbeat'
+           AND metadata->>'eventType' = 'GUARDIAN_SIGNAL_LOST'`,
+        [req.device.org_id, deviceId]
+      );
 
       if (fcm_token) {
         await client.query(
@@ -1568,7 +1581,11 @@ router.post('/location', deviceAuth, locationLimiter, async (req, res, next) => 
       last_seen_at: new Date().toISOString(),
       position_source: 'device_locations',
     };
-    publish(`org#${req.device.org_id}`, locationPayload);
+    if (req.device.org_id) {
+      publish(`org#${req.device.org_id}`, locationPayload);
+    } else {
+      publish('device:location', locationPayload);
+    }
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -3550,7 +3567,11 @@ async function processLocationBatch(device, points) {
     last_seen_at: new Date().toISOString(),
     position_source: 'device_locations',
   };
-  publish(`org#${device.org_id}`, locationPayload);
+  if (device.org_id) {
+    publish(`org#${device.org_id}`, locationPayload);
+  } else {
+    publish('device:location', locationPayload);
+  }
 
   // Convoy route mirroring is deliberately isolated from canonical GPS
   // persistence. Its failure rolls back only this best-effort transaction.
