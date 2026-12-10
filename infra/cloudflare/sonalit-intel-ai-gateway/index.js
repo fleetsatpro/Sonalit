@@ -1,9 +1,9 @@
 const MODEL_CHAIN = [
   "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
   "@cf/openai/gpt-oss-120b",
+  "@cf/qwen/qwen3.8-27b",
   "@cf/zai-org/glm-5.3",
-  "@cf/google/gemma-4-26b-a4b-it",
-  "@cf/qwen/qwen3.8-27b"
+  "@cf/google/gemma-4-26b-a4b-it"
 ];
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_TOKENS = 12000;
@@ -32,18 +32,57 @@ function extractText(result) {
   if (typeof result?.text === "string" && result.text.trim()) return result.text;
   return "";
 }
-function hasUsableOutput(result, requireJson) {
+function matchesJsonSchema(value, schema, depth = 0) {
+  if (!schema || typeof schema !== "object") return true;
+  if (depth > 24) return false;
+  const type = schema.type;
+  if (Array.isArray(schema.enum) && !schema.enum.some(item => JSON.stringify(item) === JSON.stringify(value))) return false;
+  if (type === "object") {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+    if (Array.isArray(schema.required) && !schema.required.every(key => Object.prototype.hasOwnProperty.call(value, key))) return false;
+    if (schema.additionalProperties === false && Object.keys(value).some(key => !Object.prototype.hasOwnProperty.call(properties, key))) return false;
+    for (const key of Object.keys(properties)) {
+      if (Object.prototype.hasOwnProperty.call(value, key) && !matchesJsonSchema(value[key], properties[key], depth + 1)) return false;
+    }
+    return true;
+  }
+  if (type === "array") {
+    if (!Array.isArray(value)) return false;
+    if (Number.isInteger(schema.minItems) && value.length < schema.minItems) return false;
+    if (Number.isInteger(schema.maxItems) && value.length > schema.maxItems) return false;
+    return !schema.items || value.every(item => matchesJsonSchema(item, schema.items, depth + 1));
+  }
+  if (type === "string") {
+    if (typeof value !== "string") return false;
+    if (Number.isInteger(schema.minLength) && value.length < schema.minLength) return false;
+    if (Number.isInteger(schema.maxLength) && value.length > schema.maxLength) return false;
+    return true;
+  }
+  if (type === "integer") return Number.isInteger(value);
+  if (type === "number") {
+    return typeof value === "number" && Number.isFinite(value) &&
+      !(Number.isFinite(schema.minimum) && value < schema.minimum) &&
+      !(Number.isFinite(schema.maximum) && value > schema.maximum);
+  }
+  if (type === "boolean") return typeof value === "boolean";
+  if (type === "null") return value === null;
+  return true;
+}
+function hasUsableOutput(result, responseFormat) {
   const choice = result?.choices?.[0];
   const message = choice?.message;
-  if (Array.isArray(message?.tool_calls) && message.tool_calls.length) return true;
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length) return !responseFormat;
   const text = extractText(result);
   if (!text) return false;
-  if (!requireJson) return true;
+  if (!responseFormat) return true;
   try {
     const fence = String.fromCharCode(96).repeat(3);
     const cleaned = text.trim().replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "").replace(new RegExp("\\s*" + fence + "$"), "");
     const parsed = JSON.parse(cleaned);
-    return parsed !== null && typeof parsed === "object";
+    if (!parsed || typeof parsed !== "object") return false;
+    const schema = responseFormat.type === "json_schema" ? responseFormat.json_schema?.schema : null;
+    return schema ? matchesJsonSchema(parsed, schema) : true;
   } catch { return false; }
 }
 function normalizeCompletion(result, model, attempt) {
@@ -95,9 +134,16 @@ export default {
     const topP = Number.isFinite(Number(body.top_p)) ? Math.max(0.05, Math.min(1, Number(body.top_p))) : 0.9;
     const responseFormat = body.response_format && ["json_object", "json_schema"].includes(body.response_format.type)
       ? body.response_format : undefined;
+    if (responseFormat?.type === "json_schema" && !responseFormat.json_schema?.schema) {
+      return json({ error: { code: "invalid_response_schema", message: "A JSON Schema is required for schema mode" } }, 400);
+    }
+    // Workers AI models consistently support JSON-object mode. Keep Sonalit's
+    // stricter JSON Schema locally and validate every model result against it
+    // before accepting the answer or moving to the next fallback.
+    const modelResponseFormat = responseFormat ? { type: "json_object" } : undefined;
     const input = {
       messages: body.messages, max_tokens: maxTokens, temperature, top_p: topP,
-      ...(responseFormat ? { response_format: responseFormat } : {}),
+      ...(modelResponseFormat ? { response_format: modelResponseFormat } : {}),
       ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: body.tool_choice || "auto" } : {})
     };
     const failures = [];
@@ -105,7 +151,7 @@ export default {
       const model = MODEL_CHAIN[index];
       try {
         const inference = await env.AI.run(model, input);
-        if (!hasUsableOutput(inference, Boolean(responseFormat))) {
+        if (!hasUsableOutput(inference, responseFormat)) {
           failures.push({ model, reason: "invalid_or_empty_output" });
           continue;
         }
