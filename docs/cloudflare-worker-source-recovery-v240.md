@@ -1,6 +1,6 @@
 # Cloudflare Worker source recovery record
 
-**Status:** source baseline restored to the isolated recovery branch; not a production release.
+**Status:** source baseline recovered and fully CI-validated on an isolated feature branch; not a production release.
 
 ## Production artifact recorded
 
@@ -32,7 +32,7 @@ The source tree has been restored from repository commit
 - `backend/src/workers/cloudflareQueueProcessor.js`
 - `wrangler.toml`
 
-The four backend modules above were recovered from their corresponding v240 module bodies; bundled dependency references were mapped back to repository import paths, and targeted tests plus syntax checks were added. The production v240 bundle contains the distinctive `client-pulse:run` scheduled job and Guardian panic-escalation marker used by this source baseline. This is useful source provenance, **not proof that the restored branch is byte-for-byte or build-for-build identical to v240**. The production version annotation points to the main commit above, while this recovered source tree was found on a separate feature branch.
+The four backend modules above were recovered from their corresponding v240 module bodies; bundled dependency references were mapped back to repository import paths, and targeted tests plus syntax checks were added. At the current validated code commit, every one of the 256 distinct `backend/src/...` source-module paths identified in the v240 bundle is present in the recovery branch tree. The production v240 bundle contains the distinctive `client-pulse:run` scheduled job and Guardian panic-escalation marker used by this source baseline. This is useful source provenance, **not proof that the restored branch is byte-for-byte or build-for-build identical to v240**. The production version annotation points to the main commit above, while this recovered source tree was found on a separate feature branch.
 
 The recovered Wrangler file now includes `https://sonalit.vercel.app` in
 `CENTRIFUGO_ALLOWED_ORIGINS`, matching the currently observed production Worker setting. The separate `CORS_ORIGINS` list has deliberately not been broadened.
@@ -41,13 +41,14 @@ The recovered Wrangler file now includes `https://sonalit.vercel.app` in
 
 - No Worker script upload, version creation, traffic promotion, or production configuration change was performed.
 - Secret values are not stored in this file or the restored Wrangler configuration.
-- The source tree has not yet been built with a pinned Wrangler toolchain or validated by a complete Cloudflare build/test pipeline.
-- Do not run `wrangler deploy` from this recovered baseline until the backend source, bindings, migrations, build output and runtime behavior have been reconciled against production v240.
+- CI run **6349** completed successfully on code commit `c5245bec314ed1e30a611c4b0067264d71893953`. It passed backend and Worker syntax checks, the pinned Wrangler `4.172.1` `deploy --dry-run` bundle build, web/backend unit tests, CI migrations, SQL invariants, backend integration, OpenAPI drift, Playwright E2E, production dependency audit, and both production container builds.
+- The Wrangler dry-run proves that the restored module graph bundles; it does **not** prove live binding behavior, Worker runtime equivalence, or application behavior against remote resources.
+- No Cloudflare Worker version was uploaded, no version was promoted, no production configuration was changed, and no Vercel production deployment was created.
+- Do not run `wrangler deploy` from this recovered baseline until a production-equivalent isolated runtime validation has passed and the exact candidate diff has been reviewed.
 
 ## Required release gates
 
-1. Reconcile the Worker wrapper and backend modules with the production v240 artifact and the annotated source commit.
-2. Pin the Wrangler/Node/pnpm toolchain and create a repeatable Worker build check.
-3. Run backend, web, and Worker build/test suites, including queue, scheduled-job, realtime, R2, Guardian and Intel smoke checks.
-4. Validate against a non-production deployment with production-equivalent bindings and isolated test data.
-5. Review the exact diff and explicitly authorize a production version upload and traffic promotion as separate steps.
+1. Complete a semantic comparison of the recovered Worker wrapper against the production v240 bundle and its annotated source commit; byte-for-byte source parity is not claimed.
+2. Validate against a non-production deployment with production-equivalent bindings and isolated test data, including queue consumers, scheduled jobs, realtime, R2, Guardian telemetry and Intel collection smoke checks.
+3. Review the exact candidate diff and promote a new Worker version separately from any Vercel frontend/API release.
+4. Observe the canary for API errors, WebSocket handshakes, device heartbeat/GPS freshness, queue retries and Intel observation freshness before any 100% traffic promotion.
