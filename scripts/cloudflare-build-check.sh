@@ -2,6 +2,7 @@
 set -euo pipefail
 
 node --check cloudflare/worker.mjs
+node --check scripts/cloudflare-canary-release.mjs
 node --check cloudflare/realtime.mjs
 node --check cloudflare/requestLifecycle.mjs
 node --check cloudflare/standby.mjs
