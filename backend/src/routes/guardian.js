@@ -2053,7 +2053,7 @@ router.get('/devices', authenticate, async (req, res, next) => {
       `SELECT
          gd.id, gd.name, gd.model, gd.os_version, gd.app_version,
          gd.status, gd.assignment_type, gd.assignment_id,
-         gd.panic_active, gd.last_seen, gd.last_lat, gd.last_lng, gd.last_speed,
+         gd.panic_active, gd.last_seen, gd.last_checkin_at, gd.last_fix_at, gd.last_lat, gd.last_lng, gd.last_speed,
          gd.enrolled_at, gd.created_at,
          h.battery_level, h.battery_charging, h.signal_strength,
          h.network_type, h.storage_free_mb, h.ram_free_mb, h.recorded_at AS health_recorded_at,

@@ -5,6 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { api } from '../lib/api.js';
 import { subscribe } from '../lib/centrifuge.js';
 import { useAuthStore } from '../stores/auth.js';
+import { isDeviceSeenRecently, isGpsFixFresh } from '../lib/gpsFreshness.js';
 
 const C = {
   bg:'#080C14', surf:'#0D1420', panel:'#111827', border:'#1E2D40',
@@ -19,6 +20,7 @@ interface GuardianDevice {
   model?: string; device_model?: string; status: string;
   battery_pct?: number; signal_pct?: number; gps_locked?: boolean;
   battery_level?: number; signal_strength?: number; last_lat?: number; last_lng?: number; last_speed?: number;
+  last_fix_at?: string; last_checkin_at?: string;
   app_version?: string; android_version?: string; os_version?: string; knox_version?: string; imei?: string;
   knox_do_enrolled?: boolean; last_seen_at?: string; last_heartbeat_at?: string; last_seen?: string;
   pending_commands?: number;
@@ -264,7 +266,7 @@ function DeviceMatrix({ devices, onLink, onApprove }: { devices: GuardianDevice[
                         </div>
                         <div>
                           <div style={{ fontFamily: 'Barlow Condensed, sans-serif', fontWeight: 700, fontSize: 10, color: C.gold, letterSpacing: '0.08em', marginBottom: 6 }}>TELEMETRY</div>
-                          {([['Battery', pct(d.battery_pct ?? d.battery_level) != null ? `${pct(d.battery_pct ?? d.battery_level)}%` : '—'], ['Signal', pct(d.signal_pct ?? d.signal_strength) != null ? `${pct(d.signal_pct ?? d.signal_strength)}%` : '—'], ['GPS', (d.gps_locked || d.last_lat != null) ? 'Locked' : 'Searching'], ['Last Seen', fmtRel(d.last_heartbeat_at || d.last_seen_at || d.last_seen)]] as [string, string][]).map(([k, v]) => (
+                          {([['Battery', pct(d.battery_pct ?? d.battery_level) != null ? `${pct(d.battery_pct ?? d.battery_level)}%` : '—'], ['Signal', pct(d.signal_pct ?? d.signal_strength) != null ? `${pct(d.signal_pct ?? d.signal_strength)}%` : '—'], ['Link', isDeviceSeenRecently(d.last_seen ?? d.last_seen_at ?? d.last_checkin_at ?? d.last_heartbeat_at) ? 'Connected' : 'Offline'], ['GPS', isGpsFixFresh(d.last_fix_at) ? 'Fresh' : d.last_fix_at ? 'Stale' : 'No Fix'], ['Last Seen', fmtRel(d.last_seen ?? d.last_checkin_at ?? d.last_seen_at ?? d.last_heartbeat_at)]] as [string, string][]).map(([k, v]) => (
                             <div key={k} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                               <span style={{ color: C.sub, fontSize: 10 }}>{k}</span>
                               <span style={{ color: C.txt, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}>{v}</span>
@@ -396,7 +398,7 @@ export default function Guardian() {
     // live-updated. These names now match the real payloads.
     type RtMsg = {
       type?: string; device_id?: string; command_id?: string; command_type?: string;
-      lat?: number; lng?: number; speed?: number; timestamp?: string; issued_at?: string;
+      lat?: number; lng?: number; speed?: number; timestamp?: string; last_seen_at?: string; issued_at?: string;
       action?: string; message?: string;
     };
     return subscribe<RtMsg>(`org#${user.org_id}`, (msg) => {
@@ -406,7 +408,8 @@ export default function Guardian() {
               ...(msg.lat != null && { last_lat: msg.lat }),
               ...(msg.lng != null && { last_lng: msg.lng }),
               ...(msg.speed != null && { last_speed: msg.speed }),
-              last_seen: msg.timestamp ?? new Date().toISOString() }
+              last_fix_at: msg.timestamp ?? d.last_fix_at,
+              last_seen: msg.last_seen_at ?? d.last_seen }
           : d));
       }
       if (msg.type === 'device.command' && msg.command_id) {

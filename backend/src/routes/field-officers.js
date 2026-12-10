@@ -18,7 +18,7 @@ router.get('/', async (req, res, next) => {
     const { rows } = await query(
       `SELECT fo.*,
               gd.battery_pct, gd.signal_pct, gd.gps_locked,
-              gd.last_lat, gd.last_lng, gd.last_speed, gd.last_seen
+              gd.last_lat, gd.last_lng, gd.last_speed, gd.last_seen, gd.last_fix_at, gd.last_checkin_at
        FROM field_officers fo
        LEFT JOIN guardian_devices gd ON gd.id = fo.device_id
        WHERE ($1::uuid IS NULL OR fo.org_id = $1)
