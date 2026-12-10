@@ -12,6 +12,7 @@ import {
 } from '@sonalit/spatial-intelligence';
 import { createAiCesiumImageryProvider } from '../lib/imageryAiCesium.js';
 import { operationalMarkerSvg } from '../lib/operationalMapMarkers.js';
+import { isDeviceSeenRecently, isGpsFixFresh, latestTimestamp } from '../lib/gpsFreshness.js';
 
 export interface DeviceLocation {
   device_id: string;
@@ -41,6 +42,9 @@ export interface GuardianDevice {
   last_lng: number | null;
   last_speed: number | null;
   last_seen: string | null;
+  last_checkin_at?: string | null;
+  telemetry_at?: string | null;
+  last_fix_at?: string | null;
 }
 
 interface Props {
@@ -146,6 +150,13 @@ export default function CesiumLiveMap({
   const registryRef       = useRef<EntityRegistry | null>(null);
   const [mapMode, setMapMode]     = useState<MapMode>('map');
   const [initFailed, setInitFailed] = useState(false);
+  const [freshnessNow, setFreshnessNow] = useState(() => Date.now());
+
+  // Re-evaluate marker freshness when no websocket event is received.
+  useEffect(() => {
+    const timer = window.setInterval(() => setFreshnessNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const onSelectRef = useRef(onSelect);
   const onDeselectRef = useRef(onDeselect);
@@ -512,10 +523,27 @@ export default function CesiumLiveMap({
     for (const device of devices) {
       if (device.last_lat == null || device.last_lng == null) continue;
       const pos = Cesium.Cartesian3.fromDegrees(device.last_lng, device.last_lat, 0);
-      const state = String(device.status || 'unknown').toLowerCase();
-      const offline = state === 'offline' || state === 'stale' || state === 'unavailable';
-      const color = device.panic_active ? RED : offline ? Cesium.Color.fromCssColorString('#94a3b8') : GREEN;
-      const labelText = device.panic_active ? 'SOS · ' + device.name : offline ? 'OFFLINE · ' + device.name : device.name;
+
+      const lastActivity = latestTimestamp(device.last_seen, device.last_checkin_at, device.telemetry_at);
+      const linkFresh = isDeviceSeenRecently(lastActivity, freshnessNow);
+      const gpsFresh = isGpsFixFresh(device.last_fix_at, freshnessNow);
+      const gpsState = gpsFresh ? 'GPS FRESH' : device.last_fix_at ? 'GPS STALE' : 'NO GPS FIX';
+      const offline = !linkFresh;
+      const gpsStale = linkFresh && !gpsFresh;
+      const color = device.panic_active
+        ? RED
+        : offline
+          ? Cesium.Color.fromCssColorString('#94a3b8')
+          : gpsStale
+            ? ORANGE
+            : GREEN;
+      const labelText = device.panic_active
+        ? 'SOS · ' + device.name
+        : offline
+          ? 'OFFLINE · ' + device.name
+          : gpsStale
+            ? gpsState + ' · ' + device.name
+            : device.name;
       const cesiumId = `guardian_${device.id}`;
       const entity = viewer.entities.add({
         id: cesiumId,
@@ -523,7 +551,7 @@ export default function CesiumLiveMap({
         point: makePoint(color, 7),
         billboard: makeDeviceBillboard('guardian', color, null),
         label: makeDeviceLabel(labelText, color, false),
-        description: [device.name, state.toUpperCase(), device.last_seen ? 'Last seen ' + device.last_seen : 'Last seen unavailable', device.last_speed == null ? '' : 'Last reported speed ' + device.last_speed].filter(Boolean).join(' · '),
+        description: [device.name, device.panic_active ? 'SOS ACTIVE' : offline ? 'DEVICE OFFLINE' : 'CONNECTED', gpsState, lastActivity ? 'Last contact ' + lastActivity : 'Last contact unavailable', device.last_fix_at ? 'Last GPS fix ' + device.last_fix_at : 'GPS fix unavailable', device.last_speed == null ? '' : 'Last reported speed ' + device.last_speed].filter(Boolean).join(' · '),
       });
       guardianRef.current.set(device.id, entity);
       registry?.register({
@@ -534,14 +562,17 @@ export default function CesiumLiveMap({
         label: device.name,
         summary: {
           status: device.status,
+          connectivity: offline ? 'offline' : 'online',
+          gps_state: gpsState,
           panic_active: device.panic_active,
-          last_seen: device.last_seen,
+          last_seen: lastActivity ?? null,
+          last_fix_at: device.last_fix_at ?? null,
         },
         source: 'sonalit',
       });
     }
     governorRef.current?.requestRender('guardian-sync');
-  }, [guardianDevices]);
+  }, [guardianDevices, freshnessNow]);
 
   if (initFailed) {
     return (
