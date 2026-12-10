@@ -79,3 +79,49 @@ jobs:
           path: .wrangler/build-check/
           if-no-files-found: error
           retention-days: 1
+
+  deploy-canary:
+    name: Controlled 10% production canary
+    needs: build-and-contract-tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/sonalit-open-model-intelligence-gateway-20261210'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check narrowly scoped Cloudflare release credential
+        id: credential
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::notice::Production canary not started. Add repository Actions secret CLOUDFLARE_API_TOKEN with Workers Scripts Write permission scoped to the Sonalit account."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download exact CI-tested Worker bundle
+        if: steps.credential.outputs.available == 'true'
+        uses: actions/download-artifact@v6
+        with:
+          name: sonalit-cloudflare-worker-dry-run
+          path: .wrangler/build-check
+      - name: Upload, deploy 10/90 canary, and run smoke checks
+        if: steps.credential.outputs.available == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SONALIT_AI_GATEWAY_TOKEN: ${{ secrets.SONALIT_AI_GATEWAY_TOKEN }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CLOUDFLARE_ACCOUNT_ID: f045c058c56890d76c10f78f0edfe679
+        run: node scripts/cloudflare-canary-release.mjs
+      - name: Record canary release prerequisite
+        if: steps.credential.outputs.available != 'true'
+        run: |
+          {
+            echo "### Production canary not started"
+            echo "The exact CI-tested Worker bundle is ready, but the repository secret CLOUDFLARE_API_TOKEN is not configured."
+            echo "Add a token with Workers Scripts Write permission scoped to account f045c058c56890d76c10f78f0edfe679. The release job will then upload the same artifact and attempt only a 10% canary after re-checking that v244 is still the 100% baseline."
+          } >> "$GITHUB_STEP_SUMMARY"
