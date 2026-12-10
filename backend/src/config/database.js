@@ -6,12 +6,15 @@ const { getOrgId, getTenantDbClient } = require('../utils/tenantContext');
 // pg returns NUMERIC/DECIMAL columns (type OID 1700) as strings to preserve
 // arbitrary precision. This app treats those columns (speed, fuel_level,
 // coordinates, monetary amounts) as numbers throughout the frontend, so parse
-// them as floats at the driver level — otherwise e.g. `vehicle.speed.toFixed()`
-// throws "not a function" because speed is the string "0.00".
+// them as floats at the driver level — otherwise e.g. vehicle.speed.toFixed()
+// throws because speed is the string "0.00".
 types.setTypeParser(1700, (v) => (v === null ? null : parseFloat(v)));
 
 if (!process.env.DATABASE_URL) {
-  require('../utils/logger').warn('DATABASE_URL not set — database queries will fai// Cloudflare Workers use Hyperdrive as the shared regional connection pool.
+  logger.warn('DATABASE_URL not set — database queries will fail');
+}
+
+// Cloudflare Workers use Hyperdrive as the shared regional connection pool.
 // A process-global node-postgres Pool is not safe for request-scoped Worker
 // execution: its clients can be retained across isolates/request lifetimes and
 // pool.connect() can time out before a query reaches Hyperdrive. Use one
@@ -112,9 +115,6 @@ if (!isCloudflareRuntime) {
 // the intelligence worker supplies INTEL_ORG_ID and therefore gets the same
 // fail-closed isolation without leaking a session-level tenant between users.
 
-);
-});
-
 async function tenantQuery(orgId, text, params) {
   const client = await pool.connect();
   try {
@@ -152,7 +152,7 @@ async function query(text, params) {
     }
     return result;
   } catch (err) {
-    logger.error(`Database query error: ${err.message}\nQuery: ${text}`);
+    logger.error(`Database query error: ${err.message}\\nQuery: ${text}`);
     throw err;
   }
 }
@@ -171,7 +171,7 @@ async function globalQuery(text, params) {
     if (duration > 1000) logger.warn(`Slow global query detected (${duration}ms): ${text.substring(0, 100)}`);
     return result;
   } catch (err) {
-    logger.error(`Global database query error: ${err.message}\nQuery: ${text}`);
+    logger.error(`Global database query error: ${err.message}\\nQuery: ${text}`);
     throw err;
   }
 }
