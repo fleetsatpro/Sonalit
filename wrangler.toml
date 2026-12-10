@@ -4,6 +4,20 @@ compatibility_date = "2026-12-06"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 workers_dev = true
 
+# Preserve the active public host topology: two Custom Domains, one zone route,
+# plus the existing workers.dev origin used by internal runtime proxies.
+[[routes]]
+pattern = "api.sonalit.com"
+custom_domain = true
+
+[[routes]]
+pattern = "rt.sonalit.com"
+custom_domain = true
+
+[[routes]]
+pattern = "get.sonalit.com/*"
+zone_name = "sonalit.com"
+
 [vars]
 NODE_ENV = "production"
 PORT = "3000"
