@@ -36,7 +36,9 @@ describe('regional GDELT discovery query',()=>{
       expect(new Set(batch.map(feed=>feed.name)).size).toBe(4);
     }
     expect(batches[0].map(feed=>RSS_FEEDS.indexOf(feed))).toEqual([0,16,32,48]);
-    expect(new Set(batches.flat().map(feed=>feed.name)).size).toBe(64);
+    const selectedIndexes=batches.flat().map(feed=>RSS_FEEDS.indexOf(feed));
+    expect(new Set(selectedIndexes).size).toBe(64);
+    expect(selectedIndexes.slice().sort((a,b)=>a-b)).toEqual(Array.from({length:64},(_,index)=>index));
   });
 
   test('query stays short and uses separate, non-nested geography and incident OR groups',()=>{
