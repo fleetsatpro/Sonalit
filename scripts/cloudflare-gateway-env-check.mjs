@@ -20,6 +20,7 @@ assert.match(worker, /"CONVOY_ARCHIVE_QUEUE"/);
 assert.match(worker, /"NOTIFICATION_QUEUE"/);
 assert.match(worker, /https:\/\/localhost/);
 assert.match(worker, /capacitor:\/\/localhost/);
+assert.match(config, /CENTRIFUGO_ALLOWED_ORIGINS = ".*https:\/\/sonalit\.vercel\.app"/);
 
 assert.match(realtime, /if \(!ws \|\| ws\.readyState !== 1\) return false/);
 assert.match(realtime, /after close\|not open\|closed/i);
