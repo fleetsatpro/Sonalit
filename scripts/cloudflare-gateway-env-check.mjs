@@ -9,6 +9,8 @@ const workflow = read("../.github/workflows/cloudflare-worker-build.yml");
 const aiClient = read("../backend/src/utils/aiClient.js");
 
 assert.match(worker, /SONALIT_AI_GATEWAY_URL: env\.SONALIT_AI_GATEWAY_URL/);
+assert.match(worker, /WORKER_BUILD_ID = "sonalit-openweight-canary-20261210"/);
+assert.match(worker, /x-sonalit-worker-build/);
 assert.match(worker, /SONALIT_AI_GATEWAY_TOKEN: env\.SONALIT_AI_GATEWAY_TOKEN \|\| ""/);
 assert.match(worker, /SONALIT_RUNTIME_PLATFORM: "cloudflare"/);
 assert.match(worker, /env\.HYPERDRIVE\?\.connectionString/);
@@ -43,8 +45,22 @@ assert.match(aiClient, /params\.dataClassification/);
 assert.match(aiClient, /SONALIT_AI_GATEWAY_TOKEN/);
 
 assert.match(workflow, /wrangler@4\.172\.1 deploy --dry-run/);
-assert.doesNotMatch(workflow, /CLOUDFLARE_API_TOKEN/);
+assert.match(workflow, /deploy-canary:/);
+assert.match(workflow, /secrets\.CLOUDFLARE_API_TOKEN/);
+assert.match(workflow, /actions\/download-artifact@v6/);
+assert.match(workflow, /node scripts\/cloudflare-canary-release\.mjs/);
+assert.match(workflow, /github\.event\.pull_request\.head\.ref/);
 assert.doesNotMatch(workflow, /wrangler@4\.172\.1 deploy --config/);
+
+const canary = read("../scripts/cloudflare-canary-release.mjs");
+assert.match(canary, /BASELINE_VERSION = "19e72589-872f-46f3-9d91-997daa1a8a9c"/);
+assert.match(canary, /percentage: 10/);
+assert.match(canary, /percentage: 90/);
+assert.match(canary, /keep_bindings: \["secret_text"\]/);
+assert.match(canary, /mode: "deferred", max_delay: 300/);
+assert.match(canary, /Automatic safety rollback to verified v244/);
+assert.match(canary, /x-sonalit-worker-build/);
+assert.match(canary, /all five|model_lanes === 5/);
 
 console.log("PASS: Cloudflare Worker runtime bindings and public-only AI gateway environment contract.");
 console.log("PASS: 9 queues, 3 R2 buckets, 2 Durable Objects, Hyperdrive, and Android WebView origins are retained.");
