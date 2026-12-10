@@ -554,7 +554,7 @@ function cloudflareWorkersAiGatewayUrl() {
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
-    return parsed.toString().replace(/\\/+$/, '');
+    return parsed.toString().replace(/\/+$/, '');
   } catch (_) {
     return null;
   }
