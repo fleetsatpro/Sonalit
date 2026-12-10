@@ -28,9 +28,9 @@ function rotateSources(items,limit,bucket=Math.floor(Date.now()/(30*60*1000))){
  if(!Array.isArray(items)||!items.length||limit<=0)return[];
  const count=Math.min(items.length,Math.floor(Number(limit)||0));
  if(!count)return[];
- const start=((Math.floor(Number(bucket)||0)*count)%items.length+items.length)%items.length;
- const stride=Math.max(1,Math.floor(items.length/count));
- return Array.from({length:count},(_,offset)=>items[(start+offset*stride)%items.length]);
+ const stride=Math.max(1,Math.ceil(items.length/count));
+ const lane=((Math.floor(Number(bucket)||0)%stride)+stride)%stride;
+ return Array.from({length:count},(_,offset)=>items[(lane+offset*stride)%items.length]);
 }
 const xmlParser=new XMLParser({ignoreAttributes:true});
 
