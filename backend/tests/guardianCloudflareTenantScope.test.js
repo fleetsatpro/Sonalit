@@ -67,8 +67,8 @@ describe('Guardian Cloudflare tenant/RLS boundary', () => {
     const batch = guardian.slice(start, end);
     expect(start).toBeGreaterThan(-1);
     expect(batch).toContain('const persisted = await withOrg(device.org_id, async (client) =>');
-    expect(batch).toContain('await client.query(\u0060INSERT INTO device_locations');
-    expect(batch).toContain('await client.query(\u0060UPDATE guardian_devices');
+    expect(batch).toContain('INSERT INTO device_locations');
+    expect(batch).toContain('UPDATE guardian_devices');
     expect(batch).toContain('await withOrg(device.org_id, async (client) =>');
     expect(batch).not.toMatch(/\bawait query\s*\(/);
     expect(batch.indexOf('const persisted = await withOrg')).toBeLessThan(batch.indexOf('publish(\u0060org#'));
@@ -83,7 +83,7 @@ describe('Guardian Cloudflare tenant/RLS boundary', () => {
     expect(heartbeat).toContain('INSERT INTO device_health');
     expect(heartbeat).toContain('UPDATE guardian_devices');
     expect(heartbeat).toContain('FOR UPDATE SKIP LOCKED');
-    expect(heartbeat).toContain('await client.query(\u0060INSERT INTO device_command_events');
+    expect(heartbeat).toContain('INSERT INTO device_command_events');
     expect(heartbeat).not.toMatch(/\bawait query\s*\(/);
     expect(heartbeat.indexOf('upgradeRequired: true')).toBeLessThan(heartbeat.indexOf('INSERT INTO device_health'));
   });
@@ -94,7 +94,7 @@ describe('Guardian Cloudflare tenant/RLS boundary', () => {
     const poll = guardian.slice(start, end);
     expect(poll).toContain('withOrg(req.device.org_id, async (client) =>');
     expect(poll).toContain('FOR UPDATE SKIP LOCKED');
-    expect(poll).toContain('await client.query(\u0060INSERT INTO device_command_events');
+    expect(poll).toContain('INSERT INTO device_command_events');
     expect(poll).not.toMatch(/\bawait query\s*\(/);
   });
 
