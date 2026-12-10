@@ -70,25 +70,87 @@ function parsePublicResearchUrl(rawUrl) {
   return { url, hostname };
 }
 
-async function resolvePublicAddresses(hostname) {
-  let rows;
-  try {
-    rows = net.isIP(hostname)
-      ? [{ address: hostname, family: net.isIP(hostname) }]
-      : await dns.lookup(hostname, { all: true, verbatim: true });
-  } catch (_) {
-    throw researchError('External research host could not be resolved', 'unavailable');
+const WORKER_NO_DATA_CODES = new Set(['ENODATA', 'NODATA', 'ENOTFOUND', 'NOTFOUND']);
+
+function isCloudflareWorkerRuntime() {
+  return process.env.CLOUDFLARE_WORKERS === 'true'
+    || process.env.RUNTIME_PROVIDER === 'cloudflare-workers'
+    || process.env.SONALIT_RUNTIME_PROVIDER === 'cloudflare-workers';
+}
+
+async function resolvePublicAddresses(hostname, resolver = dns, useWorkerResolver = isCloudflareWorkerRuntime()) {
+  const literalFamily = net.isIP(hostname);
+  if (literalFamily) {
+    if (!isPublicResearchAddress(hostname)) {
+      throw researchError('Private or reserved research target blocked');
+    }
+    return [{ address: hostname, family: literalFamily }];
   }
+
+  let rows;
+  if (useWorkerResolver) {
+    const resolveFamily = async (method, family) => {
+      if (typeof resolver?.[method] !== 'function') {
+        throw researchError('External research DNS resolver does not support ' + method, 'unavailable');
+      }
+      try {
+        const values = await resolver[method](hostname);
+        return (Array.isArray(values) ? values : []).map(address => ({
+          address: String(address || ''),
+          family,
+        }));
+      } catch (error) {
+        const code = String(error?.code || '').toUpperCase();
+        // A hostname can validly have only A or only AAAA records. Treat
+        // per-family no-data results as an empty family, but fail closed for
+        // timeouts, SERVFAIL, REFUSED and other resolver failures.
+        if (WORKER_NO_DATA_CODES.has(code)) return [];
+        throw researchError(
+          'External research DNS ' + method + ' failed: ' + (code || 'resolver_error'),
+          'unavailable',
+        );
+      }
+    };
+
+    try {
+      const [ipv4, ipv6] = await Promise.all([
+        resolveFamily('resolve4', 4),
+        resolveFamily('resolve6', 6),
+      ]);
+      rows = [...ipv4, ...ipv6];
+    } catch (error) {
+      if (error?.failureClass) throw error;
+      const code = String(error?.code || '').toUpperCase();
+      throw researchError(
+        'External research DNS resolution failed: ' + (code || 'resolver_error'),
+        'unavailable',
+      );
+    }
+  } else {
+    try {
+      rows = await resolver.lookup(hostname, { all: true, verbatim: true });
+    } catch (error) {
+      const code = String(error?.code || '').toUpperCase();
+      throw researchError(
+        'External research host could not be resolved' + (code ? ': ' + code : ''),
+        'unavailable',
+      );
+    }
+  }
+
   if (!Array.isArray(rows) || rows.length === 0) {
     throw researchError('External research host has no resolved address', 'unavailable');
   }
-  const addresses = rows.map(row => ({ address: String(row.address || ''), family: Number(row.family || net.isIP(row.address)) }));
+
+  const addresses = rows.map(row => ({
+    address: String(row?.address || ''),
+    family: Number(row?.family || net.isIP(row?.address)),
+  }));
   if (addresses.some(row => !isPublicResearchAddress(row.address))) {
     throw researchError('External research host resolves to a private or reserved address');
   }
   return addresses;
 }
-
 function headerValue(headers, name) {
   if (headers && typeof headers.get === 'function') {
     const result = headers.get(name);
@@ -128,6 +190,95 @@ function decodeExternalResearchBody(bodyValue, encodingValue='identity', maxByte
   }
   if(decoded.length>maxBytes)throw researchError('External research response exceeds the byte limit');
   return decoded;
+}
+
+
+async function readWorkerResponseBody(response, maxBytes) {
+  const declaredLength = Number(headerValue(response.headers, 'content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    try { await response.body?.cancel(); } catch (_) {}
+    throw researchError('External research response exceeds the byte limit');
+  }
+
+  const chunks = [];
+  let bytes = 0;
+  const reader = response.body?.getReader?.();
+  if (reader) {
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        const chunk = Buffer.from(part.value || []);
+        bytes += chunk.length;
+        if (bytes > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          throw researchError('External research response exceeds the byte limit');
+        }
+        chunks.push(chunk);
+      }
+    } catch (error) {
+      try { await reader.cancel(); } catch (_) {}
+      throw error;
+    }
+    return Buffer.concat(chunks, bytes);
+  }
+
+  const raw = Buffer.from(await response.arrayBuffer());
+  if (raw.length > maxBytes) {
+    throw researchError('External research response exceeds the byte limit');
+  }
+  return raw;
+}
+
+function requestPublicOnceWithFetch(url, _addresses, { timeoutMs, maxBytes }, fetchImpl = globalThis.fetch) {
+  return (async () => {
+    if (typeof fetchImpl !== 'function') {
+      throw researchError('Cloudflare Fetch API is unavailable', 'unavailable');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(url.toString(), {
+        method: 'GET',
+        // Redirects are handled by the outer fetcher. Each redirect target is
+        // parsed and DNS-validated again before a new request is issued.
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.1',
+          // Cloudflare Fetch normally decodes transparently. Request identity
+          // to keep byte accounting predictable wherever the upstream permits.
+          'Accept-Encoding': 'identity',
+          'User-Agent': 'Sonalit-Intelligence-Research/1.0',
+        },
+      });
+
+      const status = Number(response.status || 0);
+      if (REDIRECT_STATUS.has(status)) {
+        try { await response.body?.cancel(); } catch (_) {}
+        return { status, headers: response.headers, body: Buffer.alloc(0) };
+      }
+
+      const encoding = String(headerValue(response.headers, 'content-encoding') || 'identity').trim().toLowerCase();
+      if (!['identity', 'gzip', 'x-gzip', 'deflate', 'br'].includes(encoding)) {
+        try { await response.body?.cancel(); } catch (_) {}
+        throw researchError('Unsupported external research content encoding');
+      }
+
+      const body = await readWorkerResponseBody(response, maxBytes);
+      return { status, headers: response.headers, body };
+    } catch (error) {
+      if (error?.failureClass) throw error;
+      if (controller.signal.aborted || error?.name === 'AbortError') {
+        throw researchError('External research request timed out', 'unavailable');
+      }
+      const code = String(error?.code || error?.name || 'fetch_error').slice(0, 64);
+      throw researchError('External research request failed: ' + code, 'unavailable');
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
 }
 
 function requestPublicOnce(url, addresses, { timeoutMs, maxBytes }) {
@@ -241,7 +392,16 @@ function withTimeout(promise, timeoutMs) {
   ]).finally(() => clearTimeout(timer));
 }
 
-function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses, requestOnce = requestPublicOnce } = {}) {
+function createPublicResearchFetcher({
+  resolveAddresses = resolvePublicAddresses,
+  requestOnce,
+  fetchImpl = globalThis.fetch,
+  useFetchTransport = isCloudflareWorkerRuntime(),
+} = {}) {
+  const performRequest = requestOnce || (useFetchTransport
+    ? (url, addresses, limits) => requestPublicOnceWithFetch(url, addresses, limits, fetchImpl)
+    : requestPublicOnce);
+
   return async function safeFetchPublicResearch(rawUrl, options = {}) {
     const candidateTimeout = Number(options.timeoutMs);
     const timeoutMs = Number.isFinite(candidateTimeout)
@@ -258,12 +418,10 @@ function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) throw researchError('External research request timed out', 'unavailable');
       const parsed = parsePublicResearchUrl(current.toString());
-      let addresses;
-      if (net.isIP(parsed.hostname)) {
-        addresses = [{ address: parsed.hostname, family: net.isIP(parsed.hostname) }];
-      } else {
-        addresses = await withTimeout(resolveAddresses(parsed.hostname), remainingMs);
-      }
+      const addresses = await withTimeout(
+        resolveAddresses(parsed.hostname),
+        remainingMs,
+      );
       if (!Array.isArray(addresses) || addresses.length === 0 ||
           addresses.some(row => !isPublicResearchAddress(row && row.address))) {
         throw researchError('External research host resolves to a private or reserved address');
@@ -271,7 +429,7 @@ function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses
 
       const requestRemainingMs = deadline - Date.now();
       if (requestRemainingMs <= 0) throw researchError('External research request timed out', 'unavailable');
-      const response = await requestOnce(parsed.url, addresses, {
+      const response = await performRequest(parsed.url, addresses, {
         timeoutMs: requestRemainingMs,
         maxBytes,
       });
@@ -304,7 +462,6 @@ function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses
     throw researchError('External research redirect limit exceeded');
   };
 }
-
 const safeFetchPublicResearch = createPublicResearchFetcher();
 
 module.exports = {
@@ -312,6 +469,7 @@ module.exports = {
   createPublicResearchFetcher,
   isPublicResearchAddress,
   _decodeExternalResearchBodyForTests: decodeExternalResearchBody,
+  _resolvePublicAddressesForTests: resolvePublicAddresses,
   parsePublicResearchUrl,
   safeFetchPublicResearch,
 };
