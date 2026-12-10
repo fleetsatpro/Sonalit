@@ -1,0 +1,71 @@
+name: Cloudflare Worker Build Validation
+
+on:
+  push:
+    branches:
+      - feat/sonalit-open-model-intelligence-gateway-20261210
+    paths:
+      - 'backend/**'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'scripts/cloudflare-*'
+      - '.github/workflows/cloudflare-worker-build.yml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'scripts/cloudflare-*'
+      - '.github/workflows/cloudflare-worker-build.yml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.28.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build Cloudflare Worker bundle without deploying
+        run: pnpm dlx wrangler@4.172.1 deploy --dry-run --outdir .wrangler/build-check --config wrangler.toml
+      - name: Reject broken stream shim in Worker bundle
+        run: |
+          if grep -R -n -E 'require_streams[[:space:]]*=[[:space:]]*false|iconv-lite@0\.4\.24' .wrangler/build-check; then
+            echo 'Incompatible stream shim found in Worker bundle'
+            exit 1
+          fi
+      - name: JavaScript syntax and runtime contract checks
+        run: |
+          bash scripts/cloudflare-build-check.sh
+          node scripts/cloudflare-request-lifecycle-check.mjs
+          node scripts/cloudflare-standby-check.mjs
+      - name: Tenant isolation and AI routing regression tests
+        run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js tests/aiClient.providerMesh.test.js
+      - name: Retain exact dry-run bundle for review
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonalit-cloudflare-worker-dry-run
+          path: .wrangler/build-check/
+          if-no-files-found: error
+          retention-days: 1
