@@ -38,7 +38,8 @@ assert.match(config, /pattern = "get\.sonalit\.com\/\*"\nzone_name = "sonalit\.c
 assert.match(config, /SONALIT_AI_GATEWAY_URL = "https:\/\/sonalit-intel-ai-gateway\.griffinonyari\.workers\.dev"/);
 assert.doesNotMatch(config, /SONALIT_AI_GATEWAY_TOKEN/);
 
-assert.match(aiClient, /dataClassification\s*===\s*['"]public['"]/);
+assert.match(aiClient, /classification === 'public'/);
+assert.match(aiClient, /params\.dataClassification/);
 assert.match(aiClient, /SONALIT_AI_GATEWAY_TOKEN/);
 
 assert.match(workflow, /wrangler@4\.172\.1 deploy --dry-run/);
