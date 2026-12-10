@@ -5,6 +5,7 @@ import { createSharedInitializer } from "./requestLifecycle.mjs";
 export { SonalitRealtime } from "./realtime.mjs";
 
 const API_PORT = 3000;
+const WORKER_BUILD_ID = "sonalit-openweight-canary-20261210";
 const QUEUE_BINDINGS = {
   gps: "GPS_QUEUE",
   alert: "ALERT_QUEUE",
@@ -597,7 +598,7 @@ export default {
           realtime: "not_checked",
           partitions_ok: false,
           reason: "DATABASE_URL secret is required before the API can start",
-        }, { status: 503, headers: { "cache-control": "no-store" } });
+        }, { status: 503, headers: { "cache-control": "no-store", "x-sonalit-worker-build": WORKER_BUILD_ID } });
       }
       try {
         await ensureApp(env, ctx);
@@ -613,7 +614,7 @@ export default {
           background_jobs: !queueBindingsReady ? "unavailable" : (isStandby(env) ? "configured_standby" : "configured"),
           realtime: realtimeResponse.ok ? "ok" : "unavailable",
           timestamp: new Date().toISOString(),
-        }, { status: healthy ? 200 : 503, headers: { "cache-control": "no-store" } });
+        }, { status: healthy ? 200 : 503, headers: { "cache-control": "no-store", "x-sonalit-worker-build": WORKER_BUILD_ID } });
       } catch (error) {
         return Response.json({
           status: "degraded",
@@ -623,7 +624,7 @@ export default {
           realtime: "not_checked",
           error: String(error?.message || error),
           diagnostic_stack: String(error?.stack || "").slice(0, 4000),
-        }, { status: 503, headers: { "cache-control": "no-store" } });
+        }, { status: 503, headers: { "cache-control": "no-store", "x-sonalit-worker-build": WORKER_BUILD_ID } });
       }
     }
     if (!env.DATABASE_URL) return Response.json({ error: "database_not_configured" }, { status: 503 });
