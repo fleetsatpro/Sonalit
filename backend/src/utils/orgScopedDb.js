@@ -38,7 +38,7 @@ async function withOrg(orgId, fn) {
     try { await client.query('ROLLBACK'); } catch (_) {}
     throw err;
   } finally {
-    client.release();
+    await client.release();
   }
 }
 
