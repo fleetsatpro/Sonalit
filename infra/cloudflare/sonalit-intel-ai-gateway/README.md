@@ -18,11 +18,11 @@ The same randomly generated secret is stored as a Cloudflare secret binding on t
 
 1. `@cf/deepseek-ai/deepseek-v4.1-flash-1017`
 2. `@cf/openai/gpt-oss-120b`
-3. `@cf/zai-org/glm-5.3`
-4. `@cf/google/gemma-4-26b-a4b-it`
-5. `@cf/qwen/qwen3.8-27b`
+3. `@cf/qwen/qwen3.8-27b`
+4. `@cf/zai-org/glm-5.3`
+5. `@cf/google/gemma-4-26b-a4b-it`
 
-The gateway attempts models sequentially. A provider error, empty completion, or non-JSON response for a JSON-mode request advances to the next model. Exhaustion returns HTTP 503; it never substitutes fabricated evidence or bypasses Sonalit's publication quality gates.
+The gateway attempts models sequentially. A provider error, empty completion, invalid JSON, or JSON that fails the supplied schema (required fields, nested object/array types, and additional-property rules) advances to the next model. The gateway asks models for JSON-object mode and enforces the original JSON Schema itself because model support for provider-specific schema modes varies. Exhaustion returns HTTP 503; it never substitutes fabricated evidence or bypasses Sonalit's publication quality gates.
 
 ## Data and safety boundary
 
