@@ -9,6 +9,7 @@ const newsroom = read('./IntelligenceLiveNews.jsx');
 const command = read('./IntelligenceCommandView.tsx');
 const deep = read('./IntelligenceCentreDeep.tsx');
 const sourceControl = read('./IntelligenceSourceCommand.tsx');
+const sourceHealth = read('./intelligenceSourceHealth.ts');
 const router = read('../router.tsx');
 const mainEntry = read('../main.tsx');
 const visualSystem = read('../styles/intelligence-centre-premium.css');
@@ -80,12 +81,14 @@ describe('Intel Hub product and evidence-truth contract', () => {
   });
 
   it('uses persisted source run records and accurately reports manual collection outcomes', () => {
-    expect(sourceControl).toContain('const record = run?.health || null');
+    expect(sourceControl).toContain('getIntelSourceRunState');
+    expect(sourceControl).toContain('isIntelDiscoverySource');
+    expect(sourceHealth).toContain('run?.health');
     expect(sourceControl).toContain('response?.collection');
     expect(sourceControl).not.toContain('response?.started');
-    expect(sourceControl).toContain('DISCOVERY / LINK-OUT');
-    expect(sourceControl).toContain('AUTHORISED FEED PENDING');
-    expect(sourceControl).toContain('meta.configured !== true');
+    expect(sourceHealth).toContain('DISCOVERY / LINK-OUT');
+    expect(sourceHealth).toContain('AUTHORISED FEED PENDING');
+    expect(sourceHealth).toContain('meta.configured !== true');
   });
 
   it('ships a unified high-legibility command visual system and genuine basemap selection', () => {
@@ -147,8 +150,10 @@ describe('Intel Hub product and evidence-truth contract', () => {
     expect(command).not.toContain('icv-health-strip');
     expect(deep).not.toContain('fabricHealth');
     expect(deep).not.toContain('icd-fabric-banner');
-    expect(sourceControl).toContain('const record = run?.health || null');
-    expect(sourceControl).toContain("label: 'LATEST RUN FAILED'");
+    expect(sourceControl).toContain('getIntelSourceRunState');
+    expect(sourceControl).toContain('isIntelDiscoverySource');
+    expect(sourceHealth).toContain('run?.health');
+    expect(sourceHealth).toContain("label: 'LATEST RUN FAILED'");
     expect(command).toContain('COUNTRY_CENTRES');
     expect(command).toContain('mapRef.current?.flyTo');
     expect(command).toContain('validCoordinate(event.latitude, -90, 90)');
