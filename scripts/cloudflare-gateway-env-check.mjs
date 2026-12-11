@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const worker = read("../cloudflare/worker.mjs");
+const app = read("../backend/src/app.js");
 const realtime = read("../cloudflare/realtime.mjs");
 const config = read("../wrangler.toml");
 const workflow = read("../.github/workflows/cloudflare-worker-build.yml");
@@ -19,6 +20,11 @@ assert.match(worker, /SONALIT_RUNTIME_PLATFORM: "cloudflare"/);
 assert.match(worker, /await import\("\.\.\/backend\/src\/utils\/runtimeDiagnosticsBootstrap\.js"\)/);
 assert.match(logger, /SONALIT_RUNTIME_PLATFORM === 'cloudflare'/);
 assert.match(logger, /if \(!isCloudflareWorker\)/);
+assert.match(app, /Morgan compiles string formats with new Function\(\), which Workers disallow/);
+assert.match(app, /if \(process\.env\.SONALIT_RUNTIME_PLATFORM === "cloudflare"/);
+assert.match(app, /res\.once\("finish"/);
+assert.match(app, /app\.use\(morgan\(/);
+assert.match(app, /req\.headers\["x-request-id"\]/);
 assert.match(logger, /new winston\.transports\.File/);
 assert.ok(worker.indexOf('SONALIT_RUNTIME_PLATFORM: "cloudflare"') < worker.indexOf('await import("../backend/src/utils/runtimeDiagnosticsBootstrap.js")'),
   "Cloudflare runtime marker must be set before logger-dependent preloads");
