@@ -20,9 +20,9 @@ const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
   ["679d11fe-11ff-4cde-8d7b-92fd5ce10572", "__dirname is not defined"]
 ]);
 const REVIEWED_ACTIVE_CANARY = Object.freeze({
-  deploymentId: "8329044a-0647-4ca6-bf9f-28c2255ae6da",
-  versionId: "fcd8d972-11e7-4eca-bfbb-6673914be493",
-  sourceSha: "f034d704c6bd22cebbdffcc31f41632c14d8f90b"
+  deploymentId: "40acb358-ff12-4dfb-81f3-0e34c75789d4",
+  versionId: "3cbafd81-fd72-4823-a7ca-e3e20f0f28c6",
+  sourceSha: "8af7c1b7fa644e5202829586e0d36804ce10fb3d"
 });
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
