@@ -13,7 +13,8 @@ const API_HEALTH_URL = "https://sonalit-api-container-staging.griffinonyari.work
 const REALTIME_URL = "wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket";
 const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
   ["bed24f09-cce6-41cd-9b82-84c0f31814e5", "API /health returned HTTP 403"],
-  ["efca843e-58b5-49b0-b1b0-5c895eb3f3c4", "verification failed before health smoke checks"]
+  ["efca843e-58b5-49b0-b1b0-5c895eb3f3c4", "verification failed before health smoke checks"],
+  ["59d374d4-b867-41bd-ace2-bd68c651feee", "operation not permitted, mkdir '/bundle/logs'"]
 ]);
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
