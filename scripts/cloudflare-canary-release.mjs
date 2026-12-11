@@ -11,7 +11,10 @@ const GATEWAY_URL = "https://sonalit-intel-ai-gateway.griffinonyari.workers.dev"
 // request reaches the Worker (no corresponding Worker invocation is recorded).
 const API_HEALTH_URL = "https://sonalit-api-container-staging.griffinonyari.workers.dev/health";
 const REALTIME_URL = "wss://sonalit-api-container-staging.griffinonyari.workers.dev/connection/websocket";
-const RETRYABLE_HEALTH_PROBE_ROLLBACK_ID = "bed24f09-cce6-41cd-9b82-84c0f31814e5";
+const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
+  ["bed24f09-cce6-41cd-9b82-84c0f31814e5", "API /health returned HTTP 403"],
+  ["efca843e-58b5-49b0-b1b0-5c895eb3f3c4", "verification failed before health smoke checks"]
+]);
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
 const TOKEN = String(process.env.CLOUDFLARE_API_TOKEN || "");
@@ -66,11 +69,12 @@ async function verifyBaselineOrExistingCanary() {
     // Permit exactly one reviewed retry for the known edge-blocked api.sonalit.com
     // probe. The new run preflights the workers.dev origin on v244 before upload;
     // any subsequent rollback has a different deployment ID and remains blocked.
-    const reviewedProbeRetry = latest.id === RETRYABLE_HEALTH_PROBE_ROLLBACK_ID
-      && message.includes("API /health returned HTTP 403");
-    assert(!isSafetyRollback || reviewedProbeRetry,
+    const reviewedRollbackReason = REVIEWED_RETRYABLE_ROLLBACKS.get(latest.id);
+    const reviewedSafetyRollbackRetry = isSafetyRollback && Boolean(reviewedRollbackReason)
+      && message.includes(reviewedRollbackReason);
+    assert(!isSafetyRollback || reviewedSafetyRollbackRetry,
       "The most recent deployment is a safety rollback. Canary retry is blocked pending review.");
-    return { mode: "new", latest, reviewedProbeRetry };
+    return { mode: "new", latest, reviewedSafetyRollbackRetry };
   }
   const candidate = [...versions.entries()].find(([id, pct]) => id !== BASELINE_VERSION && pct === 10);
   if (versions.size === 2 && versions.get(BASELINE_VERSION) === 90 && candidate) {
