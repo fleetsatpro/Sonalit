@@ -23,9 +23,9 @@ const REVIEWED_ACTIVE_CANARY = Object.freeze({
   // Exact 10/90 canary currently active and smoke-verified by this guarded
   // workflow. Permit only this deployment/version/source tuple as the
   // starting state for the next controlled roll-forward.
-  deploymentId: "24e41043-505d-4d1e-b083-82070d066852",
-  versionId: "2248b9ac-a29f-4c40-848e-05bed266a058",
-  sourceSha: "6d430cbe457f52c30a5b72df3fff8afdbb9e287f"
+  deploymentId: "4f29cc3d-0488-41d6-8f92-3842d2fe4554",
+  versionId: "561bb549-ea87-4e9d-9dac-054720a82c69",
+  sourceSha: "ad8e9b0d9ee938829909941342b0d443304e48f8"
 });
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
