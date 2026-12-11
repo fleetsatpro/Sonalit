@@ -12,6 +12,8 @@ node --check backend/src/config/queue.js
 node --check backend/src/config/database.js
 node --check backend/src/services/sjmEvidenceStorage.js
 node --check backend/src/utils/r2ProxyBootstrap.cjs
+node --check backend/src/utils/logger.js
+node --check scripts/cloudflare-logger-runtime-check.cjs
 node --check backend/src/utils/productionRiskIntelligencePatches.cjs
 node --check backend/src/workers/cloudflareQueueProcessor.js
 node --check backend/src/workers/clientPulseScheduler.js
@@ -33,4 +35,5 @@ for (const [type, start, end] of cases) {
 }
 NODE
 
+node scripts/cloudflare-logger-runtime-check.cjs
 node scripts/cloudflare-gateway-env-check.mjs
