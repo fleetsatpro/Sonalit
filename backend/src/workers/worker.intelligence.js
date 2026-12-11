@@ -316,6 +316,14 @@ async function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
+// Queue handlers are imported by the Cloudflare queue processor. Export only the
+// explicit event handlers; keep the existing worker lifecycle and leader startup.
+module.exports = {
+  evaluateSpatialEye,
+  runPublicationRecovery,
+  runPublicationBoundary,
+};
+
 (async () => {
   logger.info(`Intelligence worker online; collection cadence=${intervalMs / 60000}m; spatial cadence=${spatialIntervalMs / 1000}s; news mesh + synthesis agents enabled`);
   // Do not publish a startup readiness snapshot until persisted circuit state is hydrated.
