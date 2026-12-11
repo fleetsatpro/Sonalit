@@ -20,9 +20,12 @@ const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
   ["679d11fe-11ff-4cde-8d7b-92fd5ce10572", "__dirname is not defined"]
 ]);
 const REVIEWED_ACTIVE_CANARY = Object.freeze({
-  deploymentId: "40acb358-ff12-4dfb-81f3-0e34c75789d4",
-  versionId: "3cbafd81-fd72-4823-a7ca-e3e20f0f28c6",
-  sourceSha: "8af7c1b7fa644e5202829586e0d36804ce10fb3d"
+  // Exact 10/90 canary created and smoke-verified by the preceding run of
+  // this same guarded release workflow. Permit only this deployment/version
+  // pair as the source state for the next controlled roll-forward.
+  deploymentId: "d945ebd1-e73b-455c-9d2d-fdce1a607720",
+  versionId: "41b256bb-4754-48e7-a1f0-bf9bc1c73907",
+  sourceSha: "3948f2f505baebf59ae818da8e51c48b2be31ce8"
 });
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
