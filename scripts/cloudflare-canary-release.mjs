@@ -190,12 +190,25 @@ async function createCanaryDeployment(versionId) {
   assert(result?.id, "Cloudflare did not return a canary deployment id.");
   return result.id;
 }
-async function verifyTrafficSplit(candidateVersionId) {
-  const latest = await getLatestDeployment();
-  const map = deploymentVersionMap(latest);
-  assert(map.size === 2 && map.get(BASELINE_VERSION) === 90 && map.get(candidateVersionId) === 10,
-    "Live deployment is not exactly 10% candidate / 90% v244.");
-  return latest;
+const delay = (milliseconds) => new Promise(resolve => setTimeout(resolve, milliseconds));
+async function verifyTrafficSplit(candidateVersionId, expectedDeploymentId, attempts = 20) {
+  let lastObserved = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const latest = await getLatestDeployment();
+    const map = deploymentVersionMap(latest);
+    lastObserved = {
+      deployment_id: latest.id,
+      versions: Object.fromEntries(map.entries())
+    };
+    if (latest.id === expectedDeploymentId && map.size === 2
+      && map.get(BASELINE_VERSION) === 90 && map.get(candidateVersionId) === 10) {
+      return latest;
+    }
+    if (attempt + 1 < attempts) await delay(1500);
+  }
+  throw new Error("Cloudflare did not publish the expected 10/90 deployment within the verification window. Expected deployment "
+    + expectedDeploymentId + " with candidate " + candidateVersionId + "; last observed: "
+    + JSON.stringify(lastObserved));
 }
 async function readHealthyApiResponse(response, label) {
   const raw = await response.text();
@@ -293,8 +306,22 @@ async function probeGateway() {
     fallback_index: completion.sonalit_ai.fallback_index
   };
 }
-async function rollbackToBaseline(reason) {
-  console.error("CANARY HEALTH FAILURE: " + reason);
+async function rollbackToBaseline(reason, expectedDeploymentId, candidateVersionId, allowedPreviousDeploymentId = null) {
+  console.error("CANARY SAFETY ROLLBACK: " + reason);
+  // Never overwrite an unrelated deployment. Roll back only our exact 10/90
+  // canary, or the immediately preceding verified v244 deployment if Cloudflare
+  // has not yet surfaced our just-created deployment in the deployments list.
+  const current = await getLatestDeployment();
+  const map = deploymentVersionMap(current);
+  const isExpectedCanary = current.id === expectedDeploymentId && map.size === 2
+    && map.get(BASELINE_VERSION) === 90 && map.get(candidateVersionId) === 10;
+  const isStillPriorBaseline = Boolean(allowedPreviousDeploymentId)
+    && current.id === allowedPreviousDeploymentId && map.size === 1
+    && map.get(BASELINE_VERSION) === 100;
+  assert(isExpectedCanary || isStillPriorBaseline,
+    "Refusing safety rollback because the latest deployment is not this canary or its verified predecessor: "
+      + JSON.stringify({ deployment_id: current.id, versions: Object.fromEntries(map.entries()) }));
+
   const result = await apiRequest("/accounts/" + ACCOUNT_ID + "/workers/scripts/" + SCRIPT_NAME + "/deployments", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -308,10 +335,19 @@ async function rollbackToBaseline(reason) {
     })
   });
   assert(result?.id, "Safety rollback did not return a deployment id.");
-  const latest = await getLatestDeployment();
-  const map = deploymentVersionMap(latest);
-  assert(map.size === 1 && map.get(BASELINE_VERSION) === 100,
-    "Safety rollback deployment was not confirmed at 100% v244.");
+  let verified = false;
+  let lastObserved = null;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const latest = await getLatestDeployment();
+    const active = deploymentVersionMap(latest);
+    lastObserved = { deployment_id: latest.id, versions: Object.fromEntries(active.entries()) };
+    if (latest.id === result.id && active.size === 1 && active.get(BASELINE_VERSION) === 100) {
+      verified = true;
+      break;
+    }
+    if (attempt + 1 < 20) await delay(1500);
+  }
+  assert(verified, "Safety rollback could not be confirmed at 100% v244: " + JSON.stringify(lastObserved));
   throw new Error("Canary failed and was rolled back to 100% v244. " + reason);
 }
 async function runSmokeChecks() {
@@ -327,8 +363,13 @@ async function main() {
 
   if (state.mode === "existing") {
     let checks;
-    try { checks = await runSmokeChecks(); }
-    catch (error) { await rollbackToBaseline(error.message); }
+    try {
+      await verifyTrafficSplit(state.candidateVersionId, state.latest.id);
+      checks = await runSmokeChecks();
+      await verifyTrafficSplit(state.candidateVersionId, state.latest.id);
+    } catch (error) {
+      await rollbackToBaseline(error.message, state.latest.id, state.candidateVersionId);
+    }
     console.log(JSON.stringify({
       status: "already_deployed",
       deployment_id: state.latest.id,
@@ -343,13 +384,19 @@ async function main() {
   await preflightApiHealth();
   const candidate = await uploadCandidate(baseline);
   const deploymentId = await createCanaryDeployment(candidate);
-  await verifyTrafficSplit(candidate);
 
   let checks;
-  try { checks = await runSmokeChecks(); }
-  catch (error) { await rollbackToBaseline(error.message); }
-
-  const finalDeployment = await verifyTrafficSplit(candidate);
+  let finalDeployment;
+  try {
+    // Cloudflare's deployments API is eventually consistent. Wait for the
+    // exact deployment id and exact version percentages before probing traffic.
+    await verifyTrafficSplit(candidate, deploymentId);
+    checks = await runSmokeChecks();
+    // Re-check after smoke: any unexpected deployment change is a release failure.
+    finalDeployment = await verifyTrafficSplit(candidate, deploymentId);
+  } catch (error) {
+    await rollbackToBaseline(error.message, deploymentId, candidate, state.latest.id);
+  }
   console.log(JSON.stringify({
     status: "canary_live",
     deployment_id: deploymentId,
