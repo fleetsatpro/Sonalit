@@ -6,8 +6,8 @@ const mockSignCommand = jest.fn();
 const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
 jest.mock('../src/config/database', () => ({
-  query: (...args) => mockQuery(...args),
-  globalQuery: (...args) => mockGlobalQuery(...args),
+  query: mockQuery,
+  globalQuery: mockGlobalQuery,
 }));
 jest.mock('../src/utils/orgScopedDb', () => ({
   withOrg: (...args) => mockWithOrg(...args),
