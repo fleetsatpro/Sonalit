@@ -27,8 +27,8 @@ async function check(source) {
       if (!response.ok) throw new Error("HTTP " + response.status);
       const body = await response.text();
       if (body.length > 2_000_000) throw new Error("feed response exceeded 2 MB safety cap");
-      if (!/<(?:rss|feed)(?:\\s|>)/i.test(body)) throw new Error("response is not RSS/Atom XML");
-      const items = (body.match(/<(?:item|entry)(?:\\s|>)/gi) || []).length;
+      if (!/<(?:rss|feed)[ >]/i.test(body)) throw new Error("response is not RSS/Atom XML");
+      const items = (body.match(/<(?:item|entry)[ >]/gi) || []).length;
       if (items < 1) throw new Error("feed contains no RSS items or Atom entries");
       return { ...source, ok: true, status: response.status, items, finalUrl: response.url };
     } catch (error) {
