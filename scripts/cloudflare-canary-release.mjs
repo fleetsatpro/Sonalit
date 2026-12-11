@@ -69,6 +69,30 @@ async function getLatestDeployment() {
   assert(deployments.length > 0, "No active Worker deployment was found.");
   return deployments[0];
 }
+async function getUploadedVersion(versionId, attempts = 8) {
+  const path = "/accounts/" + ACCOUNT_ID + "/workers/scripts/" + SCRIPT_NAME + "/versions/" + versionId;
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await apiRequest(path);
+    } catch (error) {
+      lastError = error;
+      // Cloudflare can publish the upload response before the version-detail
+      // read endpoint is consistent. Retry only 404s; auth, validation and
+      // other failures remain immediate hard failures.
+      const isNotYetReadable = /failed \\(404\\):/.test(String(error?.message || error));
+      if (!isNotYetReadable || attempt + 1 >= attempts) throw error;
+      const waitMs = Math.min(8000, 1000 * (attempt + 1));
+      console.warn("Uploaded Worker version is not yet readable; retrying", JSON.stringify({
+        attempt: attempt + 1,
+        attempts,
+        wait_ms: waitMs
+      }));
+      await new Promise(resolve => setTimeout(resolve, waitMs));
+    }
+  }
+  throw lastError || new Error("Uploaded Worker version could not be read.");
+}
 async function verifyBaselineOrExistingCanary() {
   const latest = await getLatestDeployment();
   const versions = deploymentVersionMap(latest);
@@ -185,7 +209,7 @@ async function uploadCandidate(baseline) {
 
   const versionId = payload.result?.id;
   assert(typeof versionId === "string" && versionId.length > 0, "Cloudflare upload did not return a version id.");
-  const uploaded = await apiRequest("/accounts/" + ACCOUNT_ID + "/workers/scripts/" + SCRIPT_NAME + "/versions/" + versionId);
+  const uploaded = await getUploadedVersion(versionId);
   const actual = Array.isArray(uploaded.resources?.bindings) ? uploaded.resources.bindings : [];
   for (const name of REQUIRED_BINDINGS) assert(actual.some(binding => binding.name === name), "Uploaded version missing binding: " + name);
   for (const name of REQUIRED_SECRETS) {
