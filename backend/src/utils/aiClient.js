@@ -328,7 +328,19 @@ const OPEN_SOURCE_SLOTS = [
 
 const COOLDOWN_MS = 60_000;
 const PERMANENT_FAILURE_COOLDOWN_MS = 60 * 60_000;
+const CLOUDFLARE_WORKERS_AI_PROVIDER = 'cloudflare-workers-ai-open-weight';
+const CLOUDFLARE_WORKERS_AI_MODEL = 'sonalit-open-weight-research';
+const DEFAULT_SONALIT_AI_GATEWAY_URL = 'https://sonalit-intel-ai-gateway.griffinonyari.workers.dev';
+const CLOUDFLARE_WORKERS_AI_FALLBACK_MODELS = [
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+  '@cf/openai/gpt-oss-120b',
+  '@cf/qwen/qwen3.8-27b',
+  '@cf/zai-org/glm-5.3',
+  '@cf/google/gemma-4-26b-a4b-it',
+];
+
 const states = Object.fromEntries([
+  [CLOUDFLARE_WORKERS_AI_PROVIDER, { downUntil:0 }],
   ...OPEN_SOURCE_SLOTS.map(s => [s.label, { downUntil:0 }]),
   ...OPEN_WEIGHT_PROVIDERS.map(p => [p.name,{downUntil:0}]),
   ['gpt-oss-120b-groq',{downUntil:0}],
@@ -536,6 +548,29 @@ async function clearFabricCooldown(group){
 }
 
 function keyOk(k) { return !!(k && String(k).length >= 10); }
+
+function cloudflareWorkersAiGatewayUrl() {
+  const raw = String(process.env.SONALIT_AI_GATEWAY_URL || DEFAULT_SONALIT_AI_GATEWAY_URL).trim();
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    return parsed.toString().replace(/\/+$/, '');
+  } catch (_) {
+    return null;
+  }
+}
+
+function hasCloudflareWorkersAiGateway(params={}) {
+  const classification = String(
+    params.dataClassification ||
+    process.env.INTEL_DEFAULT_DATA_CLASSIFICATION ||
+    'internal'
+  ).toLowerCase();
+  return classification === 'public' &&
+    keyOk(process.env.SONALIT_AI_GATEWAY_TOKEN) &&
+    Boolean(cloudflareWorkersAiGatewayUrl());
+}
+
 function hasAnthropic() { return keyOk(process.env.ANTHROPIC_API_KEY); }
 function hasGroqFallback() { return keyOk(process.env.GROQ_API_KEY); }
 function getOpenAIKeyPool() {
@@ -599,7 +634,8 @@ function hasOpenSourcePrimary() { return hasOpenSourceSlot(OPEN_SOURCE_SLOTS[0])
 function hasOpenSourceSecondary() { return hasOpenSourceSlot(OPEN_SOURCE_SLOTS[1]); }
 function hasAnyProvider(params={}) {
   const openWeight = OPEN_WEIGHT_PROVIDERS.some(p => hasOpenWeightProvider(p) && freeProviderAllowed(p, params));
-  return openWeight ||
+  return hasCloudflareWorkersAiGateway(params) ||
+    openWeight ||
     (hasGoogleGemini() && freeProviderAllowed(GEMINI_PROVIDER, params)) ||
     OPEN_SOURCE_SLOTS.some(hasOpenSourceSlot) ||
     hasGroqFallback() || hasOpenAI() || hasMistral() || hasAnthropic();
@@ -608,6 +644,17 @@ function hasAnyProvider(params={}) {
 function providerCapabilities() {
   return {
     free_open_weight_enabled:freeLanesEnabled(),
+    cloudflare_workers_ai: {
+      label:CLOUDFLARE_WORKERS_AI_PROVIDER,
+      model:CLOUDFLARE_WORKERS_AI_MODEL,
+      configured:keyOk(process.env.SONALIT_AI_GATEWAY_TOKEN) && Boolean(cloudflareWorkersAiGatewayUrl()),
+      active_for_public:hasCloudflareWorkersAiGateway({dataClassification:'public'}),
+      data_classification:'public',
+      preferred:true,
+      fallback_models:CLOUDFLARE_WORKERS_AI_FALLBACK_MODELS,
+      cooling_down:providerCooling({name:CLOUDFLARE_WORKERS_AI_PROVIDER,providerGroup:'cloudflare-workers-ai'}),
+      retry_in_ms:Math.max(0,providerResumeAt({name:CLOUDFLARE_WORKERS_AI_PROVIDER,providerGroup:'cloudflare-workers-ai'})-Date.now()),
+    },
     circuit_persistence:{
       enabled:providerCircuitPersistence.enabled,
       hydrated:providerCircuitPersistence.hydrated,
@@ -664,6 +711,7 @@ function providerCapabilities() {
     anthropic_cooling_down:providerCooling({name:'anthropic-last-resort',providerGroup:'anthropic'}),
     anthropic_retry_in_ms:Math.max(0,providerResumeAt({name:'anthropic-last-resort',providerGroup:'anthropic'})-Date.now()),
     order: [
+      CLOUDFLARE_WORKERS_AI_PROVIDER,
       GEMINI_PROVIDER.name,
       ...OPEN_WEIGHT_PROVIDERS.map(p=>p.name),
       ...OPEN_SOURCE_SLOTS.map(s=>s.label),
@@ -715,6 +763,23 @@ function getOpenWeightClient(def) {
     ...AI_SDK_OPTIONS,
   });
   return clients[key];
+}
+
+function getCloudflareWorkersAiClient() {
+  const gatewayUrl = cloudflareWorkersAiGatewayUrl();
+  const token = String(process.env.SONALIT_AI_GATEWAY_TOKEN || '').trim();
+  if (!gatewayUrl || !keyOk(token)) {
+    throw new Error('Cloudflare Workers AI gateway is not configured for public research');
+  }
+  if (!clients.cloudflareWorkersAi) {
+    clients.cloudflareWorkersAi = new OpenAI({
+      apiKey: token,
+      baseURL: gatewayUrl.endsWith('/v1') ? gatewayUrl : gatewayUrl + '/v1',
+      defaultHeaders: { 'x-sonalit-data-classification':'public' },
+      ...AI_SDK_OPTIONS,
+    });
+  }
+  return clients.cloudflareWorkersAi;
 }
 function getOpenAICompatClient(slotDef) {
   const key=slotDef.label;
@@ -1133,6 +1198,25 @@ async function callOpenWeight(def,params) {
     return openAIResponseToAnthropicShape(completion);
   });
 }
+
+async function callCloudflareWorkersAi(params={}) {
+  const request = {
+    model:CLOUDFLARE_WORKERS_AI_MODEL,
+    messages:[
+      ...(params.system?[{role:'system',content:systemToOpenAI(params.system)}]:[]),
+      ...messagesToOpenAI(params.messages)
+    ],
+    max_completion_tokens:Math.min(Number(params.max_tokens)||4096,12000),
+    temperature:Number.isFinite(Number(params.temperature))?Math.max(0,Math.min(1.5,Number(params.temperature))):0.2,
+  };
+  if(params.responseFormat)request.response_format=params.responseFormat;
+  if(params.tools?.length){
+    request.tools=toolsToOpenAI(params.tools);
+    request.tool_choice='auto';
+  }
+  const completion=await getCloudflareWorkersAiClient().chat.completions.create(request);
+  return openAIResponseToAnthropicShape(completion);
+}
 async function callOpenAICompat(slotDef,params) {
   const completion=await getOpenAICompatClient(slotDef).chat.completions.create({
     model:process.env[slotDef.modelKey]||slotDef.model,
@@ -1346,6 +1430,17 @@ async function createResearchMessage(params) {
 
 function buildProviders(params={}) {
   const providers = [];
+  if(hasCloudflareWorkersAiGateway(params)){
+    providers.push({
+      name:CLOUDFLARE_WORKERS_AI_PROVIDER,
+      fn:()=>callCloudflareWorkersAi(params),
+      kind:'open-weight-gateway',
+      free:false,
+      preferred:true,
+      qualityTier:'frontier-reasoning',
+      providerGroup:'cloudflare-workers-ai',
+    });
+  }
   if(hasGoogleGemini() && freeProviderAllowed(GEMINI_PROVIDER,params)){
     providers.push({
       name:GEMINI_PROVIDER.name,
@@ -1424,6 +1519,7 @@ function rankProviders(providers,params={}){
   return providers
     .map((provider,index)=>({provider,index,hinted:hints.has(provider.name)}))
     .sort((a,b)=>{
+      if(Boolean(a.provider.preferred)!==Boolean(b.provider.preferred))return a.provider.preferred?-1:1;
       if(a.hinted!==b.hinted)return a.hinted?-1:1;
       if(Boolean(params.preferFreeProviders)&&Boolean(a.provider.free)!==Boolean(b.provider.free))return a.provider.free?-1:1;
       const ah=providerRadar.routingScore(a.provider.name),bh=providerRadar.routingScore(b.provider.name);
@@ -1601,6 +1697,7 @@ async function createMessage(params={}) {
 }
 
 module.exports={
+  hasCloudflareWorkersAiGateway,
   hasAnthropic,
   hasGroqFallback,
   hasOpenAI,

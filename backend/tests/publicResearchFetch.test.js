@@ -121,6 +121,133 @@ describe('public intelligence research fetch boundary', () => {
 });
 
 
+describe('Cloudflare Worker public research transport', () => {
+  const PUBLIC_V6 = [{ address: '2606:4700:4700::1111', family: 6 }];
+
+  test('uses native fetch with manual redirects after validating each public hostname', async () => {
+    const resolveAddresses = jest.fn(async host => host === 'publisher.test' ? PUBLIC_V4 : PUBLIC_V4_ALT);
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(new Response(null, {
+        status: 302,
+        headers: { location: 'https://cdn.test/research/feed.xml' }
+      }))
+      .mockResolvedValueOnce(new Response('<rss><channel><item><title>Verified</title></item></channel></rss>', {
+        status: 200,
+        headers: { 'content-type': 'application/rss+xml' }
+      }));
+    const requestOnce = jest.fn();
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses,
+      requestOnce,
+      fetchImpl,
+      useWorkerFetch: () => true
+    });
+
+    const result = await fetchPublic('https://publisher.test/feed.xml');
+
+    expect(result.ok).toBe(true);
+    expect(await result.text()).toContain('<title>Verified</title>');
+    expect(resolveAddresses.mock.calls.map(call => call[0])).toEqual(['publisher.test', 'cdn.test']);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls.every(call => call[1].redirect === 'manual')).toBe(true);
+    expect(fetchImpl.mock.calls.every(call => call[1].signal instanceof AbortSignal)).toBe(true);
+    expect(requestOnce).not.toHaveBeenCalled();
+  });
+
+  test('blocks redirects to private or reserved targets before the second fetch', async () => {
+    const fetchImpl = jest.fn().mockResolvedValueOnce(new Response(null, {
+      status: 302,
+      headers: { location: 'https://127.0.0.1/private' }
+    }));
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses: jest.fn(async () => PUBLIC_V4),
+      fetchImpl,
+      useWorkerFetch: () => true
+    });
+
+    await expect(fetchPublic('https://publisher.test/redirect'))
+      .rejects.toMatchObject({ failureClass: 'invalid_data' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  test('blocks a hostname if any DNS answer is private before native fetch', async () => {
+    const fetchImpl = jest.fn();
+    const resolveAddresses = jest.fn(async () => [
+      ...PUBLIC_V4,
+      { address: '10.10.1.2', family: 4 }
+    ]);
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses,
+      fetchImpl,
+      useWorkerFetch: () => true
+    });
+
+    await expect(fetchPublic('https://mixed-address.test/feed'))
+      .rejects.toMatchObject({ failureClass: 'invalid_data' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test('enforces the decoded response byte limit while streaming', async () => {
+    const fetchImpl = jest.fn().mockResolvedValueOnce(new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('123456'));
+          controller.enqueue(new TextEncoder().encode('78901'));
+          controller.close();
+        }
+      }),
+      { status: 200, headers: { 'content-type': 'application/rss+xml' } }
+    ));
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses: jest.fn(async () => PUBLIC_V4),
+      fetchImpl,
+      useWorkerFetch: () => true
+    });
+
+    await expect(fetchPublic('https://publisher.test/large', { maxBytes: 10 }))
+      .rejects.toThrow('exceeds the byte limit');
+  });
+
+  test('automatically selects Worker fetch for Sonalit Cloudflare runtime markers', async () => {
+    const previousWorkers = process.env.CLOUDFLARE_WORKERS;
+    const previousPlatform = process.env.SONALIT_RUNTIME_PLATFORM;
+    process.env.CLOUDFLARE_WORKERS = 'true';
+    process.env.SONALIT_RUNTIME_PLATFORM = 'cloudflare';
+    const fetchImpl = jest.fn().mockResolvedValueOnce(new Response('worker-transport', { status: 200 }));
+    const requestOnce = jest.fn();
+    try {
+      const fetchPublic = createPublicResearchFetcher({
+        resolveAddresses: jest.fn(async () => PUBLIC_V4),
+        requestOnce,
+        fetchImpl
+      });
+      const result = await fetchPublic('https://publisher.test/feed');
+      await expect(result.text()).resolves.toBe('worker-transport');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(requestOnce).not.toHaveBeenCalled();
+    } finally {
+      if (previousWorkers === undefined) delete process.env.CLOUDFLARE_WORKERS;
+      else process.env.CLOUDFLARE_WORKERS = previousWorkers;
+      if (previousPlatform === undefined) delete process.env.SONALIT_RUNTIME_PLATFORM;
+      else process.env.SONALIT_RUNTIME_PLATFORM = previousPlatform;
+    }
+  });
+
+  test('accepts a validated globally routable IPv6 answer for Worker fetch', async () => {
+    const fetchImpl = jest.fn().mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses: jest.fn(async () => PUBLIC_V6),
+      fetchImpl,
+      useWorkerFetch: () => true
+    });
+
+    const result = await fetchPublic('https://ipv6-publisher.test/feed');
+    await expect(result.text()).resolves.toBe('ok');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+
 describe('bounded compressed source responses',()=>{
   const zlib=require('node:zlib');
   const { _decodeExternalResearchBodyForTests: decode }=require('../src/utils/publicResearchFetch');
