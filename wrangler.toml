@@ -2,6 +2,8 @@ name = "sonalit-api-container-staging"
 main = "cloudflare/worker.mjs"
 compatibility_date = "2026-12-06"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+minify = true
+keep_names = true
 workers_dev = true
 
 # Preserve the active public host topology: two Custom Domains, one zone route,
