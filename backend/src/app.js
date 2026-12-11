@@ -60,6 +60,10 @@ const requestId = require("./middleware/requestId");
 const csrf = require("./middleware/csrf");
 const { isFenceActive } = require("./utils/runtimeFenceBootstrap");
 const isStandbyRuntime = String(process.env.SONALIT_STANDBY || "").toLowerCase() === "true";
+const isCloudflareRuntime = String(process.env.SONALIT_RUNTIME_PLATFORM || "").toLowerCase() === "cloudflare";
+// Cloudflare's native scheduled() handler dispatches these jobs through Queues.
+// Keep node-cron exclusively for conventional Node/Railway runtimes.
+const shouldRegisterNodeCron = !isCloudflareRuntime && !process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test';
 
 if (!process.env.DATABASE_URL) logger.warn("DATABASE_URL not set — set it in Railway so the database works");
 if (!process.env.JWT_SECRET) {
@@ -472,7 +476,7 @@ if (process.env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
 app.use(errorHandler);
 
 // ─── Cron jobs ────────────────────────────────────────────────────────────────
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const PARTITION_TABLES = ["gps_logs", "audit_logs", "outbox"];
@@ -521,7 +525,7 @@ try {
 // boundary and a DB CHECK constraint is in migration 008. Run the backfill
 // script manually (node scripts/backfill-base64-photos.js) if legacy rows remain.
 
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   cron.schedule("*/15 * * * *", async () => {
@@ -556,7 +560,7 @@ try {
 // and worker.risk.js — written to do exactly this — was never wired to an actual queue or
 // started as a process, so the view (and the dashboard reading it) was frozen at whatever
 // it computed on creation. Running it in-process here needs no new worker deployment.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   async function refreshRiskZoneStats() {
@@ -570,7 +574,7 @@ try {
 // Risk Intel OSINT sweep: populates risk_events from real-world sources
 // (GDELT, ReliefWeb, Claude web search) instead of only manual admin
 // entries — see backend/src/utils/riskOsint.js for source details.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runOsintSweep } = require("./utils/riskOsint");
@@ -584,7 +588,7 @@ try {
 // Intelligence Collection Fabric: durable, source-aware ingestion into intel_observations.
 // Adapters are independently optional and activate only when configured credentials/sources exist.
 // Failures are isolated per provider so one upstream cannot stop the intelligence pipeline.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runCollectionFabric } = require("./utils/collectionFabric");
@@ -595,7 +599,7 @@ try {
 
 // BL-010: GDPR scheduled purge — weekly at 04:00 UTC Sunday
 // Executes pending erasure requests older than 30 days.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   cron.schedule("0 4 * * 0", async () => {
@@ -627,7 +631,7 @@ try {
 // Sync retention — the change log is a cursor index, not a record, and grows by
 // one row per write to a replicated entity. Nightly at 03:40 UTC, offset from
 // the 03:00 partition archival so the two are not competing for the same locks.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runRetention } = require("./sync/retention");
@@ -640,7 +644,7 @@ try {
 // SJM scheduled report generation is opt-in and generation-only. The allowlist is
 // explicit because this legacy backend has no authoritative organisation registry;
 // discovering tenants via global business-table queries would breach RLS boundaries.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
+if (shouldRegisterNodeCron) {
   try {
     const { startSjmDailyReportScheduler } = require('./services/sjmDailyReportScheduler');
     startSjmDailyReportScheduler({isActive:()=>!isStandbyRuntime&&isFenceActive()});
@@ -649,7 +653,7 @@ if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
 
 // CDS Operations Intelligence: Groq/Llama scans live operational data every 15 min
 // and writes alerts for overdue trips, stalled bookings, capacity gaps, etc.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runIntelligenceScan } = require("./utils/cdsIntelligence");
