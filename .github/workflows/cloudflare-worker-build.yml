@@ -66,8 +66,9 @@ jobs:
           # expensive module initialization can be isolated and fixed safely.
           pnpm dlx wrangler@4.172.1 check startup --config wrangler.toml
           mkdir -p .wrangler/startup-profile
-          find . -type f -name '*.cpuprofile' -not -path './node_modules/*' -print -exec cp {} .wrangler/startup-profile/ ;
-          find .wrangler/startup-profile -maxdepth 1 -type f -printf '%f %s bytes\\n' || true
+          test -s worker-startup.cpuprofile
+          cp worker-startup.cpuprofile .wrangler/startup-profile/
+          ls -lh .wrangler/startup-profile/
       - name: Retain Worker startup CPU profile
         uses: actions/upload-artifact@v6
         with:
