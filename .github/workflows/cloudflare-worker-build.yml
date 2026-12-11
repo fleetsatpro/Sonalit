@@ -64,7 +64,7 @@ jobs:
           # Cloudflare enforces a separate 1-second global-scope startup limit.
           # Capture Wrangler's local CPU profile before any production upload so
           # expensive module initialization can be isolated and fixed safely.
-          pnpm dlx wrangler@4.172.1 check startup --config wrangler.toml --args="--outdir .wrangler/build-check"
+          pnpm dlx wrangler@4.172.1 check startup --config wrangler.toml
           mkdir -p .wrangler/startup-profile
           find . -type f -name '*.cpuprofile' -not -path './node_modules/*' -print -exec cp {} .wrangler/startup-profile/ ;
           find .wrangler/startup-profile -maxdepth 1 -type f -printf '%f %s bytes\\n' || true
