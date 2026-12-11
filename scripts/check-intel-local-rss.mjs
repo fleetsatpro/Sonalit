@@ -5,7 +5,6 @@ const sources = [
   { country: "TZ", name: "The Citizen Tanzania", url: "https://www.thecitizen.co.tz/tanzania/rss.xml" },
   { country: "TZ", name: "TanzaniaInvest", url: "https://tanzaniainvest.com/feed" },
   { country: "RW", name: "The New Times Rwanda", url: "https://www.newtimes.co.rw/rssFeed/14" },
-  { country: "RW", name: "RealRwanda", url: "https://realrwanda.rw/en/rss/category/rwanda" },
   { country: "RW", name: "TheUpdate Rwanda Security", url: "https://theupdate.co.rw/rss/category/security" },
   { country: "RW", name: "RFI Rwanda", url: "https://www.rfi.fr/en/tag/rwanda/rss" },
 ];
