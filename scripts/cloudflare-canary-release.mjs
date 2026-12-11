@@ -16,7 +16,8 @@ const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
   ["efca843e-58b5-49b0-b1b0-5c895eb3f3c4", "verification failed before health smoke checks"],
   ["59d374d4-b867-41bd-ace2-bd68c651feee", "operation not permitted, mkdir '/bundle/logs'"],
   ["502eb41c-63a8-4395-8f0c-824ddca827c2", "Code generation from strings disallowed for this context"],
-  ["5bc284f3-70b3-400d-9145-75ed2e42193e", "Module not found in bundle: ./routes/auth"]
+  ["5bc284f3-70b3-400d-9145-75ed2e42193e", "Module not found in bundle: ./routes/auth"],
+  ["679d11fe-11ff-4cde-8d7b-92fd5ce10572", "__dirname is not defined"]
 ]);
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
