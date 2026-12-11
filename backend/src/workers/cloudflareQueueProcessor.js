@@ -10,50 +10,84 @@ async function processDeviceJob(job) {
   if (job.name === 'device:ping') {
     const { device_id, org_id } = job.data || {};
     if (!org_id || !device_id) throw new Error('device:ping missing tenant or device identity');
-    await withOrg(org_id, () => query(
-      `INSERT INTO device_commands (org_id, device_id, command, status, expires_at)
-       VALUES ($1, $2, 'request_location', 'pending', NOW() + INTERVAL '1 hour')`,
-      [org_id, device_id]
-    ));
-    logger.info(`device:ping queued request_location for device ${device_id}`);
+
+    const payload = { reason: 'device_ping' };
+    await withOrg(org_id, async () => {
+      const { rows } = await query(
+        `INSERT INTO device_commands
+           (org_id, device_id, command, command_type, status, payload, ttl_hours, issued_at, expires_at)
+         VALUES ($1, $2, 'request_location', 'request_location', 'pending', $3::jsonb, 1, NOW(), NOW() + INTERVAL '1 hour')
+         RETURNING id, issued_at, expires_at`,
+        [org_id, device_id, JSON.stringify(payload)]
+      );
+      const command = rows[0];
+      if (!command?.id) throw new Error('device:ping command insert returned no id');
+
+      const { signCommand } = require('../utils/commandSigning');
+      const signature = signCommand(command.id, 'request_location', payload, command.issued_at, command.expires_at);
+      await query(
+        `UPDATE device_commands
+            SET signature = $1, updated_at = NOW()
+          WHERE id = $2 AND org_id = $3`,
+        [signature, command.id, org_id]
+      );
+    });
+
+    logger.info(`device:ping queued signed request_location for device ${device_id} org=${org_id}`);
     return;
   }
 
   if (job.name === 'device:heartbeat_check') {
+    // Enumerate tenant IDs only through the reviewed security-definer function;
+    // all device/rule reads and side effects remain inside each tenant RLS scope.
     const orgs = await globalQuery(
-      `SELECT org_id FROM public.sonalit_list_active_org_ids()`
+      `SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id`
     );
-    for (const { org_id: orgId } of orgs.rows) {
-      const devices = await withOrg(orgId, () => query(
-        `SELECT gd.id, gd.org_id FROM guardian_devices gd
-         WHERE gd.org_id = $1 AND gd.telemetry_at < NOW() - INTERVAL '10 minutes'
-           AND gd.deleted_at IS NULL AND gd.status = 'active'`,
-        [orgId]
-      ));
-      for (const device of devices.rows) {
-        await withOrg(orgId, async () => {
-          const rule = await query(
-            `SELECT id FROM alert_rules WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true LIMIT 1`,
-            [orgId]
-          );
-          if (!rule.rows.length) return;
-          const recent = await query(
-            `SELECT id FROM device_commands WHERE org_id = $1 AND device_id = $2 AND command = 'trigger_siren'
-             AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
-            [orgId, device.id]
-          );
-          if (recent.rows.length) return;
-          await query(
-            `INSERT INTO device_commands (org_id, device_id, command, status, expires_at)
-             VALUES ($1, $2, 'trigger_siren', 'pending', NOW() + INTERVAL '1 hour')`,
-            [orgId, device.id]
-          );
-          logger.info(`heartbeat_check: trigger_siren issued for offline device ${device.id} org=${orgId}`);
-        });
-      }
+    const { processSignalLostRule } = require('./guardianSignalLoss');
+
+    for (const { org_id: orgId } of orgs.rows || []) {
+      await withOrg(orgId, async () => {
+        const devices = await query(
+          `SELECT gd.id, gd.org_id, gd.name, gd.telemetry_at, gd.last_checkin_at,
+                  gd.last_seen, gd.created_at
+             FROM guardian_devices gd
+            WHERE gd.org_id = $1
+              AND GREATEST(
+                    COALESCE(gd.telemetry_at, '-infinity'::timestamptz),
+                    COALESCE(gd.last_checkin_at, '-infinity'::timestamptz),
+                    COALESCE(gd.last_seen, '-infinity'::timestamptz),
+                    COALESCE(gd.created_at, '-infinity'::timestamptz)
+                  ) < NOW() - INTERVAL '10 minutes'
+              AND gd.deleted_at IS NULL
+              AND gd.status = 'active'`,
+          [orgId]
+        );
+
+        if (!devices.rows.length) return;
+        const rule = await query(
+          `SELECT id, action
+             FROM alert_rules
+            WHERE org_id = $1 AND trigger = 'signal_lost' AND enabled = true
+            ORDER BY created_at ASC
+            LIMIT 1`,
+          [orgId]
+        );
+        if (!rule.rows.length) return;
+
+        for (const device of devices.rows) {
+          await processSignalLostRule({
+            query,
+            orgId,
+            device,
+            rule: rule.rows[0],
+            logger,
+          });
+        }
+      });
     }
     return;
   }
+
   throw new Error(`Unsupported device job: ${job.name}`);
 }
 
