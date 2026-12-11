@@ -27,6 +27,9 @@ assert.match(app, /app\.use\(morgan\(/);
 assert.match(app, /const apiRouteModules = \[/);
 assert.match(app, /\["auth", require\("\.\/routes\/auth"\)\]/);
 assert.match(app, /\["cctv", require\("\.\/routes\/cctv"\)\]/);
+assert.match(app, /const optionalApiRouteModules = \[/);
+assert.match(app, /\["drivers", require\("\.\/routes\/drivers"\)\]/);
+assert.match(app, /\["field-officers", require\("\.\/routes\/field-officers"\)\]/);
 assert.doesNotMatch(app, /require\("\.\/routes\/" \+ r\)/,
   "Cloudflare Worker route registry must not use computed CommonJS requires");
 assert.match(app, /req\.headers\["x-request-id"\]/);
