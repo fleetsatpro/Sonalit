@@ -90,7 +90,7 @@ jobs:
           node scripts/cloudflare-request-lifecycle-check.mjs
           node scripts/cloudflare-standby-check.mjs
       - name: Tenant isolation and AI routing regression tests
-        run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js tests/aiClient.providerMesh.test.js tests/runtimeDiagnostics.tenantScope.test.js tests/cloudflareQueueProcessor.deviceCommands.test.js tests/intelligenceNewsMesh.directFeeds.static.test.js tests/intelligenceNewsMesh.freshness.test.js tests/utils/regionalIncidentFabric.softblock.test.js
+        run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js tests/aiClient.providerMesh.test.js tests/runtimeDiagnostics.tenantScope.test.js tests/cloudflareQueueProcessor.deviceCommands.test.js tests/intelligenceNewsMesh.directFeeds.static.test.js tests/intelligenceNewsMesh.freshness.test.js tests/utils/regionalIncidentFabric.softblock.test.js tests/publicResearchFetch.test.js
       - name: Retain exact dry-run bundle for review
         uses: actions/upload-artifact@v6
         with:
