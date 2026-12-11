@@ -182,9 +182,12 @@ async function fetchRss(feed){
     const x=xmlParser.parse(text),raw=x?.rss?.channel?.item||x?.feed?.entry||[],items=Array.isArray(raw)?raw:[raw];
     const parsed=items.slice(0,MAX_ITEMS).map(i=>{const title=clean(rssText(i.title),700),body=clean(rssText(i.description)||rssText(i.summary)||rssText(i.content)||title,7000),link=rssLink(i.link),published=parseDate(rssText(i.pubDate)||rssText(i.published)||rssText(i.updated));return{external_id:i.guid?`rss:${rssText(i.guid)}`:(i.id?`rss:${rssText(i.id)}`:(link?`rss:${sha(link)}`:null)),title,body,text:body,url:link,published_at:published,language:rssText(i.language)||null,country_code:feed.country_code,credibility:feed.reliability,raw_metadata:{feed:feed.name,feed_url:url,primary_feed_url:feed.url,fallback_used:url!==feed.url}};}).filter(i=>{
       if(detectCountry(`${i.title} ${i.body}`,null)===null)return false;
-      if(!i.published_at)return true;
+      if(!i.published_at)return false;
       const publishedMs=Date.parse(i.published_at);
-      return Number.isFinite(publishedMs)&&publishedMs>=Date.now()-RSS_MAX_AGE_DAYS*24*60*60*1000;
+      const nowMs=Date.now();
+      return Number.isFinite(publishedMs)&&
+        publishedMs>=nowMs-RSS_MAX_AGE_DAYS*24*60*60*1000&&
+        publishedMs<=nowMs+5*60*1000;
     });
     if(url===feed.url&&feed.fallback_url&&parsed.length===0){
       throw new Error(`${sourceName} primary feed returned no usable regional items`);
