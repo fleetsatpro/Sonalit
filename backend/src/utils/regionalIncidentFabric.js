@@ -6,7 +6,7 @@ const telegramMtproto=require('./telegramMtproto');
 const logger=require('./logger');
 const { plainText, incidentCategory, assessIncidentSeverity, securityRelevance } = require('./intelligenceTriage');
 
-const TIMEOUT_MS=15000,MAX_ITEMS=100;
+const TIMEOUT_MS=15000,MAX_ITEMS=100,RSS_MAX_AGE_DAYS=14;
 const INCIDENT_TERMS=['protest','protests','rally','demonstration','fire','explosion','gunfire','shooting','attack','attacked','ambush','kidnapping','abduction','IED','bomb','accident','crash','collision','traffic','roadblock','unrest','riot','robbery','flooding','flood','landslide','earthquake','storm','curfew','clash','murder','killed','missing','closure','closed','shutdown','outage','derailment','tanker','spill','border','crossing','strike','evacuation','warning','alert'];
 const INCIDENT_QUERY=INCIDENT_TERMS.map(v=>`"${v}"`).join(' OR ');
 
@@ -180,7 +180,12 @@ async function fetchRss(feed){
       throw new Error(`${sourceName} returned HTML instead of RSS/XML`);
     }
     const x=xmlParser.parse(text),raw=x?.rss?.channel?.item||x?.feed?.entry||[],items=Array.isArray(raw)?raw:[raw];
-    const parsed=items.slice(0,MAX_ITEMS).map(i=>{const title=clean(rssText(i.title),700),body=clean(rssText(i.description)||rssText(i.summary)||rssText(i.content)||title,7000),link=rssLink(i.link),published=parseDate(rssText(i.pubDate)||rssText(i.published)||rssText(i.updated));return{external_id:i.guid?`rss:${rssText(i.guid)}`:(i.id?`rss:${rssText(i.id)}`:(link?`rss:${sha(link)}`:null)),title,body,text:body,url:link,published_at:published,language:rssText(i.language)||null,country_code:feed.country_code,credibility:feed.reliability,raw_metadata:{feed:feed.name,feed_url:url,primary_feed_url:feed.url,fallback_used:url!==feed.url}};}).filter(i=>detectCountry(`${i.title} ${i.body}`,null)!==null);
+    const parsed=items.slice(0,MAX_ITEMS).map(i=>{const title=clean(rssText(i.title),700),body=clean(rssText(i.description)||rssText(i.summary)||rssText(i.content)||title,7000),link=rssLink(i.link),published=parseDate(rssText(i.pubDate)||rssText(i.published)||rssText(i.updated));return{external_id:i.guid?`rss:${rssText(i.guid)}`:(i.id?`rss:${rssText(i.id)}`:(link?`rss:${sha(link)}`:null)),title,body,text:body,url:link,published_at:published,language:rssText(i.language)||null,country_code:feed.country_code,credibility:feed.reliability,raw_metadata:{feed:feed.name,feed_url:url,primary_feed_url:feed.url,fallback_used:url!==feed.url}};}).filter(i=>{
+      if(detectCountry(`${i.title} ${i.body}`,null)===null)return false;
+      if(!i.published_at)return true;
+      const publishedMs=Date.parse(i.published_at);
+      return Number.isFinite(publishedMs)&&publishedMs>=Date.now()-RSS_MAX_AGE_DAYS*24*60*60*1000;
+    });
     if(url===feed.url&&feed.fallback_url&&parsed.length===0){
       throw new Error(`${sourceName} primary feed returned no usable regional items`);
     }
@@ -204,4 +209,4 @@ async function runRegionalIncidentSweep(orgId){return runWithOrgContext(orgId, a
  return{region:'EAST_AFRICA',duration_ms:Date.now()-started,results,totalSeen:results.reduce((s,r)=>s+(r.seen||0),0),totalInserted:results.reduce((s,r)=>s+(r.inserted||0),0),totalAlerts:results.reduce((s,r)=>s+(r.alerts||0),0)};
 });}
 async function runRegionalIncidentSweepAll(){const{rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');const results=[];for(const{org_id}of orgs){try{results.push(await runRegionalIncidentSweep(org_id));}catch(e){logger.warn(`Regional Incident Fabric: org=${org_id} failed: ${e.message}`);results.push({region:'EAST_AFRICA',status:'failed',error:e.message});}}return results;}
-module.exports={runRegionalIncidentSweep,runRegionalIncidentSweepAll,EA_CODES,EA_COUNTRIES,X_ACCOUNT_MONITORS,RSS_FEEDS,DEFAULT_TELEGRAM,category,severity,detectCountry,fetchRss,fetchGdelt,buildGdeltQuery,GDELT_QUERY_MAX_LENGTH};
+module.exports={runRegionalIncidentSweep,runRegionalIncidentSweepAll,EA_CODES,EA_COUNTRIES,X_ACCOUNT_MONITORS,RSS_FEEDS,DEFAULT_TELEGRAM,category,severity,detectCountry,fetchRss,fetchGdelt,buildGdeltQuery,GDELT_QUERY_MAX_LENGTH,RSS_MAX_AGE_DAYS};
