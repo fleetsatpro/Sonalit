@@ -19,6 +19,11 @@ const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
   ["5bc284f3-70b3-400d-9145-75ed2e42193e", "Module not found in bundle: ./routes/auth"],
   ["679d11fe-11ff-4cde-8d7b-92fd5ce10572", "__dirname is not defined"]
 ]);
+const REVIEWED_ACTIVE_CANARY = Object.freeze({
+  deploymentId: "8329044a-0647-4ca6-bf9f-28c2255ae6da",
+  versionId: "fcd8d972-11e7-4eca-bfbb-6673914be493",
+  sourceSha: "f034d704c6bd22cebbdffcc31f41632c14d8f90b"
+});
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
 const TOKEN = String(process.env.CLOUDFLARE_API_TOKEN || "");
@@ -83,9 +88,25 @@ async function verifyBaselineOrExistingCanary() {
   const candidate = [...versions.entries()].find(([id, pct]) => id !== BASELINE_VERSION && pct === 10);
   if (versions.size === 2 && versions.get(BASELINE_VERSION) === 90 && candidate) {
     const message = String(latest.annotations?.["workers/message"] || "");
-    assert(message.includes(SOURCE_SHA),
+    if (message.includes(SOURCE_SHA)) {
+      return { mode: "existing", latest, candidateVersionId: candidate[0] };
+    }
+
+    // Permit a roll-forward only for this exact reviewed canary. The deployment,
+    // candidate version and source commit must all match; percentage similarity
+    // or a matching message alone is never sufficient.
+    const isReviewedActiveCanary = latest.id === REVIEWED_ACTIVE_CANARY.deploymentId
+      && candidate[0] === REVIEWED_ACTIVE_CANARY.versionId
+      && message.includes(REVIEWED_ACTIVE_CANARY.sourceSha)
+      && message.includes("v244 retained at 90%");
+    assert(isReviewedActiveCanary,
       "A different 10% canary is already active. Refusing to replace it automatically.");
-    return { mode: "existing", latest, candidateVersionId: candidate[0] };
+    return {
+      mode: "replace-reviewed-canary",
+      latest,
+      candidateVersionId: candidate[0],
+      reviewedSourceSha: REVIEWED_ACTIVE_CANARY.sourceSha
+    };
   }
   throw new Error("Live traffic no longer matches the approved baseline (v244 at 100%) or this commit's exact 10/90 canary. Refusing to overwrite an unknown deployment.");
 }
@@ -314,11 +335,16 @@ async function probeGateway() {
     fallback_index: completion.sonalit_ai.fallback_index
   };
 }
-async function rollbackToBaseline(reason, expectedDeploymentId, candidateVersionId, allowedPreviousDeploymentId = null) {
+async function rollbackToBaseline(
+  reason,
+  expectedDeploymentId,
+  candidateVersionId,
+  allowedPreviousDeploymentId = null,
+  allowedPreviousCandidateVersionId = null
+) {
   console.error("CANARY SAFETY ROLLBACK: " + reason);
-  // Never overwrite an unrelated deployment. Roll back only our exact 10/90
-  // canary, or the immediately preceding verified v244 deployment if Cloudflare
-  // has not yet surfaced our just-created deployment in the deployments list.
+  // Roll back only our exact new canary, the verified v244 baseline, or the
+  // exact reviewed predecessor while the deployments API is converging.
   const current = await getLatestDeployment();
   const map = deploymentVersionMap(current);
   const isExpectedCanary = current.id === expectedDeploymentId && map.size === 2
@@ -326,7 +352,10 @@ async function rollbackToBaseline(reason, expectedDeploymentId, candidateVersion
   const isStillPriorBaseline = Boolean(allowedPreviousDeploymentId)
     && current.id === allowedPreviousDeploymentId && map.size === 1
     && map.get(BASELINE_VERSION) === 100;
-  assert(isExpectedCanary || isStillPriorBaseline,
+  const isStillReviewedPriorCanary = Boolean(allowedPreviousDeploymentId && allowedPreviousCandidateVersionId)
+    && current.id === allowedPreviousDeploymentId && map.size === 2
+    && map.get(BASELINE_VERSION) === 90 && map.get(allowedPreviousCandidateVersionId) === 10;
+  assert(isExpectedCanary || isStillPriorBaseline || isStillReviewedPriorCanary,
     "Refusing safety rollback because the latest deployment is not this canary or its verified predecessor: "
       + JSON.stringify({ deployment_id: current.id, versions: Object.fromEntries(map.entries()) }));
 
@@ -403,7 +432,13 @@ async function main() {
     // Re-check after smoke: any unexpected deployment change is a release failure.
     finalDeployment = await verifyTrafficSplit(candidate, deploymentId);
   } catch (error) {
-    await rollbackToBaseline(error.message, deploymentId, candidate, state.latest.id);
+    await rollbackToBaseline(
+      error.message,
+      deploymentId,
+      candidate,
+      state.latest.id,
+      state.mode === "replace-reviewed-canary" ? state.candidateVersionId : null
+    );
   }
   console.log(JSON.stringify({
     status: "canary_live",
