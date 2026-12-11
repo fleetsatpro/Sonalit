@@ -139,7 +139,27 @@ app.use(express.json({
 app.use(responseEnvelope);
 app.use(express.urlencoded({ extended: true }));
 app.use(csrf);
-app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", { stream: { write: m => logger.info(m.trim()) } }));
+if (process.env.SONALIT_RUNTIME_PLATFORM === "cloudflare"
+  || process.env.CLOUDFLARE_WORKERS === "true"
+  || process.env.RUNTIME_PROVIDER === "cloudflare-workers") {
+  // Morgan compiles string formats with new Function(), which Workers disallow.
+  // Preserve the same operational fields without runtime code generation.
+  app.use((req, res, next) => {
+    const startedAt = Date.now();
+    res.once("finish", () => {
+      const contentLength = res.getHeader("content-length") ?? "-";
+      const requestId = req.headers["x-request-id"] || "-";
+      logger.info(
+        `${req.method} ${req.originalUrl || req.url} ${res.statusCode} ${contentLength} - ${Date.now() - startedAt} ms reqId=${requestId}`
+      );
+    });
+    next();
+  });
+} else {
+  app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", {
+    stream: { write: m => logger.info(m.trim()) },
+  }));
+}
 
 // During a Railway zero-downtime replacement, the new deployment boots before
 // it is routed. It may answer the platform health probe, but it must not expose
