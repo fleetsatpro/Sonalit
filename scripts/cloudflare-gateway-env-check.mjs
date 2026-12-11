@@ -63,6 +63,10 @@ assert.match(canary, /mode: "deferred", max_delay: 300/);
 assert.match(canary, /Automatic safety rollback to verified v244/);
 assert.match(canary, /x-sonalit-worker-build/);
 assert.match(canary, /all five|model_lanes === 5/);
+assert.match(canary, /REVIEWED_RETRYABLE_ROLLBACKS/);
+assert.match(canary, /expectedDeploymentId/);
+assert.match(canary, /Cloudflare did not publish the expected 10\/90 deployment/);
+assert.match(canary, /Refusing safety rollback because the latest deployment/);
 
 console.log("PASS: Cloudflare Worker runtime bindings and public-only AI gateway environment contract.");
 console.log("PASS: 9 queues, 3 R2 buckets, 2 Durable Objects, Hyperdrive, and Android WebView origins are retained.");
