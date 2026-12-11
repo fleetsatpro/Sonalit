@@ -25,7 +25,7 @@ const REVIEWED_ACTIVE_CANARY = Object.freeze({
   // starting state for the next controlled roll-forward.
   deploymentId: "58cae5c1-75d5-4195-8144-c49837e99bc2",
   versionId: "1d734fbc-aadd-464a-b47f-b7eeefe6cf31",
-  sourceSha: "919a4d730b15811b8823cfb7d2cd2f3149a4d730"
+  sourceSha: "919a4d730b15811b8823cfb7d2cd2f314b5ebfad"
 });
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");
