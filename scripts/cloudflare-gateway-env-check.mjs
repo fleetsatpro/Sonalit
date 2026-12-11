@@ -34,6 +34,8 @@ assert.equal((config.match(/\[\[durable_objects\.bindings\]\]/g) || []).length, 
 assert.match(config, /binding = "HYPERDRIVE"/);
 assert.match(config, /name = "sonalit-api-container-staging"/);
 assert.match(config, /workers_dev = true/);
+assert.match(config, /minify = true/);
+assert.match(config, /keep_names = true/);
 assert.match(config, /pattern = "api\.sonalit\.com"\ncustom_domain = true/);
 assert.match(config, /pattern = "rt\.sonalit\.com"\ncustom_domain = true/);
 assert.match(config, /pattern = "get\.sonalit\.com\/\*"\nzone_name = "sonalit\.com"/);
