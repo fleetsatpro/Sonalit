@@ -325,18 +325,18 @@ catch (err) { logger.error("Failed to load route guardianDayPlan: " + err.messag
 try { app.use("/api/v1/gdpr", require("./routes/gdpr")); logger.info("Route loaded: /api/v1/gdpr"); }
 catch (e) { logger.warn("GDPR route failed: " + e.message); }
 
-const optionalApiRouteModules = [
-  ["drivers", require("./routes/drivers")],
-  ["shipments", require("./routes/shipments")],
-  ["finance", require("./routes/finance")],
-  ["maintenance", require("./routes/maintenance")],
-  ["riskzones", require("./routes/riskzones")],
-  ["field-officers", require("./routes/field-officers")],
+const optionalApiRouteLoaders = [
+  ["drivers", () => require("./routes/drivers")],
+  ["shipments", () => require("./routes/shipments")],
+  ["finance", () => require("./routes/finance")],
+  ["maintenance", () => require("./routes/maintenance")],
+  ["riskzones", () => require("./routes/riskzones")],
+  ["field-officers", () => require("./routes/field-officers")],
 ];
 
-for (const [routeName, router] of optionalApiRouteModules) {
+for (const [routeName, loadRouter] of optionalApiRouteLoaders) {
   try {
-    app.use("/api/v1/" + routeName, router);
+    app.use("/api/v1/" + routeName, loadRouter());
     logger.info("Route loaded: /api/v1/" + routeName);
   } catch (error) {
     logger.warn("Route not found: " + routeName + " — " + error.message);
