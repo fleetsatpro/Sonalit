@@ -59,6 +59,22 @@ jobs:
           done
       - name: Build Cloudflare Worker bundle without deploying
         run: pnpm dlx wrangler@4.172.1 deploy --dry-run --outdir .wrangler/build-check --config wrangler.toml
+      - name: Profile Worker global-scope startup CPU
+        run: |
+          # Cloudflare enforces a separate 1-second global-scope startup limit.
+          # Capture Wrangler's local CPU profile before any production upload so
+          # expensive module initialization can be isolated and fixed safely.
+          pnpm dlx wrangler@4.172.1 check startup --config wrangler.toml --args="--outdir .wrangler/build-check"
+          mkdir -p .wrangler/startup-profile
+          find . -type f -name '*.cpuprofile' -not -path './node_modules/*' -print -exec cp {} .wrangler/startup-profile/ ;
+          find .wrangler/startup-profile -maxdepth 1 -type f -printf '%f %s bytes\\n' || true
+      - name: Retain Worker startup CPU profile
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonalit-worker-startup-profile
+          path: .wrangler/startup-profile/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Reject broken stream shim in Worker bundle
         run: |
           if grep -R -n -E 'require_streams[[:space:]]*=[[:space:]]*false|iconv-lite@0\.4\.24' .wrangler/build-check; then
