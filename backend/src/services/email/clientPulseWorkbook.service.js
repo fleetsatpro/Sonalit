@@ -3,7 +3,15 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const TEMPLATE_PATH = path.resolve(__dirname, '../../../CDS_Client_Pulse_Active_Bookings_BOOKING_OVERVIEW.xlsx');
+const IS_CLOUDFLARE_WORKER = process.env.SONALIT_RUNTIME_PLATFORM === 'cloudflare'
+  || process.env.CLOUDFLARE_WORKERS === 'true'
+  || process.env.RUNTIME_PROVIDER === 'cloudflare-workers';
+const TEMPLATE_PATH = IS_CLOUDFLARE_WORKER
+  ? null
+  : path.resolve(__dirname, '../../../CDS_Client_Pulse_Active_Bookings_BOOKING_OVERVIEW.xlsx');
+const EMBEDDED_TEMPLATE_BASE64 = IS_CLOUDFLARE_WORKER
+  ? require('./clientPulseWorkbookTemplate')
+  : null;
 const TZ = () => process.env.CDS_CLIENT_PULSE_TIMEZONE || 'Africa/Nairobi';
 
 const COLUMNS = [
@@ -478,13 +486,18 @@ function writeZip(entries) {
 }
 
 async function buildManifestWorkbook(rows, snapshotAt = new Date()) {
-  if (!fs.existsSync(TEMPLATE_PATH)) throw new Error(`CDS Client Pulse template not found: ${TEMPLATE_PATH}`);
+  if (!IS_CLOUDFLARE_WORKER && !fs.existsSync(TEMPLATE_PATH)) {
+    throw new Error(`CDS Client Pulse template not found: ${TEMPLATE_PATH}`);
+  }
   const snapshot = snapshotAt instanceof Date ? snapshotAt : new Date(snapshotAt);
   if (Number.isNaN(snapshot.getTime())) throw new Error('Invalid Client Pulse snapshot time');
   const normalized = normalizeRows(rows || []);
   let entries;
   try {
-    entries = readZip(fs.readFileSync(TEMPLATE_PATH));
+    const templateBytes = IS_CLOUDFLARE_WORKER
+      ? Buffer.from(EMBEDDED_TEMPLATE_BASE64, 'base64')
+      : fs.readFileSync(TEMPLATE_PATH);
+    entries = readZip(templateBytes);
   } catch (templateError) {
     logger.warn(`CDS Client Pulse template unreadable; using generated compatibility workbook: ${templateError.message}`);
     entries = compatibleTemplateEntries();
