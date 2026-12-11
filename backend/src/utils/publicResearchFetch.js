@@ -233,13 +233,15 @@ function requestPublicOnce(url, addresses, { timeoutMs, maxBytes }) {
 
 function isCloudflareWorkerRuntime() {
   const env = typeof process !== 'undefined' && process.env ? process.env : {};
-  return String(
-    env.CLOUDFLARE_WORKERS ||
-    env.SONALIT_RUNTIME_PLATFORM ||
-    env.RUNTIME_PROVIDER ||
-    env.SONALIT_RUNTIME_PROVIDER ||
-    ''
-  ).toLowerCase().includes('cloudflare');
+  return [
+    env.CLOUDFLARE_WORKERS,
+    env.SONALIT_RUNTIME_PLATFORM,
+    env.RUNTIME_PROVIDER,
+    env.SONALIT_RUNTIME_PROVIDER,
+  ].some(value => {
+    const marker = String(value || '').trim().toLowerCase();
+    return marker === 'true' || marker === '1' || marker.includes('cloudflare');
+  });
 }
 
 async function requestPublicOnceWithWorkerFetch(url, { timeoutMs, maxBytes, fetchImpl = globalThis.fetch }) {
