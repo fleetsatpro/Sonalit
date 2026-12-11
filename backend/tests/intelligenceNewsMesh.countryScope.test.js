@@ -8,7 +8,7 @@ describe('News Mesh country-scope persistence', () => {
 
   test('repeated country-scoped discovery fills only a previously missing country code', () => {
     const s = source();
-    const clauses = [...s.matchAll(/ON CONFLICT \\(org_id,source_id,external_id\\) DO UPDATE SET([\\s\\S]*?)RETURNING/g)];
+    const clauses = [...s.matchAll(/ON CONFLICT \(org_id,source_id,external_id\) DO UPDATE SET([\s\S]*?)RETURNING/g)];
     expect(clauses.length).toBeGreaterThanOrEqual(2);
     for (const match of clauses) {
       expect(match[1]).toContain('country_code=COALESCE(intel_observations.country_code,EXCLUDED.country_code)');
