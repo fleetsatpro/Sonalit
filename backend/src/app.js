@@ -257,8 +257,8 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 // Keep these requires literal so Wrangler/esbuild can include every API router
-// in the Cloudflare Worker bundle. A computed require("./routes/" + name) is
-// valid in Node but cannot be resolved by the Worker bundler at build time.
+// in the Cloudflare Worker bundle. Runtime-generated route paths are not
+// statically discoverable by the Worker bundler.
 const apiRouteModules = [
   ["auth", require("./routes/auth")],
   ["vehicles", require("./routes/vehicles")],
@@ -325,10 +325,23 @@ catch (err) { logger.error("Failed to load route guardianDayPlan: " + err.messag
 try { app.use("/api/v1/gdpr", require("./routes/gdpr")); logger.info("Route loaded: /api/v1/gdpr"); }
 catch (e) { logger.warn("GDPR route failed: " + e.message); }
 
-["drivers", "shipments", "finance", "maintenance", "riskzones", "field-officers"].forEach(r => {
-  try { app.use("/api/v1/" + r, require("./routes/" + r)); logger.info("Route loaded: /api/v1/" + r); }
-  catch (e) { logger.warn("Route not found: " + r + " — " + e.message); }
-});
+const optionalApiRouteModules = [
+  ["drivers", require("./routes/drivers")],
+  ["shipments", require("./routes/shipments")],
+  ["finance", require("./routes/finance")],
+  ["maintenance", require("./routes/maintenance")],
+  ["riskzones", require("./routes/riskzones")],
+  ["field-officers", require("./routes/field-officers")],
+];
+
+for (const [routeName, router] of optionalApiRouteModules) {
+  try {
+    app.use("/api/v1/" + routeName, router);
+    logger.info("Route loaded: /api/v1/" + routeName);
+  } catch (error) {
+    logger.warn("Route not found: " + routeName + " — " + error.message);
+  }
+}
 
 try { app.use("/api/v1/guardian", require("./routes/guardian-ops")); logger.info("Route loaded: guardian-ops"); }
 catch (e) { logger.warn("guardian-ops route failed: " + e.message); }
