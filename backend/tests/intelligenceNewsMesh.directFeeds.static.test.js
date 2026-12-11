@@ -11,9 +11,16 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
     expect(mesh).toContain("https://tanzaniainvest.com/feed");
     expect(mesh).toContain("RW:[");
     expect(mesh).toContain("https://www.newtimes.co.rw/rssFeed/14");
-    expect(mesh).toContain("https://realrwanda.rw/en/rss/category/rwanda");
+    expect(mesh).not.toContain("https://realrwanda.rw/en/rss/category/rwanda");
     expect(mesh).toContain("https://theupdate.co.rw/rss/category/security");
     expect(mesh).toContain("https://www.rfi.fr/en/tag/rwanda/rss");
+  });
+
+  test('News Mesh bounds direct publisher RSS to recent items and Google News discovery to 14 days', () => {
+    expect(mesh).toContain('const PUBLISHER_RSS_MAX_AGE_DAYS=14;');
+    expect(mesh).toContain('isPublisherRssFresh(item.published_at)');
+    expect(mesh).toContain('when:14d');
+    expect(mesh).toContain('isPublisherRssFresh');
   });
 
   test('publisher feed evidence retains direct-source provenance and country attribution', () => {
@@ -34,5 +41,7 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
     expect(regional).toContain("url:'https://theupdate.co.rw/rss/category/security'");
     expect(regional).toContain("url:'https://www.rfi.fr/en/tag/rwanda/rss'");
     expect(regional).toMatch(/async function fetchRss\(feed\)[\s\S]*feed\.fallback_url/);
+    expect(regional).toContain('const TIMEOUT_MS=15000,MAX_ITEMS=100,RSS_MAX_AGE_DAYS=14;');
+    expect(regional).toContain('publishedMs>=Date.now()-RSS_MAX_AGE_DAYS*24*60*60*1000');
   });
 });
