@@ -19,6 +19,9 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
   test('News Mesh bounds direct publisher RSS to recent items and Google News discovery to 14 days', () => {
     expect(mesh).toContain('const PUBLISHER_RSS_MAX_AGE_DAYS=14;');
     expect(mesh).toContain('isPublisherRssFresh(item.published_at)');
+    expect(mesh).toContain('if(!publishedAt)return false;');
+    expect(mesh).toContain("task.discovery!=='google-news-rss'");
+    expect(mesh).toContain("task.discovery!=='publisher-rss'");
     expect(mesh).toContain('when:14d');
     expect(mesh).toContain('isPublisherRssFresh');
   });
@@ -43,5 +46,7 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
     expect(regional).toMatch(/async function fetchRss\(feed\)[\s\S]*feed\.fallback_url/);
     expect(regional).toContain('const TIMEOUT_MS=15000,MAX_ITEMS=100,RSS_MAX_AGE_DAYS=14;');
     expect(regional).toContain('publishedMs>=Date.now()-RSS_MAX_AGE_DAYS*24*60*60*1000');
+    expect(regional).toContain('if(!i.published_at)return false;');
+    expect(regional).toContain('publishedMs<=nowMs+5*60*1000');
   });
 });
