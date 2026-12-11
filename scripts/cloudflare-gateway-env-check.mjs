@@ -24,6 +24,11 @@ assert.match(app, /Morgan compiles string formats with new Function\(\), which W
 assert.match(app, /if \(process\.env\.SONALIT_RUNTIME_PLATFORM === "cloudflare"/);
 assert.match(app, /res\.once\("finish"/);
 assert.match(app, /app\.use\(morgan\(/);
+assert.match(app, /const apiRouteModules = \[/);
+assert.match(app, /\["auth", require\("\.\/routes\/auth"\)\]/);
+assert.match(app, /\["cctv", require\("\.\/routes\/cctv"\)\]/);
+assert.doesNotMatch(app, /require\("\.\/routes\/" \+ r\)/,
+  "Cloudflare Worker route registry must not use computed CommonJS requires");
 assert.match(app, /req\.headers\["x-request-id"\]/);
 assert.match(logger, /new winston\.transports\.File/);
 assert.ok(worker.indexOf('SONALIT_RUNTIME_PLATFORM: "cloudflare"') < worker.indexOf('await import("../backend/src/utils/runtimeDiagnosticsBootstrap.js")'),
