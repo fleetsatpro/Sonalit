@@ -8,6 +8,9 @@ node --check cloudflare/requestLifecycle.mjs
 node --check cloudflare/standby.mjs
 node --check cloudflare/realtime.mjs
 node --check backend/src/app.js
+node --check backend/src/services/email/clientPulseWorkbook.service.js
+node --check backend/src/services/email/clientPulseWorkbookTemplate.js
+node --check scripts/cloudflare-client-pulse-template-check.cjs
 node --check backend/src/config/queue.js
 node --check backend/src/config/database.js
 node --check backend/src/services/sjmEvidenceStorage.js
@@ -36,4 +39,5 @@ for (const [type, start, end] of cases) {
 NODE
 
 node scripts/cloudflare-logger-runtime-check.cjs
+node scripts/cloudflare-client-pulse-template-check.cjs
 node scripts/cloudflare-gateway-env-check.mjs
