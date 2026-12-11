@@ -80,7 +80,7 @@ async function getUploadedVersion(versionId, attempts = 8) {
       // Cloudflare can publish the upload response before the version-detail
       // read endpoint is consistent. Retry only 404s; auth, validation and
       // other failures remain immediate hard failures.
-      const isNotYetReadable = /failed \\(404\\):/.test(String(error?.message || error));
+      const isNotYetReadable = String(error?.message || error).includes("failed (404):");
       if (!isNotYetReadable || attempt + 1 >= attempts) throw error;
       const waitMs = Math.min(8000, 1000 * (attempt + 1));
       console.warn("Uploaded Worker version is not yet readable; retrying", JSON.stringify({
