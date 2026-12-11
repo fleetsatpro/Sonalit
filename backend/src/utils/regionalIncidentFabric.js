@@ -73,7 +73,7 @@ const RSS_FEEDS=[
  {name:'Uganda Police',url:GOOGLE_RSS('site:upf.go.ug Uganda police'),country_code:'UG',reliability:90},
 
  {name:'Mwananchi Tanzania',url:GOOGLE_RSS('site:mwananchi.co.tz Tanzania security OR accident OR protest','TZ','en-TZ'),country_code:'TZ',reliability:80},
- {name:'The Citizen Tanzania',url:'https://www.thecitizen.co.tz/rss.xml',fallback_url:GOOGLE_RSS('site:thecitizen.co.tz Tanzania security OR accident OR protest','TZ','en-TZ'),country_code:'TZ',reliability:82},
+ {name:'The Citizen Tanzania',url:'https://www.thecitizen.co.tz/tanzania/rss.xml',fallback_url:GOOGLE_RSS('site:thecitizen.co.tz Tanzania security OR accident OR protest','TZ','en-TZ'),country_code:'TZ',reliability:82},
  {name:'Daily News Tanzania',url:GOOGLE_RSS('site:dailynews.co.tz Tanzania incident OR security','TZ','en-TZ'),country_code:'TZ',reliability:76},
  {name:'IPP Media Tanzania',url:GOOGLE_RSS('site:ippmedia.com Tanzania incident OR security','TZ','en-TZ'),country_code:'TZ',reliability:72},
  {name:'TanzaniaInvest',url:'https://tanzaniainvest.com/feed',country_code:'TZ',reliability:65},
