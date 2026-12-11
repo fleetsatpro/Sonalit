@@ -87,7 +87,7 @@ const canary = read("../scripts/cloudflare-canary-release.mjs");
 assert.match(canary, /BASELINE_VERSION = "19e72589-872f-46f3-9d91-997daa1a8a9c"/);
 assert.match(canary, /deploymentId: "58cae5c1-75d5-4195-8144-c49837e99bc2"/);
 assert.match(canary, /versionId: "1d734fbc-aadd-464a-b47f-b7eeefe6cf31"/);
-assert.match(canary, /sourceSha: "919a4d730b15811b8823cfb7d2cd2f3149a4d730"/);
+assert.match(canary, /sourceSha: "919a4d730b15811b8823cfb7d2cd2f314b5ebfad"/);
 assert.match(canary, /mode: "replace-reviewed-canary"/);
 assert.match(canary, /isReviewedActiveCanary/);
 assert.match(canary, /percentage: 10/);
