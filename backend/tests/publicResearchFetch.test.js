@@ -208,6 +208,31 @@ describe('Cloudflare Worker public research transport', () => {
       .rejects.toThrow('exceeds the byte limit');
   });
 
+  test('automatically selects Worker fetch for Sonalit Cloudflare runtime markers', async () => {
+    const previousWorkers = process.env.CLOUDFLARE_WORKERS;
+    const previousPlatform = process.env.SONALIT_RUNTIME_PLATFORM;
+    process.env.CLOUDFLARE_WORKERS = 'true';
+    process.env.SONALIT_RUNTIME_PLATFORM = 'cloudflare';
+    const fetchImpl = jest.fn().mockResolvedValueOnce(new Response('worker-transport', { status: 200 }));
+    const requestOnce = jest.fn();
+    try {
+      const fetchPublic = createPublicResearchFetcher({
+        resolveAddresses: jest.fn(async () => PUBLIC_V4),
+        requestOnce,
+        fetchImpl
+      });
+      const result = await fetchPublic('https://publisher.test/feed');
+      await expect(result.text()).resolves.toBe('worker-transport');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(requestOnce).not.toHaveBeenCalled();
+    } finally {
+      if (previousWorkers === undefined) delete process.env.CLOUDFLARE_WORKERS;
+      else process.env.CLOUDFLARE_WORKERS = previousWorkers;
+      if (previousPlatform === undefined) delete process.env.SONALIT_RUNTIME_PLATFORM;
+      else process.env.SONALIT_RUNTIME_PLATFORM = previousPlatform;
+    }
+  });
+
   test('accepts a validated globally routable IPv6 answer for Worker fetch', async () => {
     const fetchImpl = jest.fn().mockResolvedValueOnce(new Response('ok', { status: 200 }));
     const fetchPublic = createPublicResearchFetcher({
