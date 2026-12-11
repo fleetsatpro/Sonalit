@@ -7,7 +7,7 @@ const regional = readFileSync(join(__dirname, '../src/utils/regionalIncidentFabr
 describe('independent Rwanda and Tanzania intelligence sources', () => {
   test('News Mesh keeps direct publisher feeds for Tanzania and Rwanda', () => {
     expect(mesh).toContain("TZ:[");
-    expect(mesh).toContain("https://www.thecitizen.co.tz/rss.xml");
+    expect(mesh).toContain("https://www.thecitizen.co.tz/tanzania/rss.xml");
     expect(mesh).toContain("https://tanzaniainvest.com/feed");
     expect(mesh).toContain("RW:[");
     expect(mesh).toContain("https://www.newtimes.co.rw/rssFeed/14");
@@ -28,7 +28,7 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
   });
 
   test('Regional Incident Fabric prefers direct feeds and retains a Google News fallback', () => {
-    expect(regional).toContain("url:'https://www.thecitizen.co.tz/rss.xml'");
+    expect(regional).toContain("url:'https://www.thecitizen.co.tz/tanzania/rss.xml'");
     expect(regional).toContain("url:'https://www.newtimes.co.rw/rssFeed/14'");
     expect(regional).toContain("url:'https://realrwanda.rw/en/rss/category/rwanda'");
     expect(regional).toContain("url:'https://theupdate.co.rw/rss/category/security'");
