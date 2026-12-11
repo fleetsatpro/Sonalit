@@ -7,6 +7,7 @@ const realtime = read("../cloudflare/realtime.mjs");
 const config = read("../wrangler.toml");
 const workflow = read("../.github/workflows/cloudflare-worker-build.yml");
 const aiClient = read("../backend/src/utils/aiClient.js");
+const logger = read("../backend/src/utils/logger.js");
 
 assert.match(worker, /SONALIT_AI_GATEWAY_URL: env\.SONALIT_AI_GATEWAY_URL/);
 assert.match(worker, /WORKER_BUILD_ID = "sonalit-openweight-canary-20261210"/);
@@ -14,6 +15,13 @@ assert.match(worker, /x-sonalit-worker-build/);
 assert.match(worker, /SONALIT_AI_GATEWAY_TOKEN: env\.SONALIT_AI_GATEWAY_TOKEN \|\| ""/);
 assert.match(worker, /SONALIT_RUNTIME_PLATFORM: "cloudflare"/);
 assert.match(worker, /env\.HYPERDRIVE\?\.connectionString/);
+assert.match(worker, /SONALIT_RUNTIME_PLATFORM: "cloudflare"/);
+assert.match(worker, /await import\("\.\.\/backend\/src\/utils\/runtimeDiagnosticsBootstrap\.js"\)/);
+assert.match(logger, /SONALIT_RUNTIME_PLATFORM === 'cloudflare'/);
+assert.match(logger, /if \(!isCloudflareWorker\)/);
+assert.match(logger, /new winston\.transports\.File/);
+assert.ok(worker.indexOf('SONALIT_RUNTIME_PLATFORM: "cloudflare"') < worker.indexOf('await import("../backend/src/utils/runtimeDiagnosticsBootstrap.js")'),
+  "Cloudflare runtime marker must be set before logger-dependent preloads");
 assert.match(worker, /export class SonalitSecrets/);
 assert.match(worker, /async function processBatch\(batch, env, context\)/);
 assert.match(worker, /async function scheduled\(event, env, ctx\)/);
