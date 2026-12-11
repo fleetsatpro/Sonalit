@@ -8,7 +8,14 @@
  * Job names on convoyArchive queue:
  *   generateArchive — builds full-convoy archive PDF on convoy completion
  */
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+// Local dotenv files are only available in Node deployments. Cloudflare Worker
+// configuration is injected through env bindings before this module is imported.
+if (process.env.SONALIT_RUNTIME_PLATFORM !== 'cloudflare'
+  && process.env.CLOUDFLARE_WORKERS !== 'true'
+  && process.env.RUNTIME_PROVIDER !== 'cloudflare-workers'
+  && typeof __dirname !== 'undefined') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const path = require('path');
 const fs = require('fs');
 const { Worker } = require('bullmq');
