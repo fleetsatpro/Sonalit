@@ -256,10 +256,41 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
 });
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-["auth", "vehicles", "convoys", "alerts", "messages", "analytics", "geofences", "devices",
-  "incidents", "rules", "gps", "sensors", "ai", "apikeys", "reports", "documents", "webhooks", "guardian", "realtime", "admin",
-  "fuel", "shifts", "traffic", "spatial", "satellites", "cctv"]
-  .forEach(r => app.use("/api/v1/" + r, require("./routes/" + r)));
+// Keep these requires literal so Wrangler/esbuild can include every API router
+// in the Cloudflare Worker bundle. A computed require("./routes/" + name) is
+// valid in Node but cannot be resolved by the Worker bundler at build time.
+const apiRouteModules = [
+  ["auth", require("./routes/auth")],
+  ["vehicles", require("./routes/vehicles")],
+  ["convoys", require("./routes/convoys")],
+  ["alerts", require("./routes/alerts")],
+  ["messages", require("./routes/messages")],
+  ["analytics", require("./routes/analytics")],
+  ["geofences", require("./routes/geofences")],
+  ["devices", require("./routes/devices")],
+  ["incidents", require("./routes/incidents")],
+  ["rules", require("./routes/rules")],
+  ["gps", require("./routes/gps")],
+  ["sensors", require("./routes/sensors")],
+  ["ai", require("./routes/ai")],
+  ["apikeys", require("./routes/apikeys")],
+  ["reports", require("./routes/reports")],
+  ["documents", require("./routes/documents")],
+  ["webhooks", require("./routes/webhooks")],
+  ["guardian", require("./routes/guardian")],
+  ["realtime", require("./routes/realtime")],
+  ["admin", require("./routes/admin")],
+  ["fuel", require("./routes/fuel")],
+  ["shifts", require("./routes/shifts")],
+  ["traffic", require("./routes/traffic")],
+  ["spatial", require("./routes/spatial")],
+  ["satellites", require("./routes/satellites")],
+  ["cctv", require("./routes/cctv")],
+];
+
+for (const [routeName, router] of apiRouteModules) {
+  app.use("/api/v1/" + routeName, router);
+}
 
 // Secure Journey Management: tenant-scoped itinerary, safety gates and reports.
 try { app.use("/api/v1/sjm", require("./routes/secureJourneyManagement")); logger.info("Route loaded: /api/v1/sjm"); }
