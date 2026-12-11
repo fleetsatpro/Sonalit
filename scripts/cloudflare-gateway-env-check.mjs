@@ -85,6 +85,11 @@ assert.doesNotMatch(workflow, /wrangler@4\.172\.1 deploy --config/);
 
 const canary = read("../scripts/cloudflare-canary-release.mjs");
 assert.match(canary, /BASELINE_VERSION = "19e72589-872f-46f3-9d91-997daa1a8a9c"/);
+assert.match(canary, /deploymentId: "8329044a-0647-4ca6-bf9f-28c2255ae6da"/);
+assert.match(canary, /versionId: "fcd8d972-11e7-4eca-bfbb-6673914be493"/);
+assert.match(canary, /sourceSha: "f034d704c6bd22cebbdffcc31f41632c14d8f90b"/);
+assert.match(canary, /mode: "replace-reviewed-canary"/);
+assert.match(canary, /isReviewedActiveCanary/);
 assert.match(canary, /percentage: 10/);
 assert.match(canary, /percentage: 90/);
 assert.match(canary, /keep_bindings: \["secret_text"\]/);
