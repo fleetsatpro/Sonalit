@@ -9,6 +9,8 @@ const config = read("../wrangler.toml");
 const workflow = read("../.github/workflows/cloudflare-worker-build.yml");
 const aiClient = read("../backend/src/utils/aiClient.js");
 const logger = read("../backend/src/utils/logger.js");
+const pulseWorkbook = read("../backend/src/services/email/clientPulseWorkbook.service.js");
+const pulseTemplate = read("../backend/src/services/email/clientPulseWorkbookTemplate.js");
 
 assert.match(worker, /SONALIT_AI_GATEWAY_URL: env\.SONALIT_AI_GATEWAY_URL/);
 assert.match(worker, /WORKER_BUILD_ID = "sonalit-openweight-canary-20261210"/);
@@ -34,6 +36,11 @@ assert.doesNotMatch(app, /require\("\.\/routes\/" \+ r\)/,
   "Cloudflare Worker route registry must not use computed CommonJS requires");
 assert.match(app, /req\.headers\["x-request-id"\]/);
 assert.match(logger, /new winston\.transports\.File/);
+assert.match(pulseWorkbook, /const IS_CLOUDFLARE_WORKER = process\.env\.SONALIT_RUNTIME_PLATFORM/);
+assert.match(pulseWorkbook, /: path\.resolve\(__dirname, '\.\.\/\.\.\/\.\.\/CDS_Client_Pulse_Active_Bookings_BOOKING_OVERVIEW\.xlsx'\)/);
+assert.match(pulseWorkbook, /require\('\.\/clientPulseWorkbookTemplate'\)/);
+assert.match(pulseWorkbook, /Buffer\.from\(EMBEDDED_TEMPLATE_BASE64, 'base64'\)/);
+assert.match(pulseTemplate, /module\.exports = "[A-Za-z0-9+/=]+";/);
 assert.ok(worker.indexOf('SONALIT_RUNTIME_PLATFORM: "cloudflare"') < worker.indexOf('await import("../backend/src/utils/runtimeDiagnosticsBootstrap.js")'),
   "Cloudflare runtime marker must be set before logger-dependent preloads");
 assert.match(worker, /export class SonalitSecrets/);
