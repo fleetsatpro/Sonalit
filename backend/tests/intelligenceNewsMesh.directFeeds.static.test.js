@@ -45,7 +45,7 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
     expect(regional).toContain("url:'https://www.rfi.fr/en/tag/rwanda/rss'");
     expect(regional).toMatch(/async function fetchRss\(feed\)[\s\S]*feed\.fallback_url/);
     expect(regional).toContain('const TIMEOUT_MS=15000,MAX_ITEMS=100,RSS_MAX_AGE_DAYS=14;');
-    expect(regional).toContain('publishedMs>=Date.now()-RSS_MAX_AGE_DAYS*24*60*60*1000');
+    expect(regional).toContain('publishedMs>=nowMs-RSS_MAX_AGE_DAYS*24*60*60*1000');
     expect(regional).toContain('if(!i.published_at)return false;');
     expect(regional).toContain('publishedMs<=nowMs+5*60*1000');
   });
