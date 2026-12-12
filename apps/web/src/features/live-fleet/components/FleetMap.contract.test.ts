@@ -68,7 +68,8 @@ describe('GEV 2D basemap contract', () => {
     expect(markerSource).toContain("profile?: 'gps'");
     expect(markerSource).toContain("button.dataset.profile = options.profile ?? 'default'");
     expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell');
-    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 19 : 16) : (selected ? 13 : 10)");
+    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 28 : 24) : (selected ? 13 : 10)");
+    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 38 : 33) : (selected ? 30 : 27)");
     expect(markerSource).toContain('.sml-device-marker[data-state="moving"] .sml-device-marker__ring');
     expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-state="moving"] .sml-device-marker__ring');
   });
