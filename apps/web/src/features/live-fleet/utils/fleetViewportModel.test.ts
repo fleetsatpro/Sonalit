@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { buildRegionalFleetSummaries } from './fleetViewportModel.js'
+import type { LiveVehicle } from '../types/fleet.js'
+
+function vehicle(id: number, lat: number, lng: number, options: Partial<LiveVehicle> = {}): LiveVehicle {
+  return {
+    id: 'unit-' + id,
+    registration: 'UNIT-' + id,
+    convoy_id: null,
+    convoy_name: null,
+    status: 'move',
+    lat,
+    lng,
+    speed_kmh: 48,
+    heading: 90,
+    last_ping_at: null,
+    last_seen_at: null,
+    accuracy_m: null,
+    secondsAgo: 8,
+    panic_active: false,
+    location_desc: '',
+    kind: 'vehicle',
+    battery_level: null,
+    signal_strength: null,
+    health_recorded_at: null,
+    officer_name: null,
+    officer_phone: null,
+    ...options,
+  }
+}
+
+describe('zoom-adaptive fleet regional summaries', () => {
+  it('groups nearby devices into coarse areas when zoomed out', () => {
+    const units = [
+      vehicle(1, -1.28, 36.81),
+      vehicle(2, -1.31, 36.84),
+      vehicle(3, -1.22, 36.77),
+    ]
+    const summaries = buildRegionalFleetSummaries(units, 3)
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]?.total).toBe(3)
+    expect(summaries[0]?.vehicles).toBe(3)
+  })
+
+  it('reveals more granular areas as map zoom increases', () => {
+    const units = [vehicle(1, -1.28, 36.81), vehicle(2, 0.45, 39.66)]
+    const broad = buildRegionalFleetSummaries(units, 3)
+    const close = buildRegionalFleetSummaries(units, 8)
+    expect(close.length).toBeGreaterThanOrEqual(broad.length)
+    expect(close.reduce((sum, area) => sum + area.total, 0)).toBe(2)
+  })
+
+  it('preserves device-kind and operational-status counts and prioritises SOS', () => {
+    const units = [
+      vehicle(1, -1.28, 36.81, { kind: 'vehicle', status: 'move' }),
+      vehicle(2, -1.29, 36.82, { kind: 'guardian', status: 'sos', panic_active: true }),
+      vehicle(3, -1.3, 36.83, { kind: 'vehicle', status: 'idle' }),
+    ]
+    const area = buildRegionalFleetSummaries(units, 3)[0]!
+    expect(area.total).toBe(3)
+    expect(area.vehicles).toBe(2)
+    expect(area.guardians).toBe(1)
+    expect(area.moving).toBe(1)
+    expect(area.idle).toBe(1)
+    expect(area.sos).toBe(1)
+  })
+
+  it('never invents a location for records without valid coordinates', () => {
+    const units = [
+      vehicle(1, -1.28, 36.81),
+      vehicle(2, 999, 999),
+      vehicle(3, Number.NaN, 36.81),
+    ]
+    expect(buildRegionalFleetSummaries(units, 3).reduce((sum, area) => sum + area.total, 0)).toBe(1)
+  })
+
+  it('handles a 25,000-unit synthetic fleet without dropping positioned records', () => {
+    const units = Array.from({ length: 25_000 }, (_, index) => {
+      const lat = -4 + ((index * 37) % 900) / 100
+      const lng = 28 + ((index * 53) % 1400) / 100
+      return vehicle(index, lat, lng)
+    })
+    const start = performance.now()
+    const summaries = buildRegionalFleetSummaries(units, 5)
+    const elapsedMs = performance.now() - start
+    expect(summaries.reduce((sum, area) => sum + area.total, 0)).toBe(25_000)
+    expect(summaries.length).toBeGreaterThan(0)
+    expect(elapsedMs).toBeLessThan(1500)
+  })
+})
