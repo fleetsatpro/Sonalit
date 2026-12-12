@@ -229,7 +229,7 @@ export default function GPS() {
     : filteredVehicles.reduce((count, vehicle) => count + (mapVisibleIdSet?.has(vehicle.id) ? 1 : 0), 0),
   [mapVisibleIds, mapVisibleIdSet, filteredVehicles])
   const regionalSummaries = useMemo(() => {
-    if (!syncListToMap || !mapVisibleIdSet || !mapViewport || mapViewport.zoom > 8.0) return null
+    if (!syncListToMap || !mapVisibleIdSet || !mapViewport || mapViewport.zoom > 7.0) return null
     const inMapArea = filteredVehicles.filter(vehicle => mapVisibleIdSet.has(vehicle.id))
     return buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)
   }, [syncListToMap, mapVisibleIdSet, mapViewport, filteredVehicles])
