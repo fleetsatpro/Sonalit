@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('./FleetMap.tsx', import.meta.url), 'utf8');
+const markerSource = readFileSync(new URL('../../../lib/operationalMapMarkers.ts', import.meta.url), 'utf8');
 
 describe('GEV 2D basemap contract', () => {
   it('keeps device map captions compact and preserves GPS and health age in marker details', () => {
@@ -47,6 +48,17 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('if (currentPosition.lng !== v.lng || currentPosition.lat !== v.lat)');
     expect(source).not.toContain("setPaintProperty('rz-glow'");
     expect(source).not.toContain('const animate = (time: number)');
+  });
+
+
+  it('scopes the enhanced GPS marker treatment without changing other Sonalit maps', () => {
+    expect(source).toContain("profile: 'gps' as const");
+    expect(markerSource).toContain("profile?: 'gps'");
+    expect(markerSource).toContain("button.dataset.profile = options.profile ?? 'default'");
+    expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell');
+    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 19 : 16) : (selected ? 13 : 10)");
+    expect(markerSource).toContain('.sml-device-marker[data-state="moving"] .sml-device-marker__ring');
+    expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-state="moving"] .sml-device-marker__ring');
   });
 
   it('uses the zoom-resilient shared vector basemap and caps Esri satellite tiles', () => {
