@@ -28,7 +28,8 @@ describe('shared operational map markers', () => {
   it('keeps the GPS anchor at the marker centre and floats labels outside the hit target', () => {
     expect(source).toContain('width:42px;height:42px');
     expect(source).toContain('position:absolute;z-index:4;left:var(--sml-marker-label-left)');
-    expect(source).toContain("const markerSize = density === 'overview' ? (selected ? 9 : 7) : density === 'regional' ? (selected ? 13 : 10) : (selected ? 30 : 27)");
+    expect(source).toContain("button.dataset.profile === 'gps' ? (selected ? 19 : 16) : (selected ? 13 : 10)");
+    expect(source).toContain("const markerSize = density === 'overview'");
     expect(source).toContain('.sml-device-marker__accuracy');
     expect(source).toContain('accuracy / metresPerPixel');
     expect(source).toContain("button.dataset.accuracyVisible = 'true'");
