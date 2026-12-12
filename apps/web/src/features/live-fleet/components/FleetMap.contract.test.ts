@@ -22,12 +22,31 @@ describe('GEV 2D basemap contract', () => {
   it('uses truthful point clustering before revealing individual devices at regional zoom', () => {
     expect(source).toContain("sourceId = 'lf-operational-devices'");
     expect(source).toContain('cluster: true');
-    expect(source).toContain('clusterRadius: 30');
-    expect(source).toContain('clusterMaxZoom: 7');
+    expect(source).toContain('clusterRadius: 40');
+    expect(source).toContain('clusterMaxZoom: 8');
     expect(source).toContain("getClusterExpansionZoom(clusterId)");
     expect(source).toContain("item.id");
-    expect(source).toContain("map.getZoom() <= 8.2 ? 'none' : ''");
+    expect(source).toContain("zoom <= 8.2 ? 'none' : ''");
     expect(source).toContain("source.setData({ type: 'FeatureCollection', features })");
+  });
+
+
+  it('separates vehicle and Guardian counts and crossfades overview markers by zoom', () => {
+    expect(source).toContain("guardian_count: ['+', ['case', ['==', ['get', 'kind'], 'guardian'], 1, 0]]");
+    expect(source).toContain("vehicle_count: ['+', ['case', ['==', ['get', 'kind'], 'vehicle'], 1, 0]]");
+    expect(source).toContain("kind: item.kind");
+    expect(source).toContain('const markerOpacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))');
+    expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 8.2, 0.98, 9.05, 0]");
+  });
+
+  it('limits marker density work to completed zoom gestures and batches GeoJSON updates', () => {
+    expect(source).toContain("map.on('zoomend', refreshDensity)");
+    expect(source).not.toContain("map.on('zoom', refreshDensity)");
+    expect(source).toContain('requestAnimationFrame(() => {');
+    expect(source).toContain('el.dataset.renderSignature !== signature');
+    expect(source).toContain('if (currentPosition.lng !== v.lng || currentPosition.lat !== v.lat)');
+    expect(source).not.toContain("setPaintProperty('rz-glow'");
+    expect(source).not.toContain('const animate = (time: number)');
   });
 
   it('uses the zoom-resilient shared vector basemap and caps Esri satellite tiles', () => {
