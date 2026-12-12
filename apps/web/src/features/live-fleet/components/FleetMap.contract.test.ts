@@ -25,6 +25,18 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('[vehicles, selectedId, mapReady, viewportRevision]');
   });
 
+  it('publishes the visible unit IDs when the map moves or the filtered snapshot changes', () => {
+    expect(source).toContain('onVisibleVehiclesChange?: (vehicleIds: string[]) => void');
+    expect(source).toContain('visibleFleetVehicleIds(m, vehiclesRef.current)');
+    expect(source).toContain('onVisibleVehiclesChangeRef.current?.(visibleFleetVehicleIds(map, vehicles))');
+  });
+
+  it('supports an explicit fit-to-fleet request without refitting on every telemetry update', () => {
+    expect(source).toContain('fitToFleetRevision = 0');
+    expect(source).toContain('lastFitRevisionRef.current');
+    expect(source).toContain('fitFleetMapToVehicles(map, vehicles)');
+  });
+
   it('keeps stale GPS distinct from a live device heartbeat and exposes measured accuracy', () => {
     expect(source).toContain("accuracyMeters: v.accuracy_m");
     expect(source).toContain("latitude: v.lat");
