@@ -43,14 +43,17 @@ export function buildRegionalFleetSummaries(
 
     const latitude = vehicle.lat!
     const longitude = vehicle.lng!
-    const longitudeStep = cellDegrees / Math.max(0.3, Math.cos(latitude * Math.PI / 180))
     const row = Math.floor((latitude + 90) / cellDegrees)
+    const south = -90 + row * cellDegrees
+    const gridLatitude = south + cellDegrees / 2
+    // All positions in one latitude row share the same longitude width, so
+    // cell IDs and map bounds cannot drift based on insertion order.
+    const longitudeStep = cellDegrees / Math.max(0.3, Math.cos(gridLatitude * Math.PI / 180))
     const column = Math.floor((longitude + 180) / longitudeStep)
     const id = row + ':' + column
     let summary = buckets.get(id)
 
     if (!summary) {
-      const south = -90 + row * cellDegrees
       const west = -180 + column * longitudeStep
       const north = Math.min(90, south + cellDegrees)
       const east = Math.min(180, west + longitudeStep)
