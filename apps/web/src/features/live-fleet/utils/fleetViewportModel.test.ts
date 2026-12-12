@@ -83,6 +83,7 @@ describe('zoom-adaptive fleet regional summaries', () => {
     const start = performance.now()
     const summaries = buildRegionalFleetSummaries(units, 5)
     const elapsedMs = performance.now() - start
+    console.info('[GPS PERF] 25,000 device fixes → ' + summaries.length + ' regional cells in ' + elapsedMs.toFixed(1) + 'ms')
     expect(summaries.reduce((sum, area) => sum + area.total, 0)).toBe(25_000)
     expect(summaries.length).toBeGreaterThan(0)
     expect(elapsedMs).toBeLessThan(1500)
