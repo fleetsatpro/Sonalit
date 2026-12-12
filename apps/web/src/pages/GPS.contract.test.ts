@@ -78,6 +78,14 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('SAVE VIEW');
   });
 
+  it('saves and restores basemap and overlay configuration with each named workspace', () => {
+    expect(page).toContain('mapSettings?: FleetMapSettings');
+    expect(page).toContain('mapSettings,');
+    expect(page).toContain('const restoredMapSettings = workspace.mapSettings ?? DEFAULT_GPS_MAP_SETTINGS');
+    expect(page).toContain('mapSettingsRequest={mapSettingsRequest}');
+    expect(page).toContain('onMapSettingsChange={handleMapSettingsChange}');
+  });
+
   it('keeps expensive world-context enrichment opt-in on the GPS map', () => {
     expect(map).toContain('useState(false)');
   });
