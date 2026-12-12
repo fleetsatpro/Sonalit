@@ -36,9 +36,9 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('cameraRequest?:');
     expect(source).toContain('map.easeTo({');
     expect(source).toContain('focusBoundsRequest?:');
-    expect(source).toContain('targetZoom?: number');
-    expect(source).toContain('zoom: Math.max(map.getZoom(), Math.min(15, focusBoundsRequest.targetZoom!))');
     expect(source).toContain('map.fitBounds([[west, south], [east, north]]');
+    expect(source).toContain('maxZoom: 9.0');
+    expect(source).toContain('padding: { top: 72, right: 64, bottom: 96, left: 64 }');
   });
 
   it('exports and restores map mode, traffic and world-context settings', () => {
