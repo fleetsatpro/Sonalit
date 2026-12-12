@@ -21,7 +21,8 @@ describe('GEV 2D basemap contract', () => {
 
   it('limits detailed HTML markers to the visible map viewport', () => {
     expect(source).toContain('bounds.contains([v.lng, v.lat])');
-    expect(source).toContain('zoom > 9.05 ? vehicles.filter');
+    expect(source).toContain('zoom > 8.0 ? vehicles.filter');
+    expect(source).toContain("const opacity = '1'");
     expect(source).toContain('[vehicles, selectedId, mapReady, viewportRevision]');
   });
 
@@ -96,6 +97,8 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain("id: 'lf-operational-device-labels'");
     expect(source).toContain("'text-field': ['get', 'label']");
     expect(source).toContain("'text-font': ['Noto Sans Regular']");
+    expect(source).toContain('minzoom: 8.25');
+    expect(source).toContain("'circle-stroke-width': 2.2");
     expect(source).toContain('label: String(item.kind === \'guardian\'');
     expect(source).toContain('text-optional');
     expect(source).toContain('text-variable-anchor');
@@ -133,8 +136,9 @@ describe('GEV 2D basemap contract', () => {
     expect(markerSource).toContain("profile?: 'gps'");
     expect(markerSource).toContain("button.dataset.profile = options.profile ?? 'default'");
     expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell');
-    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 28 : 24) : (selected ? 13 : 10)");
-    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 38 : 33) : (selected ? 30 : 27)");
+    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 34 : 29) : (selected ? 13 : 10)");
+    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 44 : 38) : (selected ? 30 : 27)");
+    expect(markerSource).toContain("button.dataset.profile === 'gps' ? (selected ? 26 : 20) : (selected ? 9 : 7)");
     expect(markerSource).toContain('.sml-device-marker[data-state="moving"] .sml-device-marker__ring');
     expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-state="moving"] .sml-device-marker__ring');
   });

@@ -1266,9 +1266,9 @@ export default function FleetMap({
             'idle', '#e0b85b',
             '#8ea0b7',
           ],
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3.1, 5, 4.8, 8.2, 7.2, 11, 8.2],
-          'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'guardian'], '#e1fff3', '#f7fbff'],
-          'circle-stroke-width': 1.7,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3.4, 5, 5.4, 8, 7.8, 11, 9],
+          'circle-stroke-color': '#f7fbff',
+          'circle-stroke-width': 2.2,
           'circle-opacity': 0.98,
         },
       })
@@ -1292,12 +1292,12 @@ export default function FleetMap({
         id: labelLayer,
         type: 'symbol',
         source: sourceId,
-        minzoom: 10.6,
+        minzoom: 8.25,
         filter: ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'label'], '']],
         layout: {
           'text-field': ['get', 'label'],
           'text-font': ['Noto Sans Regular'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 10.6, 9, 15, 12],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 8.25, 9, 12, 11, 15, 12],
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
           'text-radial-offset': 0.78,
           'text-justify': 'auto',
@@ -1311,7 +1311,7 @@ export default function FleetMap({
           'text-halo-color': 'rgba(4, 11, 20, 0.98)',
           'text-halo-width': 1.5,
           'text-halo-blur': 0.25,
-          'text-opacity': ['interpolate', ['linear'], ['zoom'], 10.6, 0, 11.2, 1],
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 8.25, 0.25, 8.8, 1],
         },
       })
     }
@@ -1319,7 +1319,7 @@ export default function FleetMap({
     const deviceSource = map.getSource(sourceId) as maplibregl.GeoJSONSource
     const syncOverviewMode = () => {
       const zoom = map.getZoom()
-      const overview = zoom <= 9.05
+      const overview = zoom <= 8.0
       const clusterVisibility = overview ? 'visible' : 'none'
       for (const layer of [clusterLayer, clusterCountLayer]) {
         if (map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== clusterVisibility) {
@@ -1331,10 +1331,10 @@ export default function FleetMap({
       if (map.getLayer(pointLayer) && map.getLayoutProperty(pointLayer, 'visibility') !== 'visible') {
         map.setLayoutProperty(pointLayer, 'visibility', 'visible')
       }
-      const markerOpacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))
+      const markerOpacity = '1'
       for (const marker of markersRef.current.values()) {
         const element = marker.getElement() as HTMLElement
-        element.style.display = zoom <= 8.2 ? 'none' : ''
+        element.style.display = zoom <= 8.0 ? 'none' : ''
         element.style.opacity = markerOpacity
       }
     }
@@ -1404,7 +1404,7 @@ export default function FleetMap({
     const map = mapRef.current; if (!map) return
     const zoom = map.getZoom()
     const bounds = map.getBounds()
-    const positioned = zoom > 9.05 ? vehicles.filter(v => v.lat != null && v.lng != null &&
+    const positioned = zoom > 8.0 ? vehicles.filter(v => v.lat != null && v.lng != null &&
       Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
       v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180 &&
       bounds.contains([v.lng, v.lat])) : []
@@ -1428,7 +1428,7 @@ export default function FleetMap({
         options.heading ?? '', options.accuracyMeters ?? '', options.latitude ?? '',
         options.selected ? 'selected' : 'unselected', options.title,
       ].join('\u001f')
-      const opacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))
+      const opacity = '1'
       if (existing) {
         const currentPosition = existing.getLngLat()
         if (currentPosition.lng !== v.lng || currentPosition.lat !== v.lat) {
@@ -1439,13 +1439,13 @@ export default function FleetMap({
           updateOperationalDeviceMarker(el, options)
           el.dataset.renderSignature = signature
         }
-        el.style.display = zoom <= 8.2 ? 'none' : ''
+        el.style.display = zoom <= 8.0 ? 'none' : ''
         el.style.opacity = opacity
         el.style.zIndex = zFor(markerPriority)
       } else {
         const el = createOperationalDeviceMarker(options)
         el.dataset.renderSignature = signature
-        el.style.display = zoom <= 8.2 ? 'none' : ''
+        el.style.display = zoom <= 8.0 ? 'none' : ''
         el.style.opacity = opacity
         el.style.zIndex = zFor(markerPriority)
         el.addEventListener('click', event => {
