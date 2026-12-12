@@ -127,6 +127,21 @@ test.describe('GPS page — rendering', () => {
     await expect(page.getByRole('button', { name: /FIT FLEET/ })).toBeVisible();
   });
 
+  test('captures the desktop and tablet command surface for visual review', async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 5 }));
+    });
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.goto('/gps');
+    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('group', { name: 'Saved operational workspaces' })).toBeVisible();
+    await testInfo.attach('gps-command-desktop', { body: await page.screenshot(), contentType: 'image/png' });
+
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(page.getByRole('group', { name: 'GPS workspace view' })).toBeVisible();
+    await testInfo.attach('gps-command-tablet', { body: await page.screenshot(), contentType: 'image/png' });
+  });
+
   test('saves, restores and deletes a named GPS operational workspace', async ({ page }) => {
     await page.goto('/gps');
     await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
