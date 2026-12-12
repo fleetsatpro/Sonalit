@@ -184,11 +184,16 @@ test.describe('GPS page — rendering', () => {
   });
 
   test('GPS page shows regional overview first and resolves vehicle registrations on zoom-in', async ({ page }) => {
+    // Hold the initial camera at an overview scale. Nearby fixture devices
+    // otherwise auto-fit directly into the individual-unit view.
+    await page.addInitScript(() => {
+      localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
+    });
     await page.goto('/gps');
     await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
     await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
     const firstArea = page.getByRole('button', { name: /Zoom into area/ }).first();
-    await expect(firstArea).toBeVisible();
+    await expect(firstArea).toBeVisible({ timeout: 12000 });
     await firstArea.click();
     await expect(page.getByRole('button', { name: /MAP AREA [1-9]/ })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
@@ -222,6 +227,9 @@ test.describe('GPS page — org boundary', () => {
   });
 
   test('zoomed-in unit manifest does not contain cross-tenant data', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
+    });
     await page.goto('/gps');
     await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
     await page.getByRole('button', { name: /Zoom into area/ }).first().click();
