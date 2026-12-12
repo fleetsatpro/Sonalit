@@ -101,7 +101,7 @@ export default function GPS() {
   const [mapSettings, setMapSettings] = useState<FleetMapSettings>(DEFAULT_GPS_MAP_SETTINGS)
   const [mapSettingsRequest, setMapSettingsRequest] = useState<{ settings: FleetMapSettings; revision: number } | null>(null)
   const [cameraRequest, setCameraRequest] = useState<{ center: [number, number]; zoom: number; revision: number } | null>(null)
-  const [focusBoundsRequest, setFocusBoundsRequest] = useState<{ bounds: [[number, number], [number, number]]; revision: number } | null>(null)
+  const [focusBoundsRequest, setFocusBoundsRequest] = useState<{ bounds: [[number, number], [number, number]]; revision: number; targetZoom?: number } | null>(null)
   const [savedWorkspaces, setSavedWorkspaces] = useState<SavedGpsWorkspace[]>(readSavedGpsWorkspaces)
   const [workspaceDraft, setWorkspaceDraft] = useState('')
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
@@ -183,7 +183,7 @@ export default function GPS() {
   }, [selectedWorkspaceId])
 
   const handleZoomToRegion = useCallback((bounds: FleetRegionSummary['bounds']) => {
-    setFocusBoundsRequest(current => ({ bounds, revision: (current?.revision ?? 0) + 1 }))
+    setFocusBoundsRequest(current => ({ bounds, targetZoom: 9.4, revision: (current?.revision ?? 0) + 1 }))
   }, [])
   const handleFitFleet = useCallback(() => {
     setStatusFilter('all')
