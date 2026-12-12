@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Crosshair, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
+import { calculateFixedVirtualWindow } from '../utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../utils/fleetViewportModel.js'
 
 const STATUS_COLOR: Record<LiveStatus, string> = {
@@ -69,9 +70,23 @@ function ConvoySection({ group, selectedId, onSelect }: {
   group: ConvoyGroup; selectedId: string | null; onSelect: (vehicle: LiveVehicle) => void
 }) {
   const [open, setOpen] = useState(true)
-  const hasSos = group.vehicles.some(vehicle => vehicle.status === 'sos')
-  const moving = group.vehicles.filter(vehicle => vehicle.status === 'move').length
+  const [scrollTop, setScrollTop] = useState(0)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const hasSos = useMemo(() => group.vehicles.some(vehicle => vehicle.status === 'sos'), [group.vehicles])
+  const moving = useMemo(() => group.vehicles.reduce((count, vehicle) => count + (vehicle.status === 'move' ? 1 : 0), 0), [group.vehicles])
   const isOfficerGroup = group.id === '__guardian'
+  const virtualized = group.vehicles.length > 80
+  const virtualWindow = calculateFixedVirtualWindow(group.vehicles.length, scrollTop)
+  useEffect(() => {
+    if (!virtualized || !selectedId || !rowsRef.current) return
+    const selectedIndex = group.vehicles.findIndex(vehicle => vehicle.id === selectedId)
+    if (selectedIndex < 0) return
+    const rowTop = selectedIndex * 80
+    const viewport = rowsRef.current
+    if (rowTop < viewport.scrollTop || rowTop + 80 > viewport.scrollTop + 480) {
+      viewport.scrollTop = Math.max(0, rowTop - 160)
+    }
+  }, [group.vehicles, selectedId, virtualized])
 
   return (
     <section className="gps-convoy-group">
@@ -99,8 +114,27 @@ function ConvoySection({ group, selectedId, onSelect }: {
         <ChevronDown className="gps-convoy-group__chevron" size={15} aria-hidden="true" />
       </button>
       {open && (
-        <div className="gps-convoy-group__rows">
-          {group.vehicles.map(vehicle => (
+        <div
+          className="gps-convoy-group__rows"
+          data-virtualized={virtualized}
+          ref={virtualized ? rowsRef : undefined}
+          onScroll={virtualized ? event => setScrollTop(event.currentTarget.scrollTop) : undefined}
+          aria-label={group.name + ' unit manifest'}
+        >
+          {virtualized ? (
+            <div className="gps-convoy-group__virtual-spacer" style={{ height: virtualWindow.totalHeight }}>
+              <div className="gps-convoy-group__virtual-window" style={{ top: virtualWindow.offset }}>
+                {group.vehicles.slice(virtualWindow.start, virtualWindow.end).map(vehicle => (
+                  <VehicleRow
+                    key={vehicle.id}
+                    vehicle={vehicle}
+                    selected={selectedId === vehicle.id}
+                    onSelect={() => onSelect(vehicle)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : group.vehicles.map(vehicle => (
             <VehicleRow
               key={vehicle.id}
               vehicle={vehicle}
