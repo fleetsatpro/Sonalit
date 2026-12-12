@@ -1140,27 +1140,32 @@ export default function FleetMap({
     return () => { map.off('zoomend', refreshDensity) }
   }, [mapReady])
 
-  // fly to selected (one-shot, when selection changes)
+  // Fly to a selected unit once the map style is ready; selection can happen
+  // from the manifest before MapLibre has completed its first style load.
   useEffect(() => {
-    const map = mapRef.current; if (!map || !selectedId) return
+    const map = mapRef.current
+    if (!map || !mapReady || !selectedId) return
     const v = vehicles.find(x => x.id === selectedId)
-    if (v?.lat != null) map.flyTo({ center: [v.lng!, v.lat!], zoom: Math.max(map.getZoom(), 9), duration: 700 })
+    if (v?.lat == null || v.lng == null || !Number.isFinite(v.lat) || !Number.isFinite(v.lng) ||
+      v.lat < -90 || v.lat > 90 || v.lng < -180 || v.lng > 180) return
+    map.flyTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 9), duration: 700 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId])
+  }, [selectedId, mapReady])
 
   // Follow only when the tracked unit itself has materially moved. Other
   // devices updating must not repeatedly animate the user's map camera.
   const lastTrackedPositionRef = useRef<{ id: string; lat: number; lng: number } | null>(null)
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !trackedId) { lastTrackedPositionRef.current = null; return }
+    if (!trackedId) { lastTrackedPositionRef.current = null; return }
+    if (!map || !mapReady) return
     const v = vehicles.find(x => x.id === trackedId)
     if (v?.lat == null || v.lng == null || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return
     const previous = lastTrackedPositionRef.current
     if (previous?.id === v.id && distanceMeters(previous.lat, previous.lng, v.lat, v.lng) < 8) return
     lastTrackedPositionRef.current = { id: v.id, lat: v.lat, lng: v.lng }
     map.easeTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 12), duration: 260 })
-  }, [trackedId, vehicles])
+  }, [trackedId, vehicles, mapReady])
 
   // keyframes
   useEffect(() => {
