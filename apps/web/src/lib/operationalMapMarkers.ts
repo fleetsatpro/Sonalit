@@ -79,6 +79,15 @@ function injectStyles(): void {
     .sml-device-marker[data-density="overview"]:hover .sml-device-marker__label,.sml-device-marker[data-density="overview"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-density="regional"]:hover .sml-device-marker__label,.sml-device-marker[data-density="regional"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
 
     .sml-device-marker[data-profile="gps"] .sml-device-marker__label{opacity:0;visibility:hidden;transform:translateY(-50%) translateX(-4px)}
+    .sml-device-marker[data-profile="gps"]{width:50px;height:50px}
+    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell{border-radius:9px;box-shadow:0 3px 9px rgba(0,0,0,.55),0 0 0 2px rgba(7,17,29,.88)}
+    .sml-device-marker[data-profile="gps"][data-density="full"] .sml-device-marker__icon-shell{border-radius:11px;box-shadow:0 5px 14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.17)}
+    .sml-device-marker[data-profile="gps"] .sml-device-marker__ring{animation:none!important}
+    .sml-device-marker[data-profile="gps"][data-state="sos"] .sml-device-marker__ring,.sml-device-marker[data-profile="gps"][data-state="alert"] .sml-device-marker__ring{animation:none!important;opacity:.9}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{padding:6px 9px;border-radius:7px;border-color:rgba(157,190,218,.3);background:rgba(7,17,29,.96);box-shadow:0 5px 14px rgba(0,0,0,.42)}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:10px}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:8px}
+
     .sml-device-marker[data-profile="gps"]:hover .sml-device-marker__label,.sml-device-marker[data-profile="gps"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-profile="gps"][data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
     .sml-device-marker[data-selected="true"] .sml-device-marker__icon-shell{box-shadow:0 0 0 3px rgba(255,255,255,.22),0 0 0 5px color-mix(in srgb,var(--sml-accent) 45%,transparent),0 0 18px color-mix(in srgb,var(--sml-accent) 44%,transparent)}
     .sml-device-marker__icon-shell:before{content:"";position:absolute;inset:3px;border:1px solid color-mix(in srgb,var(--sml-accent) 24%,transparent);border-radius:7px}
@@ -147,6 +156,7 @@ export function updateOperationalDeviceMarker(button: HTMLButtonElement, options
   button.dataset.freshness = freshness;
   button.dataset.headingAvailable = Number.isFinite(heading) ? 'true' : 'false';
   button.dataset.selected = options.selected ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(Number(options.zoom)) && Number(options.zoom) >= 13.4 ? 'true' : 'false';
   button.dataset.accuracyMeters = Number.isFinite(Number(options.accuracyMeters)) && Number(options.accuracyMeters) >= 0 ? String(Number(options.accuracyMeters)) : '';
   button.dataset.latitude = Number.isFinite(Number(options.latitude)) ? String(Number(options.latitude)) : '';
   button.style.setProperty('--sml-accent', status.color);
@@ -166,13 +176,14 @@ export function setOperationalMarkerDensity(button: HTMLButtonElement, zoom: num
   const density = zoom < 7.2 ? 'overview' : zoom < 11.2 ? 'regional' : 'full';
   button.dataset.density = density;
   button.dataset.selected = selected ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(zoom) && zoom >= 13.4 ? 'true' : 'false';
   // At continent/country scale, show a true point, not a miniature vehicle
   // illustration whose screen footprint can imply a false location.
   const markerSize = density === 'overview'
-    ? (selected ? 9 : 7)
+    ? (selected ? 12 : 9)
     : density === 'regional'
-      ? button.dataset.profile === 'gps' ? (selected ? 19 : 16) : (selected ? 13 : 10)
-      : (selected ? 30 : 27);
+      ? button.dataset.profile === 'gps' ? (selected ? 28 : 24) : (selected ? 13 : 10)
+      : button.dataset.profile === 'gps' ? (selected ? 38 : 33) : (selected ? 30 : 27);
   button.style.setProperty('--sml-marker-size', markerSize + 'px');
   button.style.setProperty('--sml-marker-label-left', (21 + markerSize / 2 + 6) + 'px');
   button.style.setProperty('--sml-bearing-origin', (markerSize / 2 + 7) + 'px');
