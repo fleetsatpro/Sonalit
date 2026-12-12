@@ -124,7 +124,7 @@ test.describe('GPS page — rendering', () => {
     await page.goto('/gps');
     await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
     await expect(page.getByRole('group', { name: 'Saved operational workspaces' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /FIT FLEET/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Clear filters and show the whole fleet/ })).toBeVisible();
   });
 
   test('captures the desktop and tablet command surface for visual review', async ({ page }, testInfo) => {
@@ -179,10 +179,14 @@ test.describe('GPS page — rendering', () => {
     await expect(page.getByRole('button', { name: 'LOAD' })).toBeDisabled();
   });
 
-  test('GPS page renders vehicle registrations', async ({ page }) => {
+  test('GPS page shows regional overview first and resolves vehicle registrations on zoom-in', async ({ page }) => {
     await page.goto('/gps');
-    // At least one vehicle registration should be visible
-    await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
+    const firstArea = page.getByRole('button', { name: /Zoom into area/ }).first();
+    await expect(firstArea).toBeVisible();
+    await firstArea.click();
+    await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('unauthenticated user is redirected to /login from /gps', async ({ page }) => {
@@ -212,10 +216,12 @@ test.describe('GPS page — org boundary', () => {
     expect(orgId).toBe(ORG_ID);
   });
 
-  test('mocked vehicle list does not contain cross-tenant data', async ({ page }) => {
+  test('zoomed-in unit manifest does not contain cross-tenant data', async ({ page }) => {
     await page.goto('/gps');
-    await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 8000 });
-    // Cross-org vehicle must not appear
+    await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
+    await page.getByRole('button', { name: /Zoom into area/ }).first().click();
+    await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
+    // Cross-org vehicle must not appear after resolving the regional card.
     await expect(page.getByText('CROSS-ORG')).not.toBeVisible();
   });
 });
