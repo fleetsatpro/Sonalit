@@ -117,3 +117,29 @@ export function selectDetailedGpsMarkerCandidates(
     .slice(0, boundedLimit)
     .map(item => item.vehicle)
 }
+
+
+export interface FixedVirtualWindow {
+  start: number
+  end: number
+  offset: number
+  totalHeight: number
+}
+
+/** Fixed-row windowing for large manifest groups; mounts only visible rows plus overscan. */
+export function calculateFixedVirtualWindow(
+  total: number,
+  scrollTop: number,
+  rowHeight = 80,
+  viewportHeight = 480,
+  overscan = 5,
+): FixedVirtualWindow {
+  const safeTotal = Math.max(0, Math.floor(Number.isFinite(total) ? total : 0))
+  const safeRowHeight = Math.max(1, Number.isFinite(rowHeight) ? rowHeight : 80)
+  const safeViewportHeight = Math.max(safeRowHeight, Number.isFinite(viewportHeight) ? viewportHeight : 480)
+  const safeOverscan = Math.max(0, Math.floor(Number.isFinite(overscan) ? overscan : 5))
+  const firstVisible = Math.floor(Math.max(0, Number.isFinite(scrollTop) ? scrollTop : 0) / safeRowHeight)
+  const start = Math.max(0, firstVisible - safeOverscan)
+  const end = Math.min(safeTotal, start + Math.ceil(safeViewportHeight / safeRowHeight) + safeOverscan * 2)
+  return { start, end, offset: start * safeRowHeight, totalHeight: safeTotal * safeRowHeight }
+}
