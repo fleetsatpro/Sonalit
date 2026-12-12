@@ -33,11 +33,11 @@ export default function GPS() {
     isInitialLoading, isDegraded,
   } = useLiveFleet()
   const isMobile = useIsMobile()
-
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [trackedId, setTrackedId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(true)
   const [statusFilter, setStatusFilter] = useState<'all' | LiveStatus>('all')
+  const [search, setSearch] = useState('')
   const [mobileTab, setMobileTab] = useState<'map' | 'list'>('map')
 
   const allVehicles = useMemo(() => groups.flatMap(group => group.vehicles), [groups])
@@ -45,29 +45,51 @@ export default function GPS() {
     () => selectedId ? allVehicles.find(vehicle => vehicle.id === selectedId) ?? null : null,
     [allVehicles, selectedId],
   )
-  const positionedCount = useMemo(
-    () => allVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
-    [allVehicles],
-  )
-  const noFixCount = allVehicles.length - positionedCount
-
-  const filteredGroups = useMemo(() => {
+  const statusGroups = useMemo(() => {
     if (statusFilter === 'all') return groups
     return groups
       .map(group => ({ ...group, vehicles: group.vehicles.filter(vehicle => vehicle.status === statusFilter) }))
       .filter(group => group.vehicles.length > 0)
   }, [groups, statusFilter])
 
-  const handleSelect = (vehicle: LiveVehicle) => {
-    setSelectedId(current => current === vehicle.id ? null : vehicle.id)
-  }
+  // Search and status are a single operational query shared by the manifest and map.
+  const visibleGroups = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return statusGroups
+    return statusGroups
+      .map(group => ({
+        ...group,
+        vehicles: group.vehicles.filter(vehicle => [
+          vehicle.registration, vehicle.officer_name ?? '', vehicle.convoy_name ?? '', group.name,
+        ].some(value => value.toLowerCase().includes(query))),
+      }))
+      .filter(group => group.vehicles.length > 0)
+  }, [statusGroups, search])
+  const visibleVehicles = useMemo(() => visibleGroups.flatMap(group => group.vehicles), [visibleGroups])
 
+  const positionedCount = useMemo(
+    () => allVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
+    [allVehicles],
+  )
+  const noFixCount = allVehicles.length - positionedCount
+  const visiblePositionedCount = useMemo(
+    () => visibleVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
+    [visibleVehicles],
+  )
+  const visibleNoFixCount = visibleVehicles.length - visiblePositionedCount
+
+  useEffect(() => {
+    const visibleIds = new Set(visibleVehicles.map(vehicle => vehicle.id))
+    if (selectedId && !visibleIds.has(selectedId)) setSelectedId(null)
+    if (trackedId && !visibleIds.has(trackedId)) setTrackedId(null)
+  }, [visibleVehicles, selectedId, trackedId])
+
+  const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
   const syncLabel = gpsLastSyncAt
     ? new Date(gpsLastSyncAt).toLocaleTimeString('en-GB', {
       timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit', second: '2-digit',
     }) + ' EAT'
     : 'Awaiting first sync'
-
   const feedState = gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
   const feedLabel = gpsError
     ? 'GPS FEED DEGRADED'
@@ -77,129 +99,101 @@ export default function GPS() {
   const issueText = gpsError
     ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
     : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
+  const metrics = [
+    { label: 'FLEET UNITS', value: counts.all, note: counts.officers + ' field officers', tone: 'neutral' },
+    { label: 'MOVING', value: counts.move, note: 'Reported in motion', tone: 'positive' },
+    { label: 'STATIONARY', value: counts.idle + counts.stop, note: 'Idle or stopped', tone: 'amber' },
+    { label: 'ACTIVE SOS', value: counts.sos, note: counts.sos > 0 ? 'Requires attention' : 'No active emergency', tone: 'critical' },
+  ]
 
   return (
     <section className="gps-console" aria-label="Sonalit live fleet tracking">
       <header className="gps-console__header">
         <div className="gps-console__identity">
-          <div className="gps-console__mark" aria-hidden="true">
-            <MapPin size={19} strokeWidth={1.8} />
-          </div>
-          <div>
-            <span className="gps-console__eyebrow">SONALIT / OPERATIONS</span>
-            <h1 className="gps-console__title">Fleet tracking</h1>
-            <p className="gps-console__subtitle">Position picture · East Africa time</p>
+          <div className="gps-console__mark" aria-hidden="true"><MapPin size={20} strokeWidth={1.9} /></div>
+          <div className="gps-console__heading-copy">
+            <span className="gps-console__eyebrow">SONALIT <i /> FIELD OPERATIONS</span>
+            <h1 className="gps-console__title">Fleet command</h1>
+            <p className="gps-console__subtitle">Live position picture across vehicles and Guardian field units</p>
           </div>
         </div>
-
         <div className="gps-console__actions">
           <div className="gps-console__feed" data-state={feedState} role="status" aria-live="polite">
             <span className="gps-console__feed-dot" aria-hidden="true" />
-            <span className="gps-console__feed-label">{feedLabel}</span>
-            <span className="gps-console__feed-time">{syncLabel}</span>
+            <span className="gps-console__feed-copy"><b>{feedLabel}</b><small>LAST GPS SYNC <strong>{syncLabel}</strong></small></span>
           </div>
           {counts.sos > 0 && (
             <div className="gps-console__alert-count" role="status" aria-label={counts.sos + ' active SOS alerts'}>
-              <ShieldAlert size={13} aria-hidden="true" />
-              {counts.sos} SOS ACTIVE
+              <ShieldAlert size={15} aria-hidden="true" /><strong>{counts.sos}</strong><span>ACTIVE SOS</span>
             </div>
           )}
           <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}
             disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
-            <RefreshCw size={12} aria-hidden="true" />
-            SYNC
+            <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'SYNCING' : 'REFRESH'}</span>
           </button>
           <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
-            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}>
-              <Map size={13} aria-hidden="true" /> MAP
-            </button>
-            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}>
-              <List size={13} aria-hidden="true" /> UNITS
-            </button>
+            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}><Map size={14} aria-hidden="true" /> MAP</button>
+            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}><List size={14} aria-hidden="true" /> UNITS</button>
           </div>
         </div>
       </header>
-
-      {isDegraded && (
+      <section className="gps-console__metrics" aria-label="Fleet status summary">
+        {metrics.map(metric => (
+          <div className="gps-console__metric" data-tone={metric.tone} key={metric.label}>
+            <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small>
+          </div>
+        ))}
+        <div className="gps-console__coverage">
+          <span className="gps-console__coverage-mark" aria-hidden="true"><Activity size={15} /></span>
+          <div><b>{positionedCount} <i>/</i> {allVehicles.length}</b><span>WITH VALID COORDINATES</span></div>
+          <div className="gps-console__coverage-track" aria-hidden="true">
+            <span style={{ width: (allVehicles.length ? positionedCount / allVehicles.length * 100 : 0) + '%' }} />
+          </div>
+          {noFixCount > 0 && <small>{noFixCount} without fix</small>}
+        </div>
+      </section>
+      {(gpsError || isDegraded || auxiliaryError) && (
         <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
-          {gpsError ? <AlertTriangle size={15} aria-hidden="true" /> : <Activity size={15} aria-hidden="true" />}
+          {gpsError ? <AlertTriangle size={16} aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
           <div className="gps-console__degraded-copy">
-            <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : 'SUPPORTING SERVICE DEGRADED'}</b>
-            <span>{issueText}</span>
+            <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : 'SUPPORTING SERVICE DEGRADED'}</b><span>{issueText}</span>
           </div>
         </div>
       )}
-
-      <div className="gps-console__status-wrap">
-        <StatusStrip
-          counts={counts}
-          active={statusFilter}
-          onFilter={setStatusFilter}
-        />
-      </div>
-
+      <div className="gps-console__status-wrap"><StatusStrip counts={counts} active={statusFilter} onFilter={setStatusFilter} /></div>
       <div className="gps-console__body">
-        <aside
-          className="gps-console__sidebar"
-          data-mobile-visible={isMobile && mobileTab === 'list' ? 'true' : 'false'}
-          aria-label="Fleet units"
-        >
-          <VehiclePanel
-            groups={filteredGroups}
-            selectedId={selectedId}
+        <aside className="gps-console__sidebar" data-mobile-visible={isMobile && mobileTab === 'list' ? 'true' : 'false'} aria-label="Fleet units">
+          <VehiclePanel groups={visibleGroups} selectedId={selectedId}
             collapsed={isMobile ? false : !panelOpen}
             onToggleCollapse={() => setPanelOpen(open => !open)}
-            onSelect={vehicle => {
-              handleSelect(vehicle)
-              if (isMobile) setMobileTab('map')
-            }}
-          />
+            onSelect={vehicle => { handleSelect(vehicle); if (isMobile) setMobileTab('map') }}
+            search={search} onSearchChange={setSearch} />
         </aside>
-
         <main className="gps-console__map-region" aria-label="Live operational map">
           <div className="gps-console__map">
-            <FleetMap
-              vehicles={allVehicles}
-              selectedId={selectedId}
-              onSelect={handleSelect}
-              trackedId={trackedId}
-            />
+            <FleetMap vehicles={visibleVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId} />
             <div className="gps-console__map-meta" aria-label="Map position coverage">
-              <div>
-                <span className="gps-console__map-meta-title">OPERATIONAL MAP</span>
-                <span className="gps-console__map-meta-sub">Recorded GPS fixes · stale status is retained</span>
+              <div className="gps-console__map-meta-copy">
+                <span className="gps-console__map-meta-title">LIVE POSITION MAP</span>
+                <span className="gps-console__map-meta-sub">Manifest and map filters are synchronised</span>
               </div>
               <span className="gps-console__map-meta-divider" aria-hidden="true" />
-              <div className="gps-console__map-meta-stat">
-                <b>{positionedCount}</b>
-                <span>POSITIONED</span>
-              </div>
+              <div className="gps-console__map-meta-stat"><b>{visiblePositionedCount}</b><span>ON MAP</span></div>
               <span className="gps-console__map-meta-divider" aria-hidden="true" />
-              <div className="gps-console__map-meta-stat">
-                <b>{noFixCount}</b>
-                <span>NO COORDINATE</span>
-              </div>
+              <div className="gps-console__map-meta-stat"><b>{visibleNoFixCount}</b><span>NO FIX</span></div>
             </div>
-            {noFixCount > 0 && (
+            {visibleNoFixCount > 0 && (
               <div className="gps-console__empty-state">
-                {noFixCount} {noFixCount === 1 ? 'UNIT HAS' : 'UNITS HAVE'} NO VALID COORDINATE · NOT PLACED ON MAP
+                {visibleNoFixCount} {visibleNoFixCount === 1 ? 'UNIT HAS' : 'UNITS HAVE'} NO VALID COORDINATE · NOT PLACED ON MAP
               </div>
             )}
-            <DetailCard
-              vehicle={selected}
-              onClose={() => setSelectedId(null)}
-              trackedId={trackedId}
-              onToggleTrack={vehicle => setTrackedId(current => current === vehicle.id ? null : vehicle.id)}
-            />
+            <DetailCard vehicle={selected} onClose={() => setSelectedId(null)} trackedId={trackedId}
+              onToggleTrack={vehicle => setTrackedId(current => current === vehicle.id ? null : vehicle.id)} />
           </div>
         </main>
-
         {isInitialLoading && (
           <div className="gps-console__loading">
-            <div className="gps-console__loading-chip">
-              <RefreshCw size={13} aria-hidden="true" />
-              LOADING CONFIRMED GPS POSITIONS
-            </div>
+            <div className="gps-console__loading-chip"><RefreshCw size={14} aria-hidden="true" /> LOADING CONFIRMED GPS POSITIONS</div>
           </div>
         )}
       </div>
