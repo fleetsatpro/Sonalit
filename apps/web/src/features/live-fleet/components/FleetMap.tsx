@@ -418,6 +418,8 @@ export default function FleetMap({
   onViewportChangeRef.current = onViewportChange
   const coordsRef = useRef<HTMLSpanElement>(null)
   const coordsModeRef = useRef<HTMLSpanElement>(null)
+  const [viewportRevision, setViewportRevision] = useState(0)
+  const initialFitDoneRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
   const [mapMode, setMapMode] = useState<'dark' | 'satellite' | 'earth' | 'latest'>('dark')
   const [trafficOn, setTrafficOn] = useState(false)
@@ -478,7 +480,22 @@ export default function FleetMap({
   // init map
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
-    const m = new maplibregl.Map({ container: containerRef.current, style: STREET_STYLE, center: [35.5, 1.2], zoom: 5, attributionControl: false, pixelRatio: spatialPixelRatio(), maxCanvasSize: [8192, 8192], canvasContextAttributes: spatialCanvasContextAttributes, transformRequest: trafficTransformRequest })
+    let savedView: { center: [number, number]; zoom: number } | null = null
+    try {
+      const raw = window.localStorage.getItem('sonalit:gps-map-view:v1')
+      if (raw) {
+        const parsed = JSON.parse(raw) as { center?: unknown; zoom?: unknown }
+        if (Array.isArray(parsed.center) && parsed.center.length === 2 &&
+          Number.isFinite(parsed.center[0]) && Number.isFinite(parsed.center[1]) &&
+          Number(parsed.center[0]) >= -180 && Number(parsed.center[0]) <= 180 &&
+          Number(parsed.center[1]) >= -90 && Number(parsed.center[1]) <= 90 &&
+          Number.isFinite(parsed.zoom)) {
+          savedView = { center: [Number(parsed.center[0]), Number(parsed.center[1])], zoom: Number(parsed.zoom) }
+        }
+      }
+    } catch { /* local storage can be unavailable; use the fleet fit */ }
+    if (savedView) initialFitDoneRef.current = true
+    const m = new maplibregl.Map({ container: containerRef.current, style: STREET_STYLE, center: savedView?.center ?? [37, -1.5], zoom: savedView?.zoom ?? 4.2, attributionControl: false, pixelRatio: spatialPixelRatio(), maxCanvasSize: [8192, 8192], canvasContextAttributes: spatialCanvasContextAttributes, transformRequest: trafficTransformRequest })
     bindDenseMapLabels(m);
     m.on('style.load', () => {
       setMapReady(true)
@@ -511,11 +528,44 @@ export default function FleetMap({
     }
     m.on('moveend', () => {
       setBbox(bboxFromMap(m))
+      setViewportRevision(revision => revision + 1)
+      const centre = m.getCenter()
+      try {
+        window.localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({
+          center: [centre.lng, centre.lat],
+          zoom: m.getZoom(),
+        }))
+      } catch { /* camera persistence is best-effort */ }
       syncWorldViewport()
     })
     mapRef.current = m
     return () => { m.remove(); mapRef.current = null; setMapReady(false) }
   }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || initialFitDoneRef.current) return
+    const positioned = vehicles.filter(v =>
+      v.lat != null && v.lng != null && Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
+      v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180)
+    if (!positioned.length) return
+    initialFitDoneRef.current = true
+    if (positioned.length === 1) {
+      const unit = positioned[0]!
+      map.flyTo({ center: [unit.lng!, unit.lat!], zoom: Math.max(10, map.getZoom()), duration: 650 })
+      return
+    }
+    const longitudes = positioned.map(v => v.lng!)
+    const latitudes = positioned.map(v => v.lat!)
+    const west = Math.min(...longitudes), east = Math.max(...longitudes)
+    const south = Math.min(...latitudes), north = Math.max(...latitudes)
+    const longitudePad = east - west < 0.001 ? 0.001 : 0
+    const latitudePad = north - south < 0.001 ? 0.001 : 0
+    map.fitBounds(
+      [[west - longitudePad, south - latitudePad], [east + longitudePad, north + latitudePad]],
+      { padding: { top: 110, right: 110, bottom: 150, left: 110 }, maxZoom: 8.5, duration: 650 },
+    )
+  }, [mapReady, vehicles])
 
   const reconCentre = worldViewport
     ? { latitude: worldViewport.latitude, longitude: worldViewport.longitude }
@@ -1074,9 +1124,12 @@ export default function FleetMap({
   // sync vehicle markers
   useEffect(() => {
     const map = mapRef.current; if (!map) return
-    const positioned = vehicles.filter(v => v.lat != null && v.lng != null &&
+    const zoom = map.getZoom()
+    const bounds = map.getBounds()
+    const positioned = zoom > 9.05 ? vehicles.filter(v => v.lat != null && v.lng != null &&
       Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
-      v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180)
+      v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180 &&
+      bounds.contains([v.lng, v.lat])) : []
     const ids = new Set(positioned.map(v => v.id))
     for (const [id, marker] of markersRef.current) {
       if (!ids.has(id)) { marker.remove(); markersRef.current.delete(id) }
@@ -1086,7 +1139,6 @@ export default function FleetMap({
     // row, and if it renders on top the operator sees (and taps) OFFLINE while
     // the online marker hides underneath.
     const zFor = (s: string) => (s === 'sos' ? '40' : s === 'move' ? '30' : s === 'offline' ? '10' : '20')
-    const zoom = map.getZoom()
     for (const v of positioned) {
       const selected = v.id === selectedId
       const options = markerOptions(v, selected, zoom)
@@ -1126,7 +1178,7 @@ export default function FleetMap({
         markersRef.current.set(v.id, marker)
       }
     }
-  }, [vehicles, selectedId])
+  }, [vehicles, selectedId, mapReady, viewportRevision]
 
   useEffect(() => {
     const map = mapRef.current
