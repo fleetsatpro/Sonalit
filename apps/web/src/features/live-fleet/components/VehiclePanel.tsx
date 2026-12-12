@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
@@ -119,22 +119,11 @@ interface Props {
   collapsed: boolean
   onToggleCollapse: () => void
   onSelect: (vehicle: LiveVehicle) => void
+  search: string
+  onSearchChange: (value: string) => void
 }
 
-export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect }: Props) {
-  const [search, setSearch] = useState('')
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) return groups
-    return groups
-      .map(group => ({
-        ...group,
-        vehicles: group.vehicles.filter(vehicle => [
-          vehicle.registration, vehicle.officer_name ?? '', vehicle.convoy_name ?? '', group.name,
-        ].some(value => value.toLowerCase().includes(query))),
-      }))
-      .filter(group => group.vehicles.length > 0)
-  }, [groups, search])
+export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange }: Props) {
 
   return (
     <div className="gps-vehicle-panel" data-collapsed={collapsed}>
@@ -155,21 +144,21 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
         <Search size={14} aria-hidden="true" />
         <input
           value={search}
-          onChange={event => setSearch(event.target.value)}
+          onChange={event => onSearchChange(event.target.value)}
           placeholder="Search registration, officer, convoy"
           aria-label="Search operational units"
         />
-        {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search">×</button>}
+        {search && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search">×</button>}
       </div>
 
       <div className="gps-vehicle-panel__list">
-        {filtered.length === 0 ? (
+        {groups.length === 0 ? (
           <div className="gps-vehicle-panel__empty">
             <Search size={19} aria-hidden="true" />
             <strong>No matching units</strong>
             <span>Try a different registration, officer or convoy.</span>
           </div>
-        ) : filtered.map(group => (
+        ) : groups.map(group => (
           <ConvoySection key={group.id} group={group} selectedId={selectedId} onSelect={onSelect} />
         ))}
       </div>
