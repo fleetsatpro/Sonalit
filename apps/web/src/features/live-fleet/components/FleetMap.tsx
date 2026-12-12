@@ -1178,7 +1178,7 @@ export default function FleetMap({
         markersRef.current.set(v.id, marker)
       }
     }
-  }, [vehicles, selectedId, mapReady, viewportRevision]
+  }, [vehicles, selectedId, mapReady, viewportRevision])
 
   useEffect(() => {
     const map = mapRef.current
