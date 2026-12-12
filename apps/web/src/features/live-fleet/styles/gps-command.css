@@ -276,3 +276,73 @@
 .gps-console__feed[data-state="warning"] .gps-console__feed-dot{background:#e6b45e;box-shadow:0 0 0 4px rgba(230,180,94,.14)}
 .gps-console__feed[data-state="error"] .gps-console__feed-dot{background:#ff697a;box-shadow:0 0 0 4px rgba(255,105,122,.15)}
 .gps-console__degraded[data-state="warning"]{border-bottom-color:rgba(230,180,94,.18);background:linear-gradient(90deg,rgba(230,180,94,.085),rgba(230,180,94,.025))}
+
+
+/* Final legibility pass: reduce micro-labels and foreground operator decisions. */
+.gps-console__title{font-size:24px;letter-spacing:-.05em}
+.gps-console__subtitle{font-size:12px}
+.gps-console__eyebrow{font-size:9px;letter-spacing:.13em}
+.gps-console__feed-copy>b{font-size:10px;letter-spacing:.045em}
+.gps-console__feed-copy>small{font-size:9px;letter-spacing:.025em}
+.gps-console__retry,.gps-console__fit{font-size:9px}
+.gps-console__metric>span{font-size:9px;letter-spacing:.075em}
+.gps-console__metric>strong{font-size:25px}
+.gps-console__metric>small{font-size:10px}
+.gps-console__coverage>div:nth-child(2)>b{font-size:16px}
+.gps-console__coverage>div:nth-child(2)>span{font-size:8px;letter-spacing:.045em}
+.gps-status-strip__label{font-size:9px;letter-spacing:.09em}
+.gps-status-filter{min-height:35px;padding:0 12px}
+.gps-status-filter strong{font-size:13px}
+.gps-status-filter>span:last-child{font:700 9px/1 Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:.015em}
+.gps-vehicle-panel__eyebrow{font-size:9px;letter-spacing:.11em}
+.gps-vehicle-panel__header strong{font-size:16px}
+.gps-vehicle-panel__search input{font-size:13px}
+.gps-convoy-group__heading{min-height:64px}
+.gps-convoy-group__copy strong{font-size:12px}
+.gps-convoy-group__copy small{font-size:10px}
+.gps-convoy-group__counts>span{font-size:10px}
+.gps-vehicle-row{min-height:80px}
+.gps-vehicle-row__identity strong{font-size:13px}
+.gps-vehicle-row__type{font-size:9px;letter-spacing:.025em}
+.gps-vehicle-row__state{font-size:9px}
+.gps-vehicle-row__position{font-size:10px}
+.gps-vehicle-row__telemetry strong{font-size:16px}
+.gps-vehicle-row__telemetry>span{font-size:10px}
+.gps-console__map-meta-title{font-size:11px;letter-spacing:.07em}
+.gps-console__map-meta-sub{font-size:10px}
+.gps-console__map-meta-stat b{font-size:18px}
+.gps-console__map-meta-stat span{font-size:8px;letter-spacing:.06em}
+.gps-console__degraded-copy b{font-size:10px}
+.gps-console__degraded-copy span{font-size:11px}
+.gps-console .fleet-map-control-group__label{font-size:8px!important}
+.gps-console .fleet-map-control__copy strong{font-size:10px!important}
+.gps-console .fleet-map-control__copy small{font-size:8px!important}
+.gps-console .fleet-map-coordinate__value{font-size:10px!important}
+.gps-vehicle-panel__scope{font-size:8px}
+@media(max-width:1023px){
+  .gps-console__title{font-size:22px}
+  .gps-console__metric>strong{font-size:21px}
+  .gps-console__metric>span{font-size:8px}
+  .gps-console__metric>small{font-size:8px}
+  .gps-status-filter{min-height:34px}
+}
+@media(max-width:680px){
+  .gps-console__title{font-size:20px}
+  .gps-console__subtitle{font-size:10px}
+  .gps-console__feed-copy>b{font-size:8.5px}
+  .gps-console__feed-copy>small{font-size:7.5px}
+  .gps-console__metric>span{font-size:8px;letter-spacing:.025em}
+  .gps-console__metric>strong{font-size:18px}
+  .gps-console__metric>small{font-size:8px}
+  .gps-status-filter{min-height:34px;padding:0 9px}
+  .gps-status-filter strong{font-size:12px}
+  .gps-status-filter>span:last-child{font-size:8px}
+  .gps-convoy-group__copy strong{font-size:13px}
+  .gps-convoy-group__copy small{font-size:10px}
+  .gps-vehicle-row__identity strong{font-size:13px}
+  .gps-vehicle-row__type,.gps-vehicle-row__state{font-size:9px}
+  .gps-vehicle-row__position{font-size:9px}
+  .gps-vehicle-row__telemetry strong{font-size:15px}
+  .gps-console__map-meta-title{font-size:8px}
+  .gps-console__map-meta-sub{font-size:8px}
+}
