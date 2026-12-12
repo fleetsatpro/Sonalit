@@ -104,6 +104,7 @@ export default function GPS() {
   const [focusBoundsRequest, setFocusBoundsRequest] = useState<{ bounds: [[number, number], [number, number]]; revision: number } | null>(null)
   const [savedWorkspaces, setSavedWorkspaces] = useState<SavedGpsWorkspace[]>(readSavedGpsWorkspaces)
   const [workspaceDraft, setWorkspaceDraft] = useState('')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
   const handleVisibleVehiclesChange = useCallback((snapshot: FleetMapViewportSnapshot) => {
     setMapViewport(current => {
@@ -316,28 +317,34 @@ export default function GPS() {
           </div>
         </div>
       </header>
-      <div className="gps-console__workspace-bar" role="group" aria-label="Saved operational workspaces">
-        <div className="gps-console__workspace-intro">
-          <Bookmark size={14} aria-hidden="true" />
-          <span><strong>WORKSPACES</strong><small>Saved to this browser</small></span>
+      <div className="gps-console__workspace-bar" role="group" aria-label="Saved operational workspaces" data-expanded={workspaceOpen}>
+        <button type="button" className="gps-console__workspace-intro"
+          aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen(open => !open)}
+          title={workspaceOpen ? 'Hide saved operational workspaces' : 'Show saved operational workspaces'}>
+          <Bookmark size={15} aria-hidden="true" />
+          <span><strong>WORKSPACES</strong><small>Saved views · this browser</small></span>
+          <b className="gps-console__workspace-count">{savedWorkspaces.length}</b>
+          <span className="gps-console__workspace-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div className="gps-console__workspace-controls">
+          <input value={workspaceDraft} maxLength={48} onChange={event => setWorkspaceDraft(event.target.value)}
+            aria-label="Workspace name" placeholder="Name this map, filters and scope" />
+          <button type="button" className="gps-console__workspace-save" onClick={saveWorkspace}
+            disabled={!mapViewport || !workspaceDraft.trim()} title="Save current map position, zoom, search, status filter and map-area scope">
+            <Bookmark size={13} aria-hidden="true" /> SAVE VIEW
+          </button>
+          <select value={selectedWorkspaceId} onChange={event => setSelectedWorkspaceId(event.target.value)}
+            aria-label="Choose a saved workspace">
+            <option value="">Saved workspaces ({savedWorkspaces.length})</option>
+            {savedWorkspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+          </select>
+          <button type="button" className="gps-console__workspace-load" onClick={loadWorkspace}
+            disabled={!selectedWorkspaceId} title="Restore the saved map, zoom and filters">LOAD</button>
+          <button type="button" className="gps-console__workspace-delete" onClick={deleteWorkspace}
+            disabled={!selectedWorkspaceId} aria-label="Delete selected saved workspace" title="Delete selected workspace">
+            <Trash2 size={13} aria-hidden="true" />
+          </button>
         </div>
-        <input value={workspaceDraft} maxLength={48} onChange={event => setWorkspaceDraft(event.target.value)}
-          aria-label="Workspace name" placeholder="Name this map, filters and scope" />
-        <button type="button" className="gps-console__workspace-save" onClick={saveWorkspace}
-          disabled={!mapViewport || !workspaceDraft.trim()} title="Save current map position, zoom, search, status filter and map-area scope">
-          <Bookmark size={13} aria-hidden="true" /> SAVE VIEW
-        </button>
-        <select value={selectedWorkspaceId} onChange={event => setSelectedWorkspaceId(event.target.value)}
-          aria-label="Choose a saved workspace">
-          <option value="">Saved workspaces ({savedWorkspaces.length})</option>
-          {savedWorkspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
-        </select>
-        <button type="button" className="gps-console__workspace-load" onClick={loadWorkspace}
-          disabled={!selectedWorkspaceId} title="Restore the saved map, zoom and filters">LOAD</button>
-        <button type="button" className="gps-console__workspace-delete" onClick={deleteWorkspace}
-          disabled={!selectedWorkspaceId} aria-label="Delete selected saved workspace" title="Delete selected workspace">
-          <Trash2 size={13} aria-hidden="true" />
-        </button>
       </div>
       <section className="gps-console__metrics" aria-label="Fleet status summary">
         {metrics.map(metric => (

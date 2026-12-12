@@ -146,6 +146,54 @@ test.describe('GPS page — rendering', () => {
     await testInfo.attach('gps-command-tablet', { body: await page.screenshot(), contentType: 'image/png' });
   });
 
+
+  test('mobile command surface keeps actions separate and gives the map priority', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
+    });
+    await page.goto('/gps');
+    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+    const workspaceToggle = page.getByRole('button', { name: /WORKSPACES/ });
+    await expect(workspaceToggle).toBeVisible();
+    await expect(page.getByLabel('Workspace name')).toBeHidden();
+    await workspaceToggle.click();
+    await expect(page.getByLabel('Workspace name')).toBeVisible();
+    await workspaceToggle.click();
+    await expect(page.getByLabel('Workspace name')).toBeHidden();
+
+    const map = page.locator('.gps-console__map');
+    await expect(map).toBeVisible();
+    await expect(map).toHaveAttribute('data-map-ready', 'true', { timeout: 30000 }).catch(() => undefined);
+    const geometry = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const node = document.querySelector(selector);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { x:r.x, y:r.y, right:r.right, bottom:r.bottom, width:r.width, height:r.height };
+      };
+      const selectors = ['.gps-console__feed','.gps-console__retry','.gps-console__fit','.gps-console__mobile-switch','.gps-console__map'];
+      return {
+        viewportWidth: document.documentElement.clientWidth,
+        pageWidth: document.documentElement.scrollWidth,
+        nodes: Object.fromEntries(selectors.map(selector => [selector, rect(selector)])),
+      };
+    });
+    expect(geometry.pageWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1);
+    const feed = geometry.nodes['.gps-console__feed'] as {bottom:number};
+    const refresh = geometry.nodes['.gps-console__retry'] as {y:number;bottom:number};
+    const fit = geometry.nodes['.gps-console__fit'] as {y:number;bottom:number};
+    const switcher = geometry.nodes['.gps-console__mobile-switch'] as {y:number;bottom:number};
+    expect(feed.bottom).toBeLessThanOrEqual(refresh.y + 1);
+    expect(refresh.bottom).toBeLessThanOrEqual(fit.y + 1);
+    expect(fit.y).toBe(switcher.y);
+    const mapRect = geometry.nodes['.gps-console__map'] as {height:number};
+    expect(mapRect.height).toBeGreaterThan(220);
+    await page.getByRole('button', { name: /UNITS/ }).click();
+    await expect(page.locator('.gps-vehicle-panel')).toBeVisible();
+    await testInfo.attach('gps-command-mobile', { body: await page.screenshot(), contentType: 'image/png' });
+  });
+
   test('saves, restores and deletes a named GPS operational workspace including map layers', async ({ page }) => {
     await page.goto('/gps');
     await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });

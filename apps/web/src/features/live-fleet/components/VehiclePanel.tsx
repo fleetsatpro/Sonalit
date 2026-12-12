@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Crosshair, Search, Truck, UserRound } from 'lucide-react'
+import { ChevronDown, Crosshair, RadioTower, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
 import { calculateFixedVirtualWindow } from '../utils/fleetViewportModel.js'
@@ -17,50 +17,83 @@ function formatAge(seconds: number): string {
   return Math.floor(seconds / 86400) + 'd'
 }
 
+function guardianHealthSummary(vehicle: LiveVehicle): { label: string; stale: boolean } {
+  if (!vehicle.health_recorded_at) return { label: 'HEALTH NOT REPORTED', stale: true }
+  const recordedAt = Date.parse(vehicle.health_recorded_at)
+  if (!Number.isFinite(recordedAt)) return { label: 'HEALTH TIMESTAMP INVALID', stale: true }
+  const ageSeconds = Math.max(0, Math.floor((Date.now() - recordedAt) / 1000))
+  if (ageSeconds > 30 * 60) return { label: 'HEALTH STALE · ' + formatAge(ageSeconds), stale: true }
+  const battery = vehicle.battery_level != null && Number.isFinite(vehicle.battery_level) &&
+    vehicle.battery_level >= 0 && vehicle.battery_level <= 100
+    ? Math.round(vehicle.battery_level) : null
+  const signal = vehicle.signal_strength != null && Number.isFinite(vehicle.signal_strength) &&
+    vehicle.signal_strength >= 0 && vehicle.signal_strength <= 100
+    ? Math.round(vehicle.signal_strength) : null
+  const readings = [
+    battery == null ? null : 'BAT ' + battery + '%',
+    signal == null ? null : 'SIG ' + signal + '%',
+  ].filter(Boolean)
+  return {
+    label: readings.length ? readings.join('  ·  ') + '  ·  ' + formatAge(ageSeconds) + ' ago' : 'HEALTH VALUES UNAVAILABLE · ' + formatAge(ageSeconds) + ' ago',
+    stale: false,
+  }
+}
+
 function VehicleRow({ vehicle, selected, onSelect }: {
   vehicle: LiveVehicle; selected: boolean; onSelect: () => void
 }) {
   const color = STATUS_COLOR[vehicle.status]
-  const speed = Number.isFinite(vehicle.speed_kmh) ? Math.round(vehicle.speed_kmh) : null
+  const speed = Number.isFinite(vehicle.speed_kmh) && vehicle.speed_kmh >= 0 ? Math.round(vehicle.speed_kmh) : null
   const hasFix = vehicle.lat != null && vehicle.lng != null &&
     Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng) &&
     vehicle.lat >= -90 && vehicle.lat <= 90 && vehicle.lng >= -180 && vehicle.lng <= 180
   const age = formatAge(vehicle.secondsAgo)
   const statusLabel = vehicle.status === 'move' ? 'MOVING' : vehicle.status === 'stop' ? 'STOPPED' : vehicle.status.toUpperCase()
-  const identity = vehicle.kind === 'guardian' ? (vehicle.officer_name || vehicle.registration) : vehicle.registration
+  const isGuardian = vehicle.kind === 'guardian'
+  const identity = isGuardian ? (vehicle.officer_name || 'Unassigned field officer') : vehicle.registration
+  const location = vehicle.location_desc?.trim() && vehicle.location_desc.trim().toLowerCase() !== 'unknown'
+    ? vehicle.location_desc.trim()
+    : hasFix ? vehicle.lat!.toFixed(4) + ', ' + vehicle.lng!.toFixed(4) : 'No confirmed GPS position'
+  const health = isGuardian ? guardianHealthSummary(vehicle) : null
 
   return (
     <button
       type="button"
       className="gps-vehicle-row"
+      data-kind={vehicle.kind}
       data-status={vehicle.status}
       data-selected={selected}
       aria-pressed={selected}
       onClick={onSelect}
       style={{ '--gps-row-accent': color } as CSSProperties}
-      title={identity + ' · ' + vehicle.status.toUpperCase() + ' · GPS fix ' + age}
+      title={identity + ' · ' + vehicle.registration + ' · ' + statusLabel + ' · GPS fix ' + age}
     >
-      <span className="gps-vehicle-row__icon" aria-hidden="true">
-        {vehicle.kind === 'guardian' ? <UserRound size={17} strokeWidth={1.8} /> : <Truck size={18} strokeWidth={1.8} />}
+      <span className="gps-vehicle-row__icon" data-kind={vehicle.kind} aria-hidden="true">
+        {isGuardian ? <RadioTower size={20} strokeWidth={1.75} /> : <Truck size={21} strokeWidth={1.75} />}
       </span>
       <span className="gps-vehicle-row__copy">
         <span className="gps-vehicle-row__identity">
           <strong>{identity || 'Unidentified unit'}</strong>
+          <span className="gps-vehicle-row__kind">{isGuardian ? 'GUARDIAN' : 'VEHICLE'}</span>
           {vehicle.status === 'sos' && <em>SOS</em>}
         </span>
         <span className="gps-vehicle-row__meta">
           <span className="gps-vehicle-row__type">
-            {vehicle.kind === 'guardian' ? 'FIELD OFFICER' : (vehicle.convoy_name || 'STANDALONE VEHICLE')}
+            {isGuardian ? vehicle.registration : (vehicle.convoy_name || 'INDEPENDENT ASSET')}
           </span>
-          <strong className="gps-vehicle-row__state">{statusLabel}</strong>
+          <strong className="gps-vehicle-row__state" data-status={vehicle.status}>{statusLabel}</strong>
         </span>
         <span className="gps-vehicle-row__position">
-          {hasFix ? vehicle.lat!.toFixed(4) + ', ' + vehicle.lng!.toFixed(4) : 'NO VALID GPS FIX'}
+          <span className="gps-vehicle-row__position-mark" aria-hidden="true" />
+          {location}
         </span>
+        {health && <span className="gps-vehicle-row__health" data-stale={health.stale}>{health.label}</span>}
       </span>
       <span className="gps-vehicle-row__telemetry">
         <strong>{speed == null ? '—' : speed}<small>km/h</small></strong>
-        <span>{age}</span>
+        <span className="gps-vehicle-row__freshness" data-stale={vehicle.secondsAgo > 15 * 60}>
+          <i aria-hidden="true" /> FIX {age}
+        </span>
       </span>
     </button>
   )
@@ -174,8 +207,8 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
       </button>
       <div className="gps-vehicle-panel__header">
         <div>
-          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'REGIONAL OVERVIEW' : 'FLEET MANIFEST'}</span>
-          <strong>{regionalSummaries ? 'Visible operating areas' : 'Operational units'}</strong>
+          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'REGIONAL OVERVIEW' : 'LIVE ASSET REGISTER'}</span>
+          <strong>{regionalSummaries ? 'Visible operating areas' : 'Device roster'}</strong>
         </div>
         <div className="gps-vehicle-panel__tools">
           <button type="button" className="gps-vehicle-panel__scope"
@@ -194,7 +227,7 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
         <input
           value={search}
           onChange={event => onSearchChange(event.target.value)}
-          placeholder="Search registration, officer, convoy"
+          placeholder="Search device ID, registration, officer"
           aria-label="Search operational units"
         />
         {search && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search">×</button>}

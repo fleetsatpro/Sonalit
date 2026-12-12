@@ -18,6 +18,17 @@ describe('GPS manifest rendering budget', () => {
     expect(source).toContain('onSelect={() => onSelect(vehicle)}')
   })
 
+
+  it('renders distinct Guardian hardware identity and age-qualified device-health telemetry', () => {
+    expect(source).toContain("data-kind={vehicle.kind}");
+    expect(source).toContain("vehicle.registration");
+    expect(source).toContain("guardianHealthSummary(vehicle)");
+    expect(source).toContain("HEALTH STALE");
+    expect(source).toContain("BAT ");
+    expect(source).toContain("SIG ");
+    expect(source).toContain("gps-vehicle-row__freshness");
+  });
+
   it('retains the complete unvirtualized list for ordinary convoy groups', () => {
     expect(source).toContain(') : group.vehicles.map(vehicle => (')
     expect(source).toContain('data-virtualized={virtualized}')
