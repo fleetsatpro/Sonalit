@@ -134,7 +134,7 @@ export default function GPS() {
         <StatusStrip
           counts={counts}
           active={statusFilter}
-          onFilter={filter => setStatusFilter(filter as 'all' | LiveStatus)}
+          onFilter={setStatusFilter}
         />
       </div>
 
