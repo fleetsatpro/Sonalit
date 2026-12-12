@@ -59,6 +59,7 @@ function readSavedGpsWorkspaces(): SavedGpsWorkspace[] {
         Number(item.center[1]) >= -90 && Number(item.center[1]) <= 90 &&
         typeof item.zoom === 'number' && Number.isFinite(item.zoom) &&
         typeof item.search === 'string' &&
+        typeof item.statusFilter === 'string' &&
         (item.statusFilter === 'all' || ['move', 'idle', 'stop', 'offline', 'sos'].includes(item.statusFilter)) &&
         typeof item.syncListToMap === 'boolean' && typeof item.savedAt === 'string'
     }).slice(0, 20)
