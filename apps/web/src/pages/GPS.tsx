@@ -29,7 +29,7 @@ function validPosition(vehicle: LiveVehicle): boolean {
 
 export default function GPS() {
   const {
-    groups, counts, refresh, lastSyncAt, gpsError, auxiliaryError,
+    groups, counts, refresh, gpsLastSyncAt, gpsError, auxiliaryError,
     isInitialLoading, isDegraded,
   } = useLiveFleet()
   const isMobile = useIsMobile()
@@ -62,13 +62,13 @@ export default function GPS() {
     setSelectedId(current => current === vehicle.id ? null : vehicle.id)
   }
 
-  const syncLabel = lastSyncAt
-    ? new Date(lastSyncAt).toLocaleTimeString('en-GB', {
+  const syncLabel = gpsLastSyncAt
+    ? new Date(gpsLastSyncAt).toLocaleTimeString('en-GB', {
       timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit', second: '2-digit',
     }) + ' EAT'
     : 'Awaiting first sync'
 
-  const feedState = gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : lastSyncAt ? 'available' : 'waiting'
+  const feedState = gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
   const feedLabel = gpsError
     ? 'GPS FEED DEGRADED'
     : feedState === 'warning'
