@@ -104,12 +104,11 @@ export default function GPS() {
               {counts.sos} SOS ACTIVE
             </div>
           )}
-          {isDegraded && (
-            <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}>
-              <RefreshCw size={12} aria-hidden="true" />
-              RETRY FEEDS
-            </button>
-          )}
+          <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}
+            disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
+            <RefreshCw size={12} aria-hidden="true" />
+            SYNC
+          </button>
           <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
             <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}>
               <Map size={13} aria-hidden="true" /> MAP
@@ -128,9 +127,6 @@ export default function GPS() {
             <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : 'SUPPORTING SERVICE DEGRADED'}</b>
             <span>{issueText}</span>
           </div>
-          <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}>
-            <RefreshCw size={12} aria-hidden="true" /> RETRY
-          </button>
         </div>
       )}
 
