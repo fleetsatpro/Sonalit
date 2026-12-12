@@ -141,6 +141,12 @@ function hasUsableVehiclePosition(vehicle: LiveVehicle): boolean {
     vehicle.lng >= -180 && vehicle.lng <= 180
 }
 
+export interface FleetMapSettings {
+  mapMode: 'dark' | 'satellite' | 'earth' | 'latest'
+  trafficOn: boolean
+  worldSpatialOn: boolean
+}
+
 export interface FleetMapViewportSnapshot {
   vehicleIds: string[]
   zoom: number
@@ -437,6 +443,8 @@ interface Props {
   fitToFleetRevision?: number;
   cameraRequest?: { center: [number, number]; zoom: number; revision: number } | null;
   focusBoundsRequest?: { bounds: [[number, number], [number, number]]; revision: number } | null;
+  mapSettingsRequest?: { settings: FleetMapSettings; revision: number } | null;
+  onMapSettingsChange?: (settings: FleetMapSettings) => void;
 }
 
 export default function FleetMap({
@@ -454,6 +462,8 @@ export default function FleetMap({
   fitToFleetRevision = 0,
   cameraRequest = null,
   focusBoundsRequest = null,
+  mapSettingsRequest = null,
+  onMapSettingsChange,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -464,6 +474,7 @@ export default function FleetMap({
   const onNaturalEventSelectRef = useRef(onNaturalEventSelect)
   const onViewportChangeRef = useRef(onViewportChange)
   const onVisibleVehiclesChangeRef = useRef(onVisibleVehiclesChange)
+  const onMapSettingsChangeRef = useRef(onMapSettingsChange)
   const onSelectRef = useRef(onSelect)
   const vehiclesRef = useRef(vehicles)
   const selectedIdRef = useRef(selectedId)
@@ -474,12 +485,14 @@ export default function FleetMap({
   onNaturalEventSelectRef.current = onNaturalEventSelect
   onViewportChangeRef.current = onViewportChange
   onVisibleVehiclesChangeRef.current = onVisibleVehiclesChange
+  onMapSettingsChangeRef.current = onMapSettingsChange
   const coordsRef = useRef<HTMLSpanElement>(null)
   const coordsModeRef = useRef<HTMLSpanElement>(null)
   const [viewportRevision, setViewportRevision] = useState(0)
   const initialFitDoneRef = useRef(false)
   const lastCameraRevisionRef = useRef(0)
   const lastFocusBoundsRevisionRef = useRef(0)
+  const lastMapSettingsRevisionRef = useRef(0)
   const [mapReady, setMapReady] = useState(false)
   const [mapMode, setMapMode] = useState<'dark' | 'satellite' | 'earth' | 'latest'>('dark')
   const [trafficOn, setTrafficOn] = useState(false)
@@ -702,6 +715,41 @@ export default function FleetMap({
     setMapMode('latest')
     map.setStyle(reconStyle(opticalRecon.render))
   }
+
+  useEffect(() => {
+    onMapSettingsChangeRef.current?.({ mapMode, trafficOn, worldSpatialOn })
+  }, [mapMode, trafficOn, worldSpatialOn])
+
+  useEffect(() => {
+    const map = mapRef.current
+    const request = mapSettingsRequest
+    if (!map || !mapReady || !request || request.revision === 0 ||
+      request.revision === lastMapSettingsRevisionRef.current) return
+    lastMapSettingsRevisionRef.current = request.revision
+    setTrafficOn(request.settings.trafficOn)
+    setWorldSpatialOn(request.settings.worldSpatialOn)
+    if (request.settings.mapMode === mapMode) {
+      if (request.settings.mapMode === 'latest' && opticalRecon?.render) activateLatestImagery()
+      return
+    }
+    appliedReconKeyRef.current = ''
+    setMapMode(request.settings.mapMode)
+    if (request.settings.mapMode === 'latest') {
+      if (opticalRecon?.render) {
+        setReconLoading(false)
+        setMapReady(false)
+        map.setStyle(reconStyle(opticalRecon.render))
+      } else {
+        // Keep the current map ready while the on-demand imagery query resolves.
+        setReconLoading(true)
+      }
+      return
+    }
+    setMapReady(false)
+    map.setStyle(request.settings.mapMode === 'dark'
+      ? STREET_STYLE
+      : request.settings.mapMode === 'satellite' ? SATELLITE_STYLE : EARTH_OBSERVATION_STYLE)
+  }, [mapSettingsRequest, mapReady, mapMode, opticalRecon])
 
   useEffect(() => {
     if (mapMode !== 'latest' || !opticalRecon?.render || !mapRef.current) return
