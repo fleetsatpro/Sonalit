@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, Crosshair, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
+import type { FleetRegionSummary } from '../utils/fleetViewportModel.js'
 
 const STATUS_COLOR: Record<LiveStatus, string> = {
   move: '#45c99a', idle: '#e6b45e', stop: '#9aa7b7', offline: '#748297', sos: '#f06b78',
@@ -124,9 +125,11 @@ interface Props {
   syncToMap: boolean
   mapVisibleCount: number
   onToggleSyncToMap: () => void
+  regionalSummaries: FleetRegionSummary[] | null
+  onZoomToRegion: (bounds: FleetRegionSummary['bounds']) => void
 }
 
-export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap }: Props) {
+export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap, regionalSummaries, onZoomToRegion }: Props) {
 
   return (
     <div className="gps-vehicle-panel" data-collapsed={collapsed}>
@@ -137,8 +140,8 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
       </button>
       <div className="gps-vehicle-panel__header">
         <div>
-          <span className="gps-vehicle-panel__eyebrow">FLEET MANIFEST</span>
-          <strong>Operational units</strong>
+          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'REGIONAL OVERVIEW' : 'FLEET MANIFEST'}</span>
+          <strong>{regionalSummaries ? 'Visible operating areas' : 'Operational units'}</strong>
         </div>
         <div className="gps-vehicle-panel__tools">
           <button type="button" className="gps-vehicle-panel__scope"
@@ -164,7 +167,40 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
       </div>
 
       <div className="gps-vehicle-panel__list">
-        {groups.length === 0 ? (
+        {regionalSummaries !== null ? (
+          regionalSummaries.length === 0 ? (
+            <div className="gps-vehicle-panel__empty">
+              <Crosshair size={19} aria-hidden="true" />
+              <strong>No positioned units in this map area</strong>
+              <span>Pan the map or use Fit Fleet to bring device locations into view.</span>
+            </div>
+          ) : (
+            <div className="gps-region-list">
+              <div className="gps-region-list__hint">ZOOM OUT · AREA COUNTS / ZOOM IN · UNIT DETAIL</div>
+              {regionalSummaries.map(summary => (
+                <button type="button" className="gps-region-card" key={summary.id}
+                  onClick={() => onZoomToRegion(summary.bounds)}
+                  aria-label={'Zoom into area ' + summary.label + ', ' + summary.total + ' units'}>
+                  <span className="gps-region-card__top">
+                    <span>GRID AREA</span>
+                    <b>{summary.total} UNITS</b>
+                  </span>
+                  <strong>{summary.label}</strong>
+                  <span className="gps-region-card__composition">
+                    {summary.vehicles} VEHICLES <i /> {summary.guardians} GUARDIANS
+                  </span>
+                  <span className="gps-region-card__stats">
+                    <span data-tone="moving">{summary.moving} MOVING</span>
+                    <span>{summary.idle + summary.stopped} STATIONARY</span>
+                    {summary.offline > 0 && <span data-tone="offline">{summary.offline} OFFLINE</span>}
+                    {summary.sos > 0 && <span data-tone="sos">{summary.sos} SOS</span>}
+                  </span>
+                  <span className="gps-region-card__action">ZOOM INTO AREA <Crosshair size={12} aria-hidden="true" /></span>
+                </button>
+              ))}
+            </div>
+          )
+        ) : groups.length === 0 ? (
           <div className="gps-vehicle-panel__empty">
             <Search size={19} aria-hidden="true" />
             <strong>{syncToMap ? 'No units in this map area' : 'No matching units'}</strong>
