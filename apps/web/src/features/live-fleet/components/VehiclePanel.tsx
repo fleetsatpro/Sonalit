@@ -147,7 +147,7 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
         <span className="gps-vehicle-panel__total">{groups.reduce((sum, group) => sum + group.vehicles.length, 0)}</span>
       </div>
 
-      <label className="gps-vehicle-panel__search">
+      <div className="gps-vehicle-panel__search">
         <Search size={14} aria-hidden="true" />
         <input
           value={search}
@@ -156,7 +156,7 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
           aria-label="Search operational units"
         />
         {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search">×</button>}
-      </label>
+      </div>
 
       <div className="gps-vehicle-panel__list">
         {filtered.length === 0 ? (
