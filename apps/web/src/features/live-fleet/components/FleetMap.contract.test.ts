@@ -61,6 +61,19 @@ describe('GEV 2D basemap contract', () => {
     expect(markerSource).toContain('.sml-device-marker[data-profile="gps"][data-state="moving"] .sml-device-marker__ring');
   });
 
+
+  it('keeps panic-active devices above ordinary markers even when their motion status is unchanged', () => {
+    expect(source).toContain("const markerPriority = v.panic_active || v.status === 'sos' ? 'sos' : v.status");
+    expect(source).toContain('el.style.zIndex = zFor(markerPriority)');
+  });
+
+  it('fits only geographic coordinates and expands coincident bounds safely', () => {
+    expect(source).toContain('Number(v.lat) >= -90 && Number(v.lat) <= 90');
+    expect(source).toContain('Number(v.lng) >= -180 && Number(v.lng) <= 180');
+    expect(source).toContain('const longitudePad = east - west < 0.001 ? 0.001 : 0');
+    expect(source).toContain('const latitudePad = north - south < 0.001 ? 0.001 : 0');
+  });
+
   it('uses the zoom-resilient shared vector basemap and caps Esri satellite tiles', () => {
     expect(source).toContain("import { STREET_STYLE } from '../../../lib/mapStyles.js'");
     expect(source).toContain('style: STREET_STYLE');
