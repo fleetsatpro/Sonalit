@@ -22,7 +22,7 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('gpsSyncAgeSeconds > 45');
     expect(page).toContain("gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'");
     expect(page).toContain('GPS SNAPSHOT STALE');
-    expect(page).toContain('POSITION FEED AVAILABLE');
+    expect(page).toContain('GPS SYNC HEALTHY');
     expect(page).toContain("gpsLastSyncAt ? 'available' : 'waiting'");
     expect(page).toContain('AWAITING FIRST GPS SYNC');
     expect(page).not.toContain('LIVE FLEET</span>');
