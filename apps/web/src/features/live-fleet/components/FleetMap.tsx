@@ -417,13 +417,12 @@ export default function FleetMap({
   onViewportChangeRef.current = onViewportChange
   const coordsRef = useRef<HTMLSpanElement>(null)
   const coordsModeRef = useRef<HTMLSpanElement>(null)
-  const animRef = useRef(0)
   const [mapReady, setMapReady] = useState(false)
   const [mapMode, setMapMode] = useState<'dark' | 'satellite' | 'earth' | 'latest'>('dark')
   const [trafficOn, setTrafficOn] = useState(false)
   const [reconLoading, setReconLoading] = useState(false)
   const appliedReconKeyRef = useRef('')
-  const [worldSpatialOn, setWorldSpatialOn] = useState(true)
+  const [worldSpatialOn, setWorldSpatialOn] = useState(false)
   const [bbox, setBbox] = useState<string | null>(null)
   const [worldViewport, setWorldViewport] = useState<{ latitude: number; longitude: number; radiusM: number } | null>(null)
 
@@ -652,28 +651,8 @@ export default function FleetMap({
     })
   }, [mapReady, geofences, corridorSignalOverlay])
 
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) return
-    let frame = 0
-    let last = 0
-    const animate = (time: number) => {
-      if (time - last >= 84) {
-        last = time
-        const pulse = (Math.sin(time / 620) + 1) / 2
-        try {
-          if (map.getLayer('gf-signal-glow')) map.setPaintProperty('gf-signal-glow', 'line-opacity', 0.2 + pulse * 0.2)
-          if (map.getLayer('gf-signal-points-glow')) {
-            map.setPaintProperty('gf-signal-points-glow', 'circle-radius', 8 + pulse * 4)
-            map.setPaintProperty('gf-signal-points-glow', 'circle-opacity', 0.12 + pulse * 0.18)
-          }
-        } catch { /* style reload can remove layers mid-frame */ }
-      }
-      frame = requestAnimationFrame(animate)
-    }
-    frame = requestAnimationFrame(animate)
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  // Corridor and signal overlays are deliberately static. They carry operational
+  // geometry and do not need a perpetual animation frame to remain legible.
 
   // traffic overlay — added once per style load (satellite toggle wipes and
   // re-triggers mapReady, same as the geofence/risk-zone overlays above)
@@ -851,18 +830,8 @@ export default function FleetMap({
     map.setLayoutProperty('spatial-world-labels', 'visibility', worldSpatialOn ? 'visible' : 'none')
   }, [mapReady, worldSpatialOn])
 
-  // pulse animation on high-risk zones
-  useEffect(() => {
-    const map = mapRef.current; if (!map || !mapReady) return
-    let t = 0
-    const loop = () => {
-      const p = 0.08 + 0.18 * (0.5 + 0.5 * Math.sin(t)); t += 0.04
-      try { if (map.getLayer('rz-glow')) map.setPaintProperty('rz-glow', 'fill-opacity', p) } catch (_) {}
-      animRef.current = requestAnimationFrame(loop)
-    }
-    animRef.current = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(animRef.current)
-  }, [mapReady])
+  // Risk zones retain a fixed, readable severity treatment. No RAF-driven
+  // opacity changes are scheduled while the map is idle.
 
   // Sourced animated model-grid samples. This is a bounded point overlay, not a fabricated radar footprint.
   useEffect(() => {
@@ -956,10 +925,12 @@ export default function FleetMap({
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
         cluster: true,
-        clusterRadius: 30,
-        clusterMaxZoom: 7,
+        clusterRadius: 40,
+        clusterMaxZoom: 8,
         clusterProperties: {
           sos_count: ['+', ['case', ['==', ['get', 'state'], 'sos'], 1, 0]],
+          guardian_count: ['+', ['case', ['==', ['get', 'kind'], 'guardian'], 1, 0]],
+          vehicle_count: ['+', ['case', ['==', ['get', 'kind'], 'vehicle'], 1, 0]],
         },
       } as maplibregl.GeoJSONSourceSpecification)
 
@@ -969,8 +940,13 @@ export default function FleetMap({
         source: sourceId,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': ['case', ['>', ['get', 'sos_count'], 0], '#f0445d', '#11b9bd'],
-          'circle-radius': ['step', ['get', 'point_count'], 10, 3, 12, 8, 15, 20, 19],
+          'circle-color': ['case',
+            ['>', ['get', 'sos_count'], 0], '#f0445d',
+            ['all', ['>', ['get', 'vehicle_count'], 0], ['>', ['get', 'guardian_count'], 0]], '#9a91d2',
+            ['>', ['get', 'guardian_count'], 0], '#38b99a',
+            '#d4a05f',
+          ],
+          'circle-radius': ['step', ['get', 'point_count'], 11, 3, 13, 8, 16, 20, 20],
           'circle-stroke-color': '#07111e',
           'circle-stroke-width': 2,
           'circle-opacity': 0.94,
@@ -1009,25 +985,29 @@ export default function FleetMap({
             'idle', '#e0b85b',
             '#8ea0b7',
           ],
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.2, 7, 4],
-          'circle-stroke-color': '#07111e',
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.4, 7, 4.4, 8.2, 4.8],
+          'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'guardian'], '#d9fff0', '#07111e'],
           'circle-stroke-width': 1.5,
-          'circle-opacity': 0.98,
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 8.2, 0.98, 9.05, 0],
         },
       })
     }
 
     const deviceSource = map.getSource(sourceId) as maplibregl.GeoJSONSource
     const syncOverviewMode = () => {
-      const overview = map.getZoom() <= 8.2
+      const zoom = map.getZoom()
+      const overview = zoom <= 9.05
       const visibility = overview ? 'visible' : 'none'
       for (const layer of [clusterLayer, clusterCountLayer, pointLayer]) {
         if (map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== visibility) {
           map.setLayoutProperty(layer, 'visibility', visibility)
         }
       }
+      const markerOpacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))
       for (const marker of markersRef.current.values()) {
-        marker.getElement().style.display = overview ? 'none' : ''
+        const element = marker.getElement() as HTMLElement
+        element.style.display = zoom <= 8.2 ? 'none' : ''
+        element.style.opacity = markerOpacity
       }
     }
     const onClusterClick = (event: maplibregl.MapLayerMouseEvent) => {
@@ -1075,6 +1055,7 @@ export default function FleetMap({
         geometry: { type: 'Point', coordinates: [item.lng!, item.lat!] },
         properties: {
           device_id: item.id,
+          kind: item.kind,
           state: item.panic_active || item.status === 'sos'
             ? 'sos'
             : item.kind === 'guardian' &&
@@ -1087,13 +1068,18 @@ export default function FleetMap({
                   : item.status,
         },
       }))
-    source.setData({ type: 'FeatureCollection', features })
+    const frame = requestAnimationFrame(() => {
+      source.setData({ type: 'FeatureCollection', features })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [mapReady, vehicles])
 
   // sync vehicle markers
   useEffect(() => {
     const map = mapRef.current; if (!map) return
-    const positioned = vehicles.filter(v => v.lat != null && v.lng != null)
+    const positioned = vehicles.filter(v => v.lat != null && v.lng != null &&
+      Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
+      v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180)
     const ids = new Set(positioned.map(v => v.id))
     for (const [id, marker] of markersRef.current) {
       if (!ids.has(id)) { marker.remove(); markersRef.current.delete(id) }
@@ -1108,15 +1094,30 @@ export default function FleetMap({
       const selected = v.id === selectedId
       const options = markerOptions(v, selected, zoom)
       const existing = markersRef.current.get(v.id)
+      const signature = [
+        options.kind, options.identity, options.state, options.detail ?? '',
+        options.heading ?? '', options.accuracyMeters ?? '', options.latitude ?? '',
+        options.selected ? 'selected' : 'unselected', options.title,
+      ].join('\u001f')
+      const opacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))
       if (existing) {
-        existing.setLngLat([v.lng!, v.lat!])
+        const currentPosition = existing.getLngLat()
+        if (currentPosition.lng !== v.lng || currentPosition.lat !== v.lat) {
+          existing.setLngLat([v.lng!, v.lat!])
+        }
         const el = existing.getElement() as HTMLButtonElement
-        updateOperationalDeviceMarker(el, options)
-        el.style.display = map.getZoom() <= 8.2 ? 'none' : ''
+        if (el.dataset.renderSignature !== signature) {
+          updateOperationalDeviceMarker(el, options)
+          el.dataset.renderSignature = signature
+        }
+        el.style.display = zoom <= 8.2 ? 'none' : ''
+        el.style.opacity = opacity
         el.style.zIndex = zFor(v.status)
       } else {
         const el = createOperationalDeviceMarker(options)
-        el.style.display = map.getZoom() <= 8.2 ? 'none' : ''
+        el.dataset.renderSignature = signature
+        el.style.display = zoom <= 8.2 ? 'none' : ''
+        el.style.opacity = opacity
         el.style.zIndex = zFor(v.status)
         el.addEventListener('click', event => {
           event.stopPropagation()
@@ -1150,12 +1151,18 @@ export default function FleetMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
 
-  // follow mode ("Track" action) — keep the camera glued to the tracked
-  // vehicle/device as new positions stream in, until the operator toggles off.
+  // Follow only when the tracked unit itself has materially moved. Other
+  // devices updating must not repeatedly animate the user's map camera.
+  const lastTrackedPositionRef = useRef<{ id: string; lat: number; lng: number } | null>(null)
   useEffect(() => {
-    const map = mapRef.current; if (!map || !trackedId) return
+    const map = mapRef.current
+    if (!map || !trackedId) { lastTrackedPositionRef.current = null; return }
     const v = vehicles.find(x => x.id === trackedId)
-    if (v?.lat != null) map.easeTo({ center: [v.lng!, v.lat!], zoom: Math.max(map.getZoom(), 12), duration: 600 })
+    if (v?.lat == null || v.lng == null || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return
+    const previous = lastTrackedPositionRef.current
+    if (previous?.id === v.id && distanceMeters(previous.lat, previous.lng, v.lat, v.lng) < 8) return
+    lastTrackedPositionRef.current = { id: v.id, lat: v.lat, lng: v.lng }
+    map.easeTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 12), duration: 260 })
   }, [trackedId, vehicles])
 
   // keyframes
