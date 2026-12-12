@@ -78,7 +78,7 @@ function ConvoySection({ group, selectedId, onSelect }: {
   const virtualized = group.vehicles.length > 80
   const virtualWindow = calculateFixedVirtualWindow(group.vehicles.length, scrollTop)
   useEffect(() => {
-    if (!virtualized || !selectedId || !rowsRef.current) return
+    if (!virtualized || !open || !selectedId || !rowsRef.current) return
     const selectedIndex = group.vehicles.findIndex(vehicle => vehicle.id === selectedId)
     if (selectedIndex < 0) return
     const rowTop = selectedIndex * 80
@@ -86,7 +86,7 @@ function ConvoySection({ group, selectedId, onSelect }: {
     if (rowTop < viewport.scrollTop || rowTop + 80 > viewport.scrollTop + 480) {
       viewport.scrollTop = Math.max(0, rowTop - 160)
     }
-  }, [group.vehicles, selectedId, virtualized])
+  }, [group.vehicles, selectedId, virtualized, open])
 
   return (
     <section className="gps-convoy-group">
