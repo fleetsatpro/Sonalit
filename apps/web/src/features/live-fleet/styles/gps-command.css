@@ -110,3 +110,75 @@
 @media(prefers-reduced-motion:reduce){
   .gps-console *, .gps-console *::before, .gps-console *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}
 }
+
+/* Status distribution rail */
+.gps-status-strip{display:flex;align-items:center;gap:12px;min-height:43px;padding:0 16px;background:#080e17;border-bottom:1px solid var(--gps-line);overflow:hidden}
+.gps-status-strip__label{flex:none;color:#6f7d8f;font:700 8px/1 "IBM Plex Mono",monospace;letter-spacing:.13em}
+.gps-status-strip__filters{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.gps-status-strip__filters::-webkit-scrollbar{display:none}
+.gps-status-filter{display:inline-flex;align-items:center;gap:7px;min-height:29px;padding:0 10px;border:1px solid transparent;border-radius:5px;background:transparent;color:#8592a4;white-space:nowrap;cursor:pointer;transition:background .14s,border-color .14s,color .14s}
+.gps-status-filter:hover{background:rgba(255,255,255,.035);color:#d7e0ea}
+.gps-status-filter[data-active="true"]{border-color:color-mix(in srgb,var(--gps-filter-color) 32%,transparent);background:color-mix(in srgb,var(--gps-filter-color) 9%,transparent);color:#edf2f7}
+.gps-status-filter__dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--gps-filter-color)}
+.gps-status-filter strong{color:var(--gps-filter-color);font:750 11px/1 "IBM Plex Mono",monospace}
+.gps-status-filter>span:last-child{font:700 8px/1 "IBM Plex Mono",monospace;letter-spacing:.055em}
+.gps-status-strip__coverage{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex:none;color:#7d8a9c;font:600 8px/1 "IBM Plex Mono",monospace;white-space:nowrap}
+.gps-status-strip__coverage i{display:block;width:3px;height:3px;border-radius:50%;background:#526075}
+@media(max-width:1023px){.gps-status-strip{min-height:40px;padding:0 9px;gap:8px}.gps-status-strip__label{display:none}.gps-status-filter{padding:0 8px}.gps-status-strip__coverage{display:none}}
+/* Fleet manifest */
+.gps-vehicle-panel{position:relative;display:flex;flex-direction:column;width:318px;height:100%;min-height:0;flex:none;background:#0a111b;border-right:1px solid var(--gps-line);transition:margin-left .18s ease}
+.gps-vehicle-panel[data-collapsed="true"]{margin-left:-318px}
+.gps-vehicle-panel__header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:17px 17px 12px;border-bottom:1px solid var(--gps-line)}
+.gps-vehicle-panel__header>div{display:flex;flex-direction:column;gap:5px}
+.gps-vehicle-panel__eyebrow{color:#728196;font:700 8px/1 "IBM Plex Mono",monospace;letter-spacing:.15em}
+.gps-vehicle-panel__header strong{color:#e6edf5;font-size:13px;font-weight:700;letter-spacing:-.01em}
+.gps-vehicle-panel__total{display:grid;place-items:center;min-width:29px;height:25px;padding:0 7px;border:1px solid rgba(229,163,76,.24);border-radius:5px;background:rgba(229,163,76,.07);color:#f0bd78;font:750 11px/1 "IBM Plex Mono",monospace}
+.gps-vehicle-panel__collapse{position:absolute;z-index:25;top:50%;right:-14px;display:grid;place-items:center;width:15px;height:50px;padding:0;border:1px solid var(--gps-line-strong);border-left:0;border-radius:0 6px 6px 0;background:#111b28;color:#a0adbd;cursor:pointer;transform:translateY(-50%)}
+.gps-vehicle-panel[data-collapsed="true"] .gps-vehicle-panel__collapse svg{transform:rotate(-90deg)}
+.gps-vehicle-panel__search{display:flex;align-items:center;gap:9px;height:36px;margin:12px 12px 10px;padding:0 10px;border:1px solid var(--gps-line);border-radius:6px;background:#080e17;color:#77869a}
+.gps-vehicle-panel__search:focus-within{border-color:rgba(229,163,76,.42)}
+.gps-vehicle-panel__search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#e6edf5;font-size:10px}
+.gps-vehicle-panel__search input::placeholder{color:#677589}
+.gps-vehicle-panel__search>button{display:grid;place-items:center;width:21px;height:21px;flex:none;border:0;border-radius:4px;background:transparent;color:#a0adbd;font-size:17px;cursor:pointer}
+.gps-vehicle-panel__list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:14px;scrollbar-width:thin;scrollbar-color:#29384b transparent}
+.gps-vehicle-panel__empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:38px 20px;color:#758398;text-align:center}
+.gps-vehicle-panel__empty strong{color:#cbd5e1;font-size:11px}
+.gps-vehicle-panel__empty span{max-width:210px;font-size:10px;line-height:1.5}
+.gps-convoy-group{border-bottom:1px solid rgba(196,210,229,.075)}
+.gps-convoy-group__heading{display:flex;align-items:center;gap:9px;width:100%;min-height:54px;padding:8px 13px;border:0;background:transparent;text-align:left;cursor:pointer}
+.gps-convoy-group__heading:hover{background:rgba(255,255,255,.025)}
+.gps-convoy-group__icon{display:grid;place-items:center;width:30px;height:30px;flex:none;border:1px solid rgba(229,163,76,.16);border-radius:7px;background:rgba(229,163,76,.055);color:#d7a761}
+.gps-convoy-group__heading[data-alert="true"] .gps-convoy-group__icon{border-color:rgba(240,107,120,.3);background:rgba(240,107,120,.07);color:#f06b78}
+.gps-convoy-group__copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.gps-convoy-group__copy strong{overflow:hidden;color:#dce4ed;font-size:10px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.gps-convoy-group__copy small{overflow:hidden;color:#768599;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.gps-convoy-group__counts{display:flex;align-items:center;gap:5px;flex:none}
+.gps-convoy-group__counts>span{display:grid;place-items:center;min-width:21px;height:20px;padding:0 5px;border:1px solid var(--gps-line);border-radius:4px;color:#9eacbd;font:700 9px/1 "IBM Plex Mono",monospace}
+.gps-convoy-group__counts b,.gps-convoy-group__counts em{padding:3px 5px;border:1px solid rgba(69,201,154,.19);border-radius:3px;background:rgba(69,201,154,.06);color:#7ddbb8;font:700 7px/1 "IBM Plex Mono",monospace;font-style:normal}
+.gps-convoy-group__counts em{border-color:rgba(240,107,120,.25);background:rgba(240,107,120,.07);color:#ff9ca5}
+.gps-convoy-group__chevron{flex:none;color:#738196;transition:transform .16s}
+.gps-convoy-group__heading[aria-expanded="true"] .gps-convoy-group__chevron{transform:rotate(180deg)}
+.gps-convoy-group__rows{padding:0 7px 7px}
+.gps-vehicle-row{display:grid;grid-template-columns:34px minmax(0,1fr) 52px;align-items:center;gap:9px;width:100%;min-height:64px;padding:7px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:#e7edf4;text-align:left;cursor:pointer;transition:background .12s,border-color .12s}
+.gps-vehicle-row:hover{background:rgba(255,255,255,.035)}
+.gps-vehicle-row[data-selected="true"]{border-color:color-mix(in srgb,var(--gps-row-accent) 34%,transparent);background:color-mix(in srgb,var(--gps-row-accent) 7%,#0a111b)}
+.gps-vehicle-row__icon{display:grid;place-items:center;width:32px;height:32px;border:1px solid color-mix(in srgb,var(--gps-row-accent) 35%,transparent);border-radius:8px;background:color-mix(in srgb,var(--gps-row-accent) 8%,transparent);color:var(--gps-row-accent)}
+.gps-vehicle-row[data-status="sos"] .gps-vehicle-row__icon{border-radius:50%}
+.gps-vehicle-row__copy{display:flex;min-width:0;flex-direction:column;gap:4px}
+.gps-vehicle-row__identity{display:flex;align-items:center;gap:6px;min-width:0}
+.gps-vehicle-row__identity strong{overflow:hidden;color:#e8edf4;font-size:10px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.gps-vehicle-row__identity em{flex:none;padding:2px 4px;border:1px solid rgba(240,107,120,.3);border-radius:3px;background:rgba(240,107,120,.08);color:#ff9ca5;font:700 7px/1 "IBM Plex Mono",monospace;font-style:normal}
+.gps-vehicle-row__type{overflow:hidden;color:var(--gps-row-accent);font:700 7px/1 "IBM Plex Mono",monospace;letter-spacing:.06em;text-overflow:ellipsis;white-space:nowrap}
+.gps-vehicle-row__position{overflow:hidden;color:#718095;font:500 8px/1 "IBM Plex Mono",monospace;text-overflow:ellipsis;white-space:nowrap}
+.gps-vehicle-row__telemetry{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
+.gps-vehicle-row__telemetry strong{color:var(--gps-row-accent);font:750 13px/1 "IBM Plex Mono",monospace;white-space:nowrap}
+.gps-vehicle-row__telemetry small{margin-left:3px;color:#778599;font-size:7px;font-weight:500}
+.gps-vehicle-row__telemetry>span{color:#7e8b9e;font:600 8px/1 "IBM Plex Mono",monospace}
+@media(max-width:1023px){
+  .gps-vehicle-panel{width:100%;border-right:0}
+  .gps-vehicle-panel[data-collapsed="true"]{margin-left:0}
+  .gps-vehicle-panel__collapse{display:none}
+  .gps-vehicle-panel__header{padding:12px 14px}
+  .gps-vehicle-panel__search{margin:9px 12px}
+  .gps-vehicle-row{min-height:68px}
+}
