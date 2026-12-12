@@ -190,6 +190,7 @@ test.describe('GPS page — rendering', () => {
     const firstArea = page.getByRole('button', { name: /Zoom into area/ }).first();
     await expect(firstArea).toBeVisible();
     await firstArea.click();
+    await expect(page.getByRole('button', { name: /MAP AREA [1-9]/ })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
   });
 
@@ -224,6 +225,7 @@ test.describe('GPS page — org boundary', () => {
     await page.goto('/gps');
     await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
     await page.getByRole('button', { name: /Zoom into area/ }).first().click();
+    await expect(page.getByRole('button', { name: /MAP AREA [1-9]/ })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
     // Cross-org vehicle must not appear after resolving the regional card.
     await expect(page.getByText('CROSS-ORG')).not.toBeVisible();
