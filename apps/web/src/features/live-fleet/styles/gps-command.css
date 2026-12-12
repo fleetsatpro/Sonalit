@@ -184,3 +184,16 @@
 }
 
 .gps-console__feed[data-state="waiting"] .gps-console__feed-dot{background:#77869a;box-shadow:none}
+
+.gps-vehicle-row__meta{display:flex;align-items:center;gap:7px;min-width:0}
+.gps-vehicle-row__type{flex:1;min-width:0;color:#8391a4;font:650 7px/1 "IBM Plex Mono",monospace;letter-spacing:.04em;text-overflow:ellipsis}
+.gps-vehicle-row__state{flex:none;color:var(--gps-row-accent);font:750 7px/1 "IBM Plex Mono",monospace;letter-spacing:.055em}
+@media(max-width:480px){
+  .gps-console__header{flex-wrap:wrap;min-height:0;padding:8px 10px;gap:8px}
+  .gps-console__identity{flex:1 1 100%}
+  .gps-console__actions{display:flex;flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;gap:6px}
+  .gps-console__feed{flex:1 1 100%;min-width:0}
+  .gps-console__feed-label{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+  .gps-console__alert-count{min-height:30px}
+  .gps-console__mobile-switch{margin-left:auto}
+}
