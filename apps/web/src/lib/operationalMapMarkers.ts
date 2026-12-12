@@ -180,7 +180,7 @@ export function setOperationalMarkerDensity(button: HTMLButtonElement, zoom: num
   // At continent/country scale, show a true point, not a miniature vehicle
   // illustration whose screen footprint can imply a false location.
   const markerSize = density === 'overview'
-    ? (selected ? 12 : 9)
+    ? button.dataset.profile === 'gps' ? (selected ? 12 : 9) : (selected ? 9 : 7)
     : density === 'regional'
       ? button.dataset.profile === 'gps' ? (selected ? 28 : 24) : (selected ? 13 : 10)
       : button.dataset.profile === 'gps' ? (selected ? 38 : 33) : (selected ? 30 : 27);
