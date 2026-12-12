@@ -142,20 +142,37 @@ test.describe('GPS page — rendering', () => {
     await testInfo.attach('gps-command-tablet', { body: await page.screenshot(), contentType: 'image/png' });
   });
 
-  test('saves, restores and deletes a named GPS operational workspace', async ({ page }) => {
+  test('saves, restores and deletes a named GPS operational workspace including map layers', async ({ page }) => {
     await page.goto('/gps');
     await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+
+    const basemap = page.getByRole('button', { name: /Change basemap/ });
+    await expect(basemap).toBeVisible({ timeout: 12000 });
+    await basemap.click();
+    await expect(page.getByRole('button', { name: /Change basemap\. Current: Satellite/ })).toBeVisible({ timeout: 10000 });
+
+    const worldSignals = page.getByRole('button', { name: /World signals/ });
+    await expect(worldSignals).toBeVisible();
+    await worldSignals.click();
+    await expect(worldSignals).toHaveAttribute('aria-pressed', 'true');
+
     const workspaceName = page.getByLabel('Workspace name');
     await workspaceName.fill('Nairobi Dispatch');
     const saveButton = page.getByRole('button', { name: /SAVE VIEW/ });
     await expect(saveButton).toBeEnabled({ timeout: 15000 });
     await saveButton.click();
 
+    // Deliberately change the map after saving. Loading must restore the saved settings.
+    await worldSignals.click();
+    await basemap.click();
+    await expect(page.getByRole('button', { name: /Change basemap\. Current: Earth observation/ })).toBeVisible({ timeout: 10000 });
+
     const workspaceSelect = page.getByLabel('Choose a saved workspace');
     await expect(workspaceSelect.locator('option')).toHaveCount(2);
     await expect(workspaceSelect).toHaveValue(/gps-/);
     await page.getByRole('button', { name: 'LOAD' }).click();
-    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Change basemap\. Current: Satellite/ })).toBeVisible({ timeout: 12000 });
+    await expect(worldSignals).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('button', { name: 'Delete selected saved workspace' }).click();
     await expect(workspaceSelect.locator('option')).toHaveCount(1);
