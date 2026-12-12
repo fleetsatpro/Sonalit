@@ -1028,16 +1028,12 @@ export default function FleetMap({
     }
     map.on('click', clusterLayer, onClusterClick)
     map.on('click', pointLayer, onPointClick)
-    map.on('zoom', syncOverviewMode)
     map.on('zoomend', syncOverviewMode)
-    map.on('moveend', syncOverviewMode)
     syncOverviewMode()
     return () => {
       map.off('click', clusterLayer, onClusterClick)
       map.off('click', pointLayer, onPointClick)
-      map.off('zoom', syncOverviewMode)
       map.off('zoomend', syncOverviewMode)
-      map.off('moveend', syncOverviewMode)
     }
   }, [mapReady])
 
@@ -1138,9 +1134,9 @@ export default function FleetMap({
         setOperationalMarkerDensity(marker.getElement() as HTMLButtonElement, map.getZoom(), id === selectedIdRef.current)
       }
     }
-    map.on('zoom', refreshDensity)
+    map.on('zoomend', refreshDensity)
     refreshDensity()
-    return () => { map.off('zoom', refreshDensity) }
+    return () => { map.off('zoomend', refreshDensity) }
   }, [mapReady])
 
   // fly to selected (one-shot, when selection changes)
