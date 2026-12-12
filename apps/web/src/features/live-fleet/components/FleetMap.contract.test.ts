@@ -78,7 +78,7 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('clusterMaxZoom: 8');
     expect(source).toContain("getClusterExpansionZoom(clusterId)");
     expect(source).toContain("item.id");
-    expect(source).toContain("zoom <= 8.2 ? 'none' : ''");
+    expect(source).toContain("zoom <= 8.0 ? 'none' : ''");
     expect(source).toContain("source.setData({ type: 'FeatureCollection', features })");
   });
 
@@ -87,7 +87,7 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain("guardian_count: ['+', ['case', ['==', ['get', 'kind'], 'guardian'], 1, 0]]");
     expect(source).toContain("vehicle_count: ['+', ['case', ['==', ['get', 'kind'], 'vehicle'], 1, 0]]");
     expect(source).toContain("kind: item.kind");
-    expect(source).toContain('const markerOpacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))');
+    expect(source).toContain("const markerOpacity = '1'");
     expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9]");
   });
 
