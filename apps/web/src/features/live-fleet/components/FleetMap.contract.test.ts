@@ -80,7 +80,14 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain("vehicle_count: ['+', ['case', ['==', ['get', 'kind'], 'vehicle'], 1, 0]]");
     expect(source).toContain("kind: item.kind");
     expect(source).toContain('const markerOpacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))');
-    expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 8.2, 0.98, 9.05, 0]");
+    expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9]");
+  });
+
+  it('keeps vector points visible and caps rich DOM markers for dense viewport workloads', () => {
+    expect(source).toContain('selectDetailedGpsMarkerCandidates(positioned, selectedId, 72)');
+    expect(source).toContain("map.getLayoutProperty(pointLayer, 'visibility') !== 'visible'");
+    expect(source).toContain("map.setLayoutProperty(pointLayer, 'visibility', 'visible')");
+    expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9]");
   });
 
   it('limits marker density work to completed zoom gestures and batches GeoJSON updates', () => {
