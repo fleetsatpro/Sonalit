@@ -164,7 +164,9 @@ test.describe('GPS page — rendering', () => {
 
     const map = page.locator('.gps-console__map');
     await expect(map).toBeVisible();
-    await expect(map).toHaveAttribute('data-map-ready', 'true', { timeout: 30000 }).catch(() => undefined);
+    const mapSurface = page.locator('.spatial-map-surface');
+    await expect(mapSurface).toHaveAttribute('data-map-ready', 'true', { timeout: 30000 });
+    await expect(mapSurface).toHaveAttribute('data-map-idle', 'true', { timeout: 30000 });
     const geometry = await page.evaluate(() => {
       const rect = (selector: string) => {
         const node = document.querySelector(selector);
@@ -185,7 +187,8 @@ test.describe('GPS page — rendering', () => {
     const fit = geometry.nodes['.gps-console__fit'] as {y:number;bottom:number};
     const switcher = geometry.nodes['.gps-console__mobile-switch'] as {y:number;bottom:number};
     expect(feed.bottom).toBeLessThanOrEqual(refresh.y + 1);
-    expect(refresh.bottom).toBeLessThanOrEqual(fit.y + 1);
+    expect(refresh.right).toBeLessThanOrEqual(fit.x + 1);
+    expect(fit.right).toBeLessThanOrEqual(switcher.x + 1);
     expect(fit.y).toBe(switcher.y);
     const mapRect = geometry.nodes['.gps-console__map'] as {height:number};
     expect(mapRect.height).toBeGreaterThan(220);
