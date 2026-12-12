@@ -134,6 +134,41 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
   return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
+function hasUsableVehiclePosition(vehicle: LiveVehicle): boolean {
+  return vehicle.lat != null && vehicle.lng != null &&
+    Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng) &&
+    vehicle.lat >= -90 && vehicle.lat <= 90 &&
+    vehicle.lng >= -180 && vehicle.lng <= 180
+}
+
+function visibleFleetVehicleIds(map: maplibregl.Map, vehicles: LiveVehicle[]): string[] {
+  const bounds = map.getBounds()
+  return vehicles.filter(vehicle =>
+    hasUsableVehiclePosition(vehicle) && bounds.contains([vehicle.lng!, vehicle.lat!])
+  ).map(vehicle => vehicle.id)
+}
+
+function fitFleetMapToVehicles(map: maplibregl.Map, vehicles: LiveVehicle[], duration = 650): boolean {
+  const positioned = vehicles.filter(hasUsableVehiclePosition)
+  if (!positioned.length) return false
+  if (positioned.length === 1) {
+    const unit = positioned[0]!
+    map.flyTo({ center: [unit.lng!, unit.lat!], zoom: Math.max(10, map.getZoom()), duration })
+    return true
+  }
+  const longitudes = positioned.map(vehicle => vehicle.lng!)
+  const latitudes = positioned.map(vehicle => vehicle.lat!)
+  const west = Math.min(...longitudes), east = Math.max(...longitudes)
+  const south = Math.min(...latitudes), north = Math.max(...latitudes)
+  const longitudePad = east - west < 0.001 ? 0.001 : 0
+  const latitudePad = north - south < 0.001 ? 0.001 : 0
+  map.fitBounds(
+    [[west - longitudePad, south - latitudePad], [east + longitudePad, north + latitudePad]],
+    { padding: { top: 110, right: 110, bottom: 150, left: 110 }, maxZoom: 8.5, duration },
+  )
+  return true
+}
+
 function spatialRadiusFromMap(map: maplibregl.Map): number {
   const center = map.getCenter()
   const bounds = map.getBounds()
@@ -385,6 +420,8 @@ interface Props {
   onWeatherSelect?: (entity: SpatialWorldEntity) => void;
   onNaturalEventSelect?: (entity: SpatialWorldEntity) => void;
   onViewportChange?: (viewport: { latitude: number; longitude: number; radiusM: number; bbox?: [number, number, number, number] }) => void;
+  onVisibleVehiclesChange?: (vehicleIds: string[]) => void;
+  fitToFleetRevision?: number;
 }
 
 export default function FleetMap({
@@ -398,6 +435,8 @@ export default function FleetMap({
   onWeatherSelect,
   onNaturalEventSelect,
   onViewportChange,
+  onVisibleVehiclesChange,
+  fitToFleetRevision = 0,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -407,6 +446,7 @@ export default function FleetMap({
   const onWeatherSelectRef = useRef(onWeatherSelect)
   const onNaturalEventSelectRef = useRef(onNaturalEventSelect)
   const onViewportChangeRef = useRef(onViewportChange)
+  const onVisibleVehiclesChangeRef = useRef(onVisibleVehiclesChange)
   const onSelectRef = useRef(onSelect)
   const vehiclesRef = useRef(vehicles)
   const selectedIdRef = useRef(selectedId)
@@ -416,6 +456,7 @@ export default function FleetMap({
   onWeatherSelectRef.current = onWeatherSelect
   onNaturalEventSelectRef.current = onNaturalEventSelect
   onViewportChangeRef.current = onViewportChange
+  onVisibleVehiclesChangeRef.current = onVisibleVehiclesChange
   const coordsRef = useRef<HTMLSpanElement>(null)
   const coordsModeRef = useRef<HTMLSpanElement>(null)
   const [viewportRevision, setViewportRevision] = useState(0)
@@ -529,6 +570,7 @@ export default function FleetMap({
     m.on('moveend', () => {
       setBbox(bboxFromMap(m))
       setViewportRevision(revision => revision + 1)
+      onVisibleVehiclesChangeRef.current?.(visibleFleetVehicleIds(m, vehiclesRef.current))
       const centre = m.getCenter()
       try {
         window.localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({
@@ -545,26 +587,23 @@ export default function FleetMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || initialFitDoneRef.current) return
-    const positioned = vehicles.filter(v =>
-      v.lat != null && v.lng != null && Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
-      v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180)
-    if (!positioned.length) return
+    if (!fitFleetMapToVehicles(map, vehicles)) return
     initialFitDoneRef.current = true
-    if (positioned.length === 1) {
-      const unit = positioned[0]!
-      map.flyTo({ center: [unit.lng!, unit.lat!], zoom: Math.max(10, map.getZoom()), duration: 650 })
-      return
-    }
-    const longitudes = positioned.map(v => v.lng!)
-    const latitudes = positioned.map(v => v.lat!)
-    const west = Math.min(...longitudes), east = Math.max(...longitudes)
-    const south = Math.min(...latitudes), north = Math.max(...latitudes)
-    const longitudePad = east - west < 0.001 ? 0.001 : 0
-    const latitudePad = north - south < 0.001 ? 0.001 : 0
-    map.fitBounds(
-      [[west - longitudePad, south - latitudePad], [east + longitudePad, north + latitudePad]],
-      { padding: { top: 110, right: 110, bottom: 150, left: 110 }, maxZoom: 8.5, duration: 650 },
-    )
+  }, [mapReady, vehicles])
+
+  const lastFitRevisionRef = useRef(0)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || fitToFleetRevision === 0 ||
+      fitToFleetRevision === lastFitRevisionRef.current) return
+    if (fitFleetMapToVehicles(map, vehicles)) lastFitRevisionRef.current = fitToFleetRevision
+  }, [fitToFleetRevision, mapReady, vehicles])
+
+  // A restored saved camera does not necessarily emit moveend on load.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    onVisibleVehiclesChangeRef.current?.(visibleFleetVehicleIds(map, vehicles))
   }, [mapReady, vehicles])
 
   const reconCentre = worldViewport
