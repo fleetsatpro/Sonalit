@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRegionalFleetSummaries, selectDetailedGpsMarkerCandidates } from './fleetViewportModel.js'
+import { buildRegionalFleetSummaries, calculateFixedVirtualWindow, selectDetailedGpsMarkerCandidates } from './fleetViewportModel.js'
 import type { LiveVehicle } from '../types/fleet.js'
 
 function vehicle(id: number, lat: number, lng: number, options: Partial<LiveVehicle> = {}): LiveVehicle {
@@ -119,5 +119,25 @@ describe('bounded detailed GPS marker selection', () => {
     expect(markers[0]?.id).toBe('unit-24999')
     expect(markers.length).toBeLessThanOrEqual(72)
     expect(elapsedMs).toBeLessThan(1500)
+  })
+})
+
+describe('virtualized fleet manifest window', () => {
+  it('mounts a bounded overscanned window for a 25,000-unit convoy', () => {
+    const window = calculateFixedVirtualWindow(25_000, 1_000_000)
+    expect(window.start).toBeGreaterThan(0)
+    expect(window.end - window.start).toBeLessThanOrEqual(16)
+    expect(window.offset).toBe(window.start * 80)
+    expect(window.totalHeight).toBe(2_000_000)
+  })
+
+  it('handles top, bottom and invalid scroll positions safely', () => {
+    const top = calculateFixedVirtualWindow(20, 0)
+    const bottom = calculateFixedVirtualWindow(20, 99_999)
+    const invalid = calculateFixedVirtualWindow(Number.NaN, Number.NaN)
+    expect(top.start).toBe(0)
+    expect(top.end).toBe(16)
+    expect(bottom.end).toBe(20)
+    expect(invalid).toEqual({ start: 0, end: 0, offset: 0, totalHeight: 0 })
   })
 })
