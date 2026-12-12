@@ -13,6 +13,7 @@ import {
   bboxFromMap, useTrafficIncidents, useTrafficStatus,
 } from '../../../lib/trafficLayer.js'
 import type { LiveVehicle } from '../types/fleet.js'
+import { selectDetailedGpsMarkerCandidates } from '../utils/fleetViewportModel.js'
 import '../../../styles/spatial-command.css'
 
 installOpticalReconMapLibreProtocol()
@@ -1181,7 +1182,7 @@ export default function FleetMap({
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.4, 7, 4.4, 8.2, 4.8],
           'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'guardian'], '#d9fff0', '#07111e'],
           'circle-stroke-width': 1.5,
-          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 8.2, 0.98, 9.05, 0],
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9],
         },
       })
     }
@@ -1190,11 +1191,16 @@ export default function FleetMap({
     const syncOverviewMode = () => {
       const zoom = map.getZoom()
       const overview = zoom <= 9.05
-      const visibility = overview ? 'visible' : 'none'
-      for (const layer of [clusterLayer, clusterCountLayer, pointLayer]) {
-        if (map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== visibility) {
-          map.setLayoutProperty(layer, 'visibility', visibility)
+      const clusterVisibility = overview ? 'visible' : 'none'
+      for (const layer of [clusterLayer, clusterCountLayer]) {
+        if (map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== clusterVisibility) {
+          map.setLayoutProperty(layer, 'visibility', clusterVisibility)
         }
+      }
+      // Keep vector points active at close zoom so the complete visible fleet
+      // remains represented even when rich DOM markers are intentionally capped.
+      if (map.getLayer(pointLayer) && map.getLayoutProperty(pointLayer, 'visibility') !== 'visible') {
+        map.setLayoutProperty(pointLayer, 'visibility', 'visible')
       }
       const markerOpacity = String(Math.max(0, Math.min(1, (zoom - 8.2) / 0.85)))
       for (const marker of markersRef.current.values()) {
@@ -1272,7 +1278,8 @@ export default function FleetMap({
       Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
       v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180 &&
       bounds.contains([v.lng, v.lat])) : []
-    const ids = new Set(positioned.map(v => v.id))
+    const detailedMarkers = selectDetailedGpsMarkerCandidates(positioned, selectedId, 72)
+    const ids = new Set(detailedMarkers.map(v => v.id))
     for (const [id, marker] of markersRef.current) {
       if (!ids.has(id)) { marker.remove(); markersRef.current.delete(id) }
     }
@@ -1281,7 +1288,7 @@ export default function FleetMap({
     // row, and if it renders on top the operator sees (and taps) OFFLINE while
     // the online marker hides underneath.
     const zFor = (s: string) => (s === 'sos' ? '40' : s === 'move' ? '30' : s === 'offline' ? '10' : '20')
-    for (const v of positioned) {
+    for (const v of detailedMarkers) {
       const selected = v.id === selectedId
       const options = markerOptions(v, selected, zoom)
       const markerPriority = v.panic_active || v.status === 'sos' ? 'sos' : v.status
