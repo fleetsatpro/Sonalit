@@ -63,7 +63,7 @@ describe('GPS operations workspace contract', () => {
 
   it('switches the manifest between regional summaries and individual units by map zoom', () => {
     expect(page).toContain('buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)');
-    expect(page).toContain('mapViewport.zoom > 8.0');
+    expect(page).toContain('mapViewport.zoom > 7.0');
     expect(page).toContain('regionalSummaries={regionalSummaries}');
     expect(page).toContain('onZoomToRegion={handleZoomToRegion}');
   });
