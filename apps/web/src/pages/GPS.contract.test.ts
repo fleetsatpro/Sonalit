@@ -19,7 +19,7 @@ describe('GPS operations workspace contract', () => {
   });
 
   it('uses explicit feed health and never labels every page load as live', () => {
-    expect(page).toContain("gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : 'available'");
+    expect(page).toContain("gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'");
     expect(page).toContain('POSITION FEED AVAILABLE');
     expect(page).toContain("gpsLastSyncAt ? 'available' : 'waiting'");
     expect(page).toContain('AWAITING FIRST GPS SYNC');
