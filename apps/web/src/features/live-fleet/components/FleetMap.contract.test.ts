@@ -39,6 +39,15 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('map.fitBounds([[west, south], [east, north]]');
   });
 
+  it('exports and restores map mode, traffic and world-context settings', () => {
+    expect(source).toContain('export interface FleetMapSettings');
+    expect(source).toContain('onMapSettingsChange?: (settings: FleetMapSettings) => void');
+    expect(source).toContain('onMapSettingsChangeRef.current?.({ mapMode, trafficOn, worldSpatialOn })');
+    expect(source).toContain('mapSettingsRequest?: { settings: FleetMapSettings; revision: number }');
+    expect(source).toContain('setTrafficOn(request.settings.trafficOn)');
+    expect(source).toContain('setWorldSpatialOn(request.settings.worldSpatialOn)');
+  });
+
   it('supports an explicit fit-to-fleet request without refitting on every telemetry update', () => {
     expect(source).toContain('fitToFleetRevision = 0');
     expect(source).toContain('lastFitRevisionRef.current');
