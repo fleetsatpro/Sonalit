@@ -4,7 +4,7 @@ import '../features/live-fleet/styles/gps-command.css'
 import { useLiveFleet } from '../features/live-fleet/hooks/useLiveFleet.js'
 import StatusStrip from '../features/live-fleet/components/StatusStrip.js'
 import VehiclePanel from '../features/live-fleet/components/VehiclePanel.js'
-import FleetMap, { type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
+import FleetMap, { type FleetMapSettings, type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
 import DetailCard from '../features/live-fleet/components/DetailCard.js'
 import type { LiveVehicle, LiveStatus } from '../features/live-fleet/types/fleet.js'
 import { buildRegionalFleetSummaries } from '../features/live-fleet/utils/fleetViewportModel.js'
@@ -29,6 +29,12 @@ function validPosition(vehicle: LiveVehicle): boolean {
     vehicle.lng >= -180 && vehicle.lng <= 180
 }
 
+const DEFAULT_GPS_MAP_SETTINGS: FleetMapSettings = {
+  mapMode: 'dark',
+  trafficOn: false,
+  worldSpatialOn: false,
+}
+
 type SavedGpsWorkspace = {
   id: string
   name: string
@@ -37,6 +43,7 @@ type SavedGpsWorkspace = {
   search: string
   statusFilter: 'all' | LiveStatus
   syncListToMap: boolean
+  mapSettings?: FleetMapSettings
   savedAt: string
 }
 
@@ -61,7 +68,14 @@ function readSavedGpsWorkspaces(): SavedGpsWorkspace[] {
         typeof item.search === 'string' &&
         typeof item.statusFilter === 'string' &&
         (item.statusFilter === 'all' || ['move', 'idle', 'stop', 'offline', 'sos'].includes(item.statusFilter)) &&
-        typeof item.syncListToMap === 'boolean' && typeof item.savedAt === 'string'
+        typeof item.syncListToMap === 'boolean' &&
+        (item.mapSettings === undefined || (
+          !!item.mapSettings && typeof item.mapSettings === 'object' &&
+          ['dark', 'satellite', 'earth', 'latest'].includes(item.mapSettings.mapMode) &&
+          typeof item.mapSettings.trafficOn === 'boolean' &&
+          typeof item.mapSettings.worldSpatialOn === 'boolean'
+        )) &&
+        typeof item.savedAt === 'string'
     }).slice(0, 20)
   } catch {
     return []
@@ -84,6 +98,8 @@ export default function GPS() {
   const [mapVisibleIds, setMapVisibleIds] = useState<string[] | null>(null)
   const [fitToFleetRevision, setFitToFleetRevision] = useState(0)
   const [mapViewport, setMapViewport] = useState<FleetMapViewportSnapshot | null>(null)
+  const [mapSettings, setMapSettings] = useState<FleetMapSettings>(DEFAULT_GPS_MAP_SETTINGS)
+  const [mapSettingsRequest, setMapSettingsRequest] = useState<{ settings: FleetMapSettings; revision: number } | null>(null)
   const [cameraRequest, setCameraRequest] = useState<{ center: [number, number]; zoom: number; revision: number } | null>(null)
   const [focusBoundsRequest, setFocusBoundsRequest] = useState<{ bounds: [[number, number], [number, number]]; revision: number } | null>(null)
   const [savedWorkspaces, setSavedWorkspaces] = useState<SavedGpsWorkspace[]>(readSavedGpsWorkspaces)
@@ -102,6 +118,16 @@ export default function GPS() {
       if (current && current.length === ids.length && current.every((id, index) => id === ids[index])) return current
       return ids
     })
+  }, [])
+
+  const handleMapSettingsChange = useCallback((settings: FleetMapSettings) => {
+    setMapSettings(current =>
+      current.mapMode === settings.mapMode &&
+      current.trafficOn === settings.trafficOn &&
+      current.worldSpatialOn === settings.worldSpatialOn
+        ? current
+        : settings
+    )
   }, [])
 
   useEffect(() => {
@@ -123,12 +149,13 @@ export default function GPS() {
       search,
       statusFilter,
       syncListToMap,
+      mapSettings,
       savedAt: new Date().toISOString(),
     }
     setSavedWorkspaces(current => [workspace, ...current.filter(item => item.name.toLowerCase() !== workspace.name.toLowerCase())].slice(0, 20))
     setSelectedWorkspaceId(workspace.id)
     setWorkspaceDraft('')
-  }, [workspaceDraft, mapViewport, search, statusFilter, syncListToMap])
+  }, [workspaceDraft, mapViewport, search, statusFilter, syncListToMap, mapSettings])
 
   const loadWorkspace = useCallback(() => {
     const workspace = savedWorkspaces.find(item => item.id === selectedWorkspaceId)
@@ -136,6 +163,12 @@ export default function GPS() {
     setSearch(workspace.search)
     setStatusFilter(workspace.statusFilter)
     setSyncListToMap(workspace.syncListToMap)
+    const restoredMapSettings = workspace.mapSettings ?? DEFAULT_GPS_MAP_SETTINGS
+    setMapSettings(restoredMapSettings)
+    setMapSettingsRequest(current => ({
+      settings: restoredMapSettings,
+      revision: (current?.revision ?? 0) + 1,
+    }))
     setCameraRequest(current => ({
       center: workspace.center,
       zoom: workspace.zoom,
@@ -345,7 +378,8 @@ export default function GPS() {
           <div className="gps-console__map">
             <FleetMap vehicles={filteredVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId}
               onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision}
-              cameraRequest={cameraRequest} focusBoundsRequest={focusBoundsRequest} />
+              cameraRequest={cameraRequest} focusBoundsRequest={focusBoundsRequest}
+              mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange} />
             <div className="gps-console__map-meta" aria-label="Map position coverage">
               <div className="gps-console__map-meta-copy">
                 <span className="gps-console__map-meta-title">LIVE POSITION MAP</span>
