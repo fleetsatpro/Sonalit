@@ -434,3 +434,13 @@
   .gps-region-card{min-height:116px;padding:11px}
   .gps-region-card>strong{font-size:16px}
 }
+
+
+/* Dense convoy manifests use fixed-height windowing; scroll range still represents every unit. */
+.gps-convoy-group__rows[data-virtualized="true"]{
+  max-height:480px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:auto;
+  padding:0 8px 0;scrollbar-width:thin;scrollbar-color:#39516a transparent;
+}
+.gps-convoy-group__virtual-spacer{position:relative;width:100%;min-height:1px}
+.gps-convoy-group__virtual-window{position:absolute;left:0;right:0;display:flex;flex-direction:column}
+.gps-convoy-group__rows[data-virtualized="true"] .gps-vehicle-row{height:80px;min-height:80px;flex:none}
