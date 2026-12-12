@@ -50,6 +50,13 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('setWorldSpatialOn(request.settings.worldSpatialOn)');
   });
 
+  it('exposes stable map-idle state for visual acceptance and responsive resize', () => {
+    expect(source).toContain("m.on('idle', () => setMapIdle(true))");
+    expect(source).toContain("m.on('resize', () => setMapIdle(false))");
+    expect(source).toContain('data-map-ready={mapReady ? \'true\' : \'false\'}');
+    expect(source).toContain('data-map-idle={mapIdle ? \'true\' : \'false\'}');
+  });
+
   it('supports an explicit fit-to-fleet request without refitting on every telemetry update', () => {
     expect(source).toContain('fitToFleetRevision = 0');
     expect(source).toContain('lastFitRevisionRef.current');
