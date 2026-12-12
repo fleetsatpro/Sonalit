@@ -182,3 +182,5 @@
   .gps-vehicle-panel__search{margin:9px 12px}
   .gps-vehicle-row{min-height:68px}
 }
+
+.gps-console__feed[data-state="waiting"] .gps-console__feed-dot{background:#77869a;box-shadow:none}
