@@ -81,6 +81,10 @@
   .gps-console__feed-time{display:none}
 }
 @media(max-width:1023px){
+  .gps-console__header{flex-wrap:wrap;align-items:center;row-gap:10px}
+  .gps-console__identity{flex:1 1 100%;min-width:0}
+  .gps-console__actions{flex:1 1 100%;min-width:0;justify-content:flex-start;flex-wrap:wrap}
+  .gps-console__feed{flex:1 1 240px;min-width:220px}
   .gps-console__header{min-height:62px}
   .gps-console__mobile-switch{display:flex;align-items:center;gap:3px;margin-left:auto;padding:3px;border:1px solid var(--gps-line);border-radius:7px;background:#080e17}
   .gps-console__mobile-switch button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#8e9aab;font:700 9px/1 "IBM Plex Mono",monospace}
