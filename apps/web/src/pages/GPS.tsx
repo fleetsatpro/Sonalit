@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Activity, AlertTriangle, List, Map, MapPin, RefreshCw, ShieldAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Activity, AlertTriangle, List, LocateFixed, Map, MapPin, RefreshCw, ShieldAlert } from 'lucide-react'
 import '../features/live-fleet/styles/gps-command.css'
 import { useLiveFleet } from '../features/live-fleet/hooks/useLiveFleet.js'
 import StatusStrip from '../features/live-fleet/components/StatusStrip.js'
@@ -39,6 +39,20 @@ export default function GPS() {
   const [statusFilter, setStatusFilter] = useState<'all' | LiveStatus>('all')
   const [search, setSearch] = useState('')
   const [mobileTab, setMobileTab] = useState<'map' | 'list'>('map')
+  const [syncListToMap, setSyncListToMap] = useState(true)
+  const [mapVisibleIds, setMapVisibleIds] = useState<string[] | null>(null)
+  const [fitToFleetRevision, setFitToFleetRevision] = useState(0)
+  const handleVisibleVehiclesChange = useCallback((ids: string[]) => {
+    setMapVisibleIds(current => {
+      if (current && current.length === ids.length && current.every((id, index) => id === ids[index])) return current
+      return ids
+    })
+  }, [])
+  const handleFitFleet = useCallback(() => {
+    setStatusFilter('all')
+    setSearch('')
+    setFitToFleetRevision(revision => revision + 1)
+  }, [])
 
   const allVehicles = useMemo(() => groups.flatMap(group => group.vehicles), [groups])
   const selected = useMemo(
@@ -53,7 +67,7 @@ export default function GPS() {
   }, [groups, statusFilter])
 
   // Search and status are a single operational query shared by the manifest and map.
-  const visibleGroups = useMemo(() => {
+  const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase()
     if (!query) return statusGroups
     return statusGroups
@@ -65,7 +79,17 @@ export default function GPS() {
       }))
       .filter(group => group.vehicles.length > 0)
   }, [statusGroups, search])
-  const visibleVehicles = useMemo(() => visibleGroups.flatMap(group => group.vehicles), [visibleGroups])
+  const filteredVehicles = useMemo(() => filteredGroups.flatMap(group => group.vehicles), [filteredGroups])
+  const mapVisibleIdSet = useMemo(() => mapVisibleIds ? new Set(mapVisibleIds) : null, [mapVisibleIds])
+  const manifestGroups = useMemo(() => {
+    if (!syncListToMap || !mapVisibleIdSet) return filteredGroups
+    return filteredGroups
+      .map(group => ({ ...group, vehicles: group.vehicles.filter(vehicle => mapVisibleIdSet.has(vehicle.id)) }))
+      .filter(group => group.vehicles.length > 0)
+  }, [filteredGroups, syncListToMap, mapVisibleIdSet])
+  const mapAreaUnitCount = mapVisibleIds === null
+    ? filteredVehicles.length
+    : filteredVehicles.reduce((count, vehicle) => count + (mapVisibleIdSet?.has(vehicle.id) ? 1 : 0), 0)
 
   const positionedCount = useMemo(
     () => allVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
@@ -73,16 +97,16 @@ export default function GPS() {
   )
   const noFixCount = allVehicles.length - positionedCount
   const visiblePositionedCount = useMemo(
-    () => visibleVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
-    [visibleVehicles],
+    () => filteredVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
+    [filteredVehicles],
   )
-  const visibleNoFixCount = visibleVehicles.length - visiblePositionedCount
+  const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount
 
   useEffect(() => {
-    const visibleIds = new Set(visibleVehicles.map(vehicle => vehicle.id))
-    if (selectedId && !visibleIds.has(selectedId)) setSelectedId(null)
-    if (trackedId && !visibleIds.has(trackedId)) setTrackedId(null)
-  }, [visibleVehicles, selectedId, trackedId])
+    const filteredIds = new Set(filteredVehicles.map(vehicle => vehicle.id))
+    if (selectedId && !filteredIds.has(selectedId)) setSelectedId(null)
+    if (trackedId && !filteredIds.has(trackedId)) setTrackedId(null)
+  }, [filteredVehicles, selectedId, trackedId])
 
   const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
   const syncLabel = gpsLastSyncAt
@@ -131,6 +155,10 @@ export default function GPS() {
             disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
             <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'SYNCING' : 'REFRESH'}</span>
           </button>
+          <button type="button" className="gps-console__fit" onClick={handleFitFleet}
+            aria-label="Clear filters and show the whole fleet" title="Clear search and status filters, then fit the entire fleet on the map">
+            <LocateFixed size={14} aria-hidden="true" /><span>FIT FLEET</span>
+          </button>
           <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
             <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}><Map size={14} aria-hidden="true" /> MAP</button>
             <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}><List size={14} aria-hidden="true" /> UNITS</button>
@@ -163,15 +191,18 @@ export default function GPS() {
       <div className="gps-console__status-wrap"><StatusStrip counts={counts} active={statusFilter} onFilter={setStatusFilter} /></div>
       <div className="gps-console__body">
         <aside className="gps-console__sidebar" data-mobile-visible={isMobile && mobileTab === 'list' ? 'true' : 'false'} aria-label="Fleet units">
-          <VehiclePanel groups={visibleGroups} selectedId={selectedId}
+          <VehiclePanel groups={manifestGroups} selectedId={selectedId}
             collapsed={isMobile ? false : !panelOpen}
             onToggleCollapse={() => setPanelOpen(open => !open)}
             onSelect={vehicle => { handleSelect(vehicle); if (isMobile) setMobileTab('map') }}
-            search={search} onSearchChange={setSearch} />
+            search={search} onSearchChange={setSearch}
+            syncToMap={syncListToMap} mapVisibleCount={mapAreaUnitCount}
+            onToggleSyncToMap={() => setSyncListToMap(enabled => !enabled)} />
         </aside>
         <main className="gps-console__map-region" aria-label="Live operational map">
           <div className="gps-console__map">
-            <FleetMap vehicles={visibleVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId} />
+            <FleetMap vehicles={filteredVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId}
+              onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision} />
             <div className="gps-console__map-meta" aria-label="Map position coverage">
               <div className="gps-console__map-meta-copy">
                 <span className="gps-console__map-meta-title">LIVE POSITION MAP</span>
