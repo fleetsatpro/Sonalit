@@ -191,11 +191,12 @@ export default function GPS() {
       .map(group => ({ ...group, vehicles: group.vehicles.filter(vehicle => mapVisibleIdSet.has(vehicle.id)) }))
       .filter(group => group.vehicles.length > 0)
   }, [filteredGroups, syncListToMap, mapVisibleIdSet])
-  const mapAreaUnitCount = mapVisibleIds === null
+  const mapAreaUnitCount = useMemo(() => mapVisibleIds === null
     ? filteredVehicles.length
-    : filteredVehicles.reduce((count, vehicle) => count + (mapVisibleIdSet?.has(vehicle.id) ? 1 : 0), 0)
+    : filteredVehicles.reduce((count, vehicle) => count + (mapVisibleIdSet?.has(vehicle.id) ? 1 : 0), 0),
+  [mapVisibleIds, mapVisibleIdSet, filteredVehicles])
   const regionalSummaries = useMemo(() => {
-    if (!syncListToMap || !mapVisibleIdSet || !mapViewport || mapViewport.zoom > 7.1) return null
+    if (!syncListToMap || !mapVisibleIdSet || !mapViewport || mapViewport.zoom > 9.05) return null
     const inMapArea = filteredVehicles.filter(vehicle => mapVisibleIdSet.has(vehicle.id))
     return buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)
   }, [syncListToMap, mapVisibleIdSet, mapViewport, filteredVehicles])
