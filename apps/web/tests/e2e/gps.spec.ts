@@ -135,10 +135,14 @@ test.describe('GPS page — rendering', () => {
     await page.goto('/gps');
     await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
     await expect(page.getByRole('group', { name: 'Saved operational workspaces' })).toBeVisible();
+    const mapSurface = page.locator('.spatial-map-surface');
+    await expect(mapSurface).toHaveAttribute('data-map-ready', 'true', { timeout: 30000 });
+    await expect(mapSurface).toHaveAttribute('data-map-idle', 'true', { timeout: 30000 });
     await testInfo.attach('gps-command-desktop', { body: await page.screenshot(), contentType: 'image/png' });
 
     await page.setViewportSize({ width: 900, height: 800 });
     await expect(page.getByRole('group', { name: 'GPS workspace view' })).toBeVisible();
+    await expect(mapSurface).toHaveAttribute('data-map-idle', 'true', { timeout: 30000 });
     await testInfo.attach('gps-command-tablet', { body: await page.screenshot(), contentType: 'image/png' });
   });
 
