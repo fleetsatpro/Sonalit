@@ -361,6 +361,7 @@ function markerOptions(v: LiveVehicle, selected: boolean, zoom: number) {
     ? 'GPS ACCURACY ±' + Math.round(v.accuracy_m) + ' M'
     : 'GPS ACCURACY NOT REPORTED';
   return {
+    profile: 'gps' as const,
     kind: isOfficer ? 'guardian' as const : 'vehicle' as const,
     identity,
     state,
@@ -1091,7 +1092,7 @@ export default function FleetMap({
       const options = markerOptions(v, selected, zoom)
       const existing = markersRef.current.get(v.id)
       const signature = [
-        options.kind, options.identity, options.state, options.detail ?? '',
+        options.profile ?? 'default', options.kind, options.identity, options.state, options.detail ?? '',
         options.heading ?? '', options.accuracyMeters ?? '', options.latitude ?? '',
         options.selected ? 'selected' : 'unselected', options.title,
       ].join('\u001f')
