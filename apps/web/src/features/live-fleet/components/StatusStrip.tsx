@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react'
 import type { StatusCounts, LiveStatus } from '../types/fleet.js'
 
-const ITEMS: Array<{ key: keyof StatusCounts; label: string; color: string }> = [
+type StatusFilter = 'all' | LiveStatus
+
+const ITEMS: Array<{ key: StatusFilter; label: string; color: string }> = [
   { key: 'all', label: 'ALL UNITS', color: '#aab6c5' },
   { key: 'move', label: 'MOVING', color: '#45c99a' },
   { key: 'idle', label: 'IDLE', color: '#e6b45e' },
@@ -12,8 +14,8 @@ const ITEMS: Array<{ key: keyof StatusCounts; label: string; color: string }> = 
 
 interface Props {
   counts: StatusCounts
-  active: keyof StatusCounts | LiveStatus
-  onFilter: (filter: keyof StatusCounts) => void
+  active: StatusFilter
+  onFilter: (filter: StatusFilter) => void
 }
 
 export default function StatusStrip({ counts, active, onFilter }: Props) {
