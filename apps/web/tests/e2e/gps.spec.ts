@@ -122,7 +122,29 @@ test.describe('GPS page — rendering', () => {
 
   test('GPS page loads and renders without crashing', async ({ page }) => {
     await page.goto('/gps');
-    await expect(page.locator('text=LIVE FLEET').first()).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('group', { name: 'Saved operational workspaces' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /FIT FLEET/ })).toBeVisible();
+  });
+
+  test('saves, restores and deletes a named GPS operational workspace', async ({ page }) => {
+    await page.goto('/gps');
+    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+    const workspaceName = page.getByLabel('Workspace name');
+    await workspaceName.fill('Nairobi Dispatch');
+    const saveButton = page.getByRole('button', { name: /SAVE VIEW/ });
+    await expect(saveButton).toBeEnabled({ timeout: 15000 });
+    await saveButton.click();
+
+    const workspaceSelect = page.getByLabel('Choose a saved workspace');
+    await expect(workspaceSelect.locator('option')).toHaveCount(2);
+    await expect(workspaceSelect).toHaveValue(/gps-/);
+    await page.getByRole('button', { name: 'LOAD' }).click();
+    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Delete selected saved workspace' }).click();
+    await expect(workspaceSelect.locator('option')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'LOAD' })).toBeDisabled();
   });
 
   test('GPS page renders vehicle registrations', async ({ page }) => {
