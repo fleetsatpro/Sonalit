@@ -24,6 +24,7 @@ function VehicleRow({ vehicle, selected, onSelect }: {
     Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng) &&
     vehicle.lat >= -90 && vehicle.lat <= 90 && vehicle.lng >= -180 && vehicle.lng <= 180
   const age = formatAge(vehicle.secondsAgo)
+  const statusLabel = vehicle.status === 'move' ? 'MOVING' : vehicle.status === 'stop' ? 'STOPPED' : vehicle.status.toUpperCase()
   const identity = vehicle.kind === 'guardian' ? (vehicle.officer_name || vehicle.registration) : vehicle.registration
 
   return (
@@ -45,8 +46,11 @@ function VehicleRow({ vehicle, selected, onSelect }: {
           <strong>{identity || 'Unidentified unit'}</strong>
           {vehicle.status === 'sos' && <em>SOS</em>}
         </span>
-        <span className="gps-vehicle-row__type">
-          {vehicle.kind === 'guardian' ? 'FIELD OFFICER' : (vehicle.convoy_name || 'STANDALONE VEHICLE')}
+        <span className="gps-vehicle-row__meta">
+          <span className="gps-vehicle-row__type">
+            {vehicle.kind === 'guardian' ? 'FIELD OFFICER' : (vehicle.convoy_name || 'STANDALONE VEHICLE')}
+          </span>
+          <strong className="gps-vehicle-row__state">{statusLabel}</strong>
         </span>
         <span className="gps-vehicle-row__position">
           {hasFix ? vehicle.lat!.toFixed(4) + ', ' + vehicle.lng!.toFixed(4) : 'NO VALID GPS FIX'}
