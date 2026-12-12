@@ -68,12 +68,12 @@ export default function GPS() {
     }) + ' EAT'
     : 'Awaiting first sync'
 
-  const feedState = gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : 'available'
+  const feedState = gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : lastSyncAt ? 'available' : 'waiting'
   const feedLabel = gpsError
     ? 'GPS FEED DEGRADED'
     : feedState === 'warning'
       ? 'GPS AVAILABLE · SUPPORTING FEED DEGRADED'
-      : 'POSITION FEED AVAILABLE'
+      : feedState === 'waiting' ? 'AWAITING FIRST GPS SYNC' : 'POSITION FEED AVAILABLE'
   const issueText = gpsError
     ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
     : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
@@ -88,7 +88,7 @@ export default function GPS() {
           <div>
             <span className="gps-console__eyebrow">SONALIT / OPERATIONS</span>
             <h1 className="gps-console__title">Fleet tracking</h1>
-            <p className="gps-console__subtitle">Live position picture · East Africa time</p>
+            <p className="gps-console__subtitle">Position picture · East Africa time</p>
           </div>
         </div>
 
@@ -171,7 +171,7 @@ export default function GPS() {
             <div className="gps-console__map-meta" aria-label="Map position coverage">
               <div>
                 <span className="gps-console__map-meta-title">OPERATIONAL MAP</span>
-                <span className="gps-console__map-meta-sub">Verified device positions only</span>
+                <span className="gps-console__map-meta-sub">Recorded GPS fixes · stale status is retained</span>
               </div>
               <span className="gps-console__map-meta-divider" aria-hidden="true" />
               <div className="gps-console__map-meta-stat">
@@ -181,7 +181,7 @@ export default function GPS() {
               <span className="gps-console__map-meta-divider" aria-hidden="true" />
               <div className="gps-console__map-meta-stat">
                 <b>{noFixCount}</b>
-                <span>NO CURRENT FIX</span>
+                <span>NO COORDINATE</span>
               </div>
             </div>
             {noFixCount > 0 && (
