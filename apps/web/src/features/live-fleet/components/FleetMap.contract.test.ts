@@ -90,6 +90,26 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9]");
   });
 
+  it('uses distinct map glyphs for vehicles and Guardians with collision-managed device identities', () => {
+    expect(source).toContain('function createGpsMapGlyphImage(kind:');
+    expect(source).toContain("id: 'lf-operational-device-glyphs'");
+    expect(source).toContain("id: 'lf-operational-device-labels'");
+    expect(source).toContain("'text-field': ['get', 'label']");
+    expect(source).toContain("'text-font': ['Noto Sans Regular']");
+    expect(source).toContain('label: String(item.kind === \'guardian\'');
+    expect(source).toContain('text-optional');
+    expect(source).toContain('text-variable-anchor');
+  });
+
+  it('provides a labelled hybrid satellite layer and exposes the vector street map as Streetwise', () => {
+    expect(source).toContain('World_Reference_Overlay/MapServer/tile/');
+    expect(source).toContain('World_Transportation/MapServer/tile/');
+    expect(source).toContain("'transport-layer'");
+    expect(source).toContain("mapMode === 'dark' ? 'Streetwise'");
+    expect(source).toContain("mapMode === 'satellite' ? 'Hybrid'");
+    expect(source).toContain('tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf');
+  });
+
   it('keeps vector points visible and caps rich DOM markers for dense viewport workloads', () => {
     expect(source).toContain('selectDetailedGpsMarkerCandidates(positioned, selectedId, 72)');
     expect(source).toContain("map.getLayoutProperty(pointLayer, 'visibility') !== 'visible'");

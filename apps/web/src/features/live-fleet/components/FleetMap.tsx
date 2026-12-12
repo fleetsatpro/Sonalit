@@ -24,6 +24,7 @@ import { fetchOpticalRecon, installOpticalReconMapLibreProtocol, reconStyle, typ
 
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
     sat: {
       type: 'raster',
@@ -37,16 +38,26 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
       tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
       maxzoom: 19,
+      attribution: '© Esri Reference Overlay',
+    },
+    transport: {
+      type: 'raster',
+      tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© Esri, HERE, Garmin, OpenStreetMap contributors',
     },
   },
   layers: [
     { id: 'sat-layer', type: 'raster', source: 'sat' },
+    { id: 'transport-layer', type: 'raster', source: 'transport', paint: { 'raster-opacity': 0.92 } },
     { id: 'ref-layer', type: 'raster', source: 'ref' },
   ],
 }
 
 const EARTH_OBSERVATION_STYLE: maplibregl.StyleSpecification = {
   version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
     earth: {
       type: 'raster',
@@ -429,6 +440,80 @@ function markerOptions(v: LiveVehicle, selected: boolean, zoom: number) {
     title: [identity, state.toUpperCase(), activity, 'GPS FIX ' + gpsAge + ' AGO', accuracySummary, isOfficer && heartbeatOnline ? 'HEARTBEAT ONLINE' : '', healthSummary, v.location_desc].filter(Boolean).join(' · '),
   };
 }
+function createGpsMapGlyphImage(kind: 'vehicle' | 'guardian' | 'tracker'): ImageData {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('GPS map glyph canvas is unavailable');
+
+  context.fillStyle = '#f7fbff';
+  if (kind === 'vehicle') {
+    context.beginPath();
+    context.moveTo(22, 6);
+    context.lineTo(42, 6);
+    context.quadraticCurveTo(48, 6, 49, 13);
+    context.lineTo(53, 43);
+    context.quadraticCurveTo(54, 50, 47, 52);
+    context.lineTo(17, 52);
+    context.quadraticCurveTo(10, 50, 11, 43);
+    context.lineTo(15, 13);
+    context.quadraticCurveTo(16, 6, 22, 6);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#102235';
+    context.beginPath();
+    context.moveTo(21, 13);
+    context.lineTo(43, 13);
+    context.lineTo(46, 25);
+    context.lineTo(18, 25);
+    context.closePath();
+    context.fill();
+    context.fillRect(18, 37, 28, 8);
+    context.fillStyle = '#f7fbff';
+    context.fillRect(17, 17, 4, 10);
+    context.fillRect(43, 17, 4, 10);
+    context.fillRect(17, 36, 4, 9);
+    context.fillRect(43, 36, 4, 9);
+  } else if (kind === 'guardian') {
+    context.beginPath();
+    context.arc(32, 18, 10, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(12, 55);
+    context.quadraticCurveTo(13, 36, 25, 34);
+    context.lineTo(39, 34);
+    context.quadraticCurveTo(51, 36, 52, 55);
+    context.closePath();
+    context.fill();
+  } else {
+    context.beginPath();
+    context.moveTo(32, 5);
+    context.bezierCurveTo(17, 5, 10, 16, 10, 28);
+    context.bezierCurveTo(10, 42, 32, 59, 32, 59);
+    context.bezierCurveTo(32, 59, 54, 42, 54, 28);
+    context.bezierCurveTo(54, 16, 47, 5, 32, 5);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#102235';
+    context.beginPath();
+    context.arc(32, 27, 8, 0, Math.PI * 2);
+    context.fill();
+  }
+  return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+function ensureGpsMapGlyphs(map: maplibregl.Map): void {
+  const glyphs = [
+    ['gps-device-vehicle', 'vehicle'],
+    ['gps-device-guardian', 'guardian'],
+    ['gps-device-tracker', 'tracker'],
+  ] as const;
+  for (const [id, kind] of glyphs) {
+    if (!map.hasImage(id)) map.addImage(id, createGpsMapGlyphImage(kind), { pixelRatio: 2 });
+  }
+}
+
 interface Props {
   vehicles: LiveVehicle[];
   selectedId: string | null;
@@ -1112,6 +1197,9 @@ export default function FleetMap({
     const clusterLayer = 'lf-operational-device-clusters'
     const clusterCountLayer = 'lf-operational-device-cluster-count'
     const pointLayer = 'lf-operational-device-points'
+    const glyphLayer = 'lf-operational-device-glyphs'
+    const labelLayer = 'lf-operational-device-labels'
+    ensureGpsMapGlyphs(map)
 
     if (!map.getSource(sourceId)) {
       map.addSource(sourceId, {
@@ -1178,10 +1266,52 @@ export default function FleetMap({
             'idle', '#e0b85b',
             '#8ea0b7',
           ],
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.4, 7, 4.4, 8.2, 4.8],
-          'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'guardian'], '#d9fff0', '#07111e'],
-          'circle-stroke-width': 1.5,
-          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3.1, 5, 4.8, 8.2, 7.2, 11, 8.2],
+          'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'guardian'], '#e1fff3', '#f7fbff'],
+          'circle-stroke-width': 1.7,
+          'circle-opacity': 0.98,
+        },
+      })
+      map.addLayer({
+        id: glyphLayer,
+        type: 'symbol',
+        source: sourceId,
+        filter: ['!', ['has', 'point_count']],
+        layout: {
+          'icon-image': ['match', ['get', 'kind'], 'guardian', 'gps-device-guardian', 'tracker', 'gps-device-tracker', 'gps-device-vehicle'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 0, 0.5, 6, 0.62, 9, 0.72, 12, 0.8],
+          'icon-anchor': 'center',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.88, 8, 1],
+        },
+      })
+      map.addLayer({
+        id: labelLayer,
+        type: 'symbol',
+        source: sourceId,
+        minzoom: 10.6,
+        filter: ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'label'], '']],
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10.6, 9, 15, 12],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          'text-radial-offset': 0.78,
+          'text-justify': 'auto',
+          'text-max-width': 9,
+          'text-padding': 7,
+          'text-optional': true,
+          'symbol-sort-key': ['case', ['==', ['get', 'state'], 'sos'], 0, ['==', ['get', 'state'], 'moving'], 1, 2],
+        },
+        paint: {
+          'text-color': '#f5f9ff',
+          'text-halo-color': 'rgba(4, 11, 20, 0.98)',
+          'text-halo-width': 1.5,
+          'text-halo-blur': 0.25,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 10.6, 0, 11.2, 1],
         },
       })
     }
@@ -1250,6 +1380,7 @@ export default function FleetMap({
         properties: {
           device_id: item.id,
           kind: item.kind,
+          label: String(item.kind === 'guardian' ? item.officer_name ?? item.registration ?? '' : item.registration ?? '').trim().slice(0, 28),
           state: item.panic_active || item.status === 'sos'
             ? 'sos'
             : item.kind === 'guardian' &&
@@ -1486,11 +1617,11 @@ export default function FleetMap({
             className="fleet-map-control"
             data-active={mapMode !== 'dark' && mapMode !== 'latest'}
             onClick={cycleMapMode}
-            title="Cycle between vector, satellite and Earth-observation basemaps"
-            aria-label={`Change basemap. Current: ${mapMode === 'dark' ? 'Vector' : mapMode === 'satellite' ? 'Satellite' : mapMode === 'earth' ? 'Earth observation' : 'Latest imagery'}`}
+            title="Cycle between Streetwise, labelled hybrid satellite and Earth-observation basemaps"
+            aria-label={`Change basemap. Current: ${mapMode === 'dark' ? 'Streetwise' : mapMode === 'satellite' ? 'Hybrid satellite' : mapMode === 'earth' ? 'Earth observation' : 'Latest imagery'}`}
           >
             <Layers3 size={16} aria-hidden="true" />
-            <span className="fleet-map-control__copy"><strong>Basemap</strong><small>{mapMode === 'dark' ? 'Vector' : mapMode === 'satellite' ? 'Satellite' : mapMode === 'earth' ? 'Earth view' : 'Latest'}</small></span>
+            <span className="fleet-map-control__copy"><strong>Basemap</strong><small>{mapMode === 'dark' ? 'Streetwise' : mapMode === 'satellite' ? 'Hybrid' : mapMode === 'earth' ? 'Earth view' : 'Latest'}</small></span>
           </button>
           <button
             type="button"

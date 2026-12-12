@@ -97,7 +97,7 @@ export function reconStyle(render: OpticalReconResult['render']): maplibregl.Sty
   const itemPart = render.itemId ? '/' + encodeURIComponent(render.itemId) : ''
   return {
     version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       recon: {
         type: 'raster',
@@ -118,8 +118,15 @@ export function reconStyle(render: OpticalReconResult['render']): maplibregl.Sty
         type: 'raster',
         tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
-        maxzoom: 14,
+        maxzoom: 19,
         attribution: '© Esri Reference Overlay',
+      },
+      transport: {
+        type: 'raster',
+        tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: '© Esri, HERE, Garmin, OpenStreetMap contributors',
       },
     },
     layers: [
@@ -134,6 +141,12 @@ export function reconStyle(render: OpticalReconResult['render']): maplibregl.Sty
         type: 'raster',
         source: 'ref',
         paint: { 'raster-opacity': 1 },
+      },
+      {
+        id: 'recon-transportation',
+        type: 'raster',
+        source: 'transport',
+        paint: { 'raster-opacity': 0.92 },
       },
     ],
   }
