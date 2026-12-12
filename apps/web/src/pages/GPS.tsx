@@ -109,20 +109,28 @@ export default function GPS() {
   }, [filteredVehicles, selectedId, trackedId])
 
   const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
+  const gpsSyncAgeSeconds = gpsLastSyncAt
+    ? Math.max(0, Math.floor((Date.now() - gpsLastSyncAt) / 1000))
+    : null
+  const gpsSyncStale = gpsSyncAgeSeconds !== null && gpsSyncAgeSeconds > 45
   const syncLabel = gpsLastSyncAt
     ? new Date(gpsLastSyncAt).toLocaleTimeString('en-GB', {
       timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit', second: '2-digit',
     }) + ' EAT'
     : 'Awaiting first sync'
-  const feedState = gpsError ? 'error' : isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
+  const feedState = gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
   const feedLabel = gpsError
     ? 'GPS FEED DEGRADED'
-    : feedState === 'warning'
-      ? 'GPS AVAILABLE · SUPPORTING FEED DEGRADED'
-      : feedState === 'waiting' ? 'AWAITING FIRST GPS SYNC' : 'POSITION FEED AVAILABLE'
+    : gpsSyncStale
+      ? 'GPS SNAPSHOT STALE'
+      : isDegraded || auxiliaryError
+        ? 'GPS ACTIVE · SUPPORTING FEED DEGRADED'
+        : feedState === 'waiting' ? 'AWAITING FIRST GPS SYNC' : 'GPS SYNC HEALTHY'
   const issueText = gpsError
     ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
-    : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
+    : gpsSyncStale
+      ? 'No successful GPS poll has completed within 45 seconds. Last confirmed positions remain visible with their individual fix ages.'
+      : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
   const metrics = [
     { label: 'FLEET UNITS', value: counts.all, note: counts.officers + ' field officers', tone: 'neutral' },
     { label: 'MOVING', value: counts.move, note: 'Reported in motion', tone: 'positive' },
@@ -180,11 +188,11 @@ export default function GPS() {
           {noFixCount > 0 && <small>{noFixCount} without fix</small>}
         </div>
       </section>
-      {(gpsError || isDegraded || auxiliaryError) && (
+      {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
         <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
           {gpsError ? <AlertTriangle size={16} aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
           <div className="gps-console__degraded-copy">
-            <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : 'SUPPORTING SERVICE DEGRADED'}</b><span>{issueText}</span>
+            <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : gpsSyncStale ? 'GPS SNAPSHOT OLDER THAN 45 SECONDS' : 'SUPPORTING SERVICE DEGRADED'}</b><span>{issueText}</span>
           </div>
         </div>
       )}
