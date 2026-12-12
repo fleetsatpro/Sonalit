@@ -32,6 +32,17 @@ describe('GPS operations workspace contract', () => {
     expect(status).not.toContain('setInterval');
   });
 
+  it('sends the same filtered fleet collection to both the manifest and map', () => {
+    expect(page).toContain('const visibleVehicles = useMemo(() => visibleGroups.flatMap(group => group.vehicles), [visibleGroups])');
+    expect(page).toContain('groups={visibleGroups}');
+    expect(page).toContain('vehicles={visibleVehicles}');
+  });
+
+  it('keeps valid-coordinate coverage distinct from filtered and unpositioned units', () => {
+    expect(page).toContain('const visibleNoFixCount = visibleVehicles.length - visiblePositionedCount');
+    expect(page).toContain('WITH VALID COORDINATES');
+  });
+
   it('keeps expensive world-context enrichment opt-in on the GPS map', () => {
     expect(map).toContain('useState(false)');
   });
