@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRegionalFleetSummaries } from './fleetViewportModel.js'
+import { buildRegionalFleetSummaries, selectDetailedGpsMarkerCandidates } from './fleetViewportModel.js'
 import type { LiveVehicle } from '../types/fleet.js'
 
 function vehicle(id: number, lat: number, lng: number, options: Partial<LiveVehicle> = {}): LiveVehicle {
@@ -86,6 +86,38 @@ describe('zoom-adaptive fleet regional summaries', () => {
     console.info('[GPS PERF] 25,000 device fixes → ' + summaries.length + ' regional cells in ' + elapsedMs.toFixed(1) + 'ms')
     expect(summaries.reduce((sum, area) => sum + area.total, 0)).toBe(25_000)
     expect(summaries.length).toBeGreaterThan(0)
+    expect(elapsedMs).toBeLessThan(1500)
+  })
+})
+
+describe('bounded detailed GPS marker selection', () => {
+  it('keeps selected and SOS units before routine HTML markers', () => {
+    const units = [
+      ...Array.from({ length: 100 }, (_, index) =>
+        vehicle(index, -1.2 + index / 1000, 36.8, { status: 'move' })),
+      vehicle(101, -1.3, 36.8, { status: 'sos', panic_active: true }),
+      vehicle(102, -1.4, 36.8, { status: 'idle' }),
+    ]
+    const selected = 'unit-102'
+    const markers = selectDetailedGpsMarkerCandidates(units, selected, 12)
+    expect(markers).toHaveLength(12)
+    expect(markers[0]?.id).toBe(selected)
+    expect(markers[1]?.id).toBe('unit-101')
+  })
+
+  it('never exceeds the DOM marker budget for a high-density city view', () => {
+    const units = Array.from({ length: 25_000 }, (_, index) =>
+      vehicle(index, -1.35 + (index % 100) / 10000, 36.8 + (index % 130) / 10000, {
+        status: index % 23 === 0 ? 'sos' : index % 3 === 0 ? 'move' : 'idle',
+        panic_active: index % 23 === 0,
+      }))
+    const start = performance.now()
+    const markers = selectDetailedGpsMarkerCandidates(units, 'unit-24999', 72)
+    const elapsedMs = performance.now() - start
+    console.info('[GPS PERF] 25,000 visible fixes → ' + markers.length + ' rich DOM markers in ' + elapsedMs.toFixed(1) + 'ms')
+    expect(markers).toHaveLength(72)
+    expect(markers[0]?.id).toBe('unit-24999')
+    expect(markers.length).toBeLessThanOrEqual(72)
     expect(elapsedMs).toBeLessThan(1500)
   })
 })
