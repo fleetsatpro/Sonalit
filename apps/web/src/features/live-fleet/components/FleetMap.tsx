@@ -495,6 +495,7 @@ export default function FleetMap({
   const lastFocusBoundsRevisionRef = useRef(0)
   const lastMapSettingsRevisionRef = useRef(0)
   const [mapReady, setMapReady] = useState(false)
+  const [mapIdle, setMapIdle] = useState(false)
   const [mapMode, setMapMode] = useState<'dark' | 'satellite' | 'earth' | 'latest'>('dark')
   const [trafficOn, setTrafficOn] = useState(false)
   const [reconLoading, setReconLoading] = useState(false)
@@ -573,8 +574,12 @@ export default function FleetMap({
     bindDenseMapLabels(m);
     m.on('style.load', () => {
       setMapReady(true)
+      setMapIdle(false)
       syncWorldViewport()
     })
+    m.on('movestart', () => setMapIdle(false))
+    m.on('resize', () => setMapIdle(false))
+    m.on('idle', () => setMapIdle(true))
     const updateCoordinateReadout = (lat: number, lng: number, source: 'POINTER' | 'MAP CENTRE') => {
       if (!coordsRef.current) return
       coordsRef.current.textContent = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`
@@ -1446,7 +1451,9 @@ export default function FleetMap({
   const riskCount = riskZones?.length ?? 0
 
   return (
-    <div className="spatial-map-surface" data-spatial-surface="fleet-2d" style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+    <div className="spatial-map-surface" data-spatial-surface="fleet-2d"
+      data-map-ready={mapReady ? 'true' : 'false'} data-map-idle={mapIdle ? 'true' : 'false'}
+      style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
       <div ref={containerRef} style={{ width: '100%', height: '100%', background: '#05070d' }} />
 
       <div className="fleet-map-control-dock" role="group" aria-label="Map controls">
