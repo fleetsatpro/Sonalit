@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { StatusCounts, LiveStatus } from '../types/fleet.js'
 
 const ITEMS: Array<{ key: keyof StatusCounts; label: string; color: string }> = [
@@ -31,7 +32,7 @@ export default function StatusStrip({ counts, active, onFilter }: Props) {
               data-status={item.key}
               aria-pressed={selected}
               onClick={() => onFilter(item.key)}
-              style={{ '--gps-filter-color': item.color } as React.CSSProperties}
+              style={{ '--gps-filter-color': item.color } as CSSProperties}
             >
               <span className="gps-status-filter__dot" aria-hidden="true" />
               <strong>{counts[item.key]}</strong>
