@@ -1090,6 +1090,7 @@ export default function FleetMap({
     for (const v of positioned) {
       const selected = v.id === selectedId
       const options = markerOptions(v, selected, zoom)
+      const markerPriority = v.panic_active || v.status === 'sos' ? 'sos' : v.status
       const existing = markersRef.current.get(v.id)
       const signature = [
         options.profile ?? 'default', options.kind, options.identity, options.state, options.detail ?? '',
@@ -1109,13 +1110,13 @@ export default function FleetMap({
         }
         el.style.display = zoom <= 8.2 ? 'none' : ''
         el.style.opacity = opacity
-        el.style.zIndex = zFor(v.status)
+        el.style.zIndex = zFor(markerPriority)
       } else {
         const el = createOperationalDeviceMarker(options)
         el.dataset.renderSignature = signature
         el.style.display = zoom <= 8.2 ? 'none' : ''
         el.style.opacity = opacity
-        el.style.zIndex = zFor(v.status)
+        el.style.zIndex = zFor(markerPriority)
         el.addEventListener('click', event => {
           event.stopPropagation()
           const current = vehiclesRef.current.find(item => item.id === v.id)
@@ -1315,7 +1316,10 @@ export default function FleetMap({
               type="button"
               className="fleet-map-control fleet-map-control--fit"
               onClick={() => {
-                const positioned = vehicles.filter(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)))
+                const positioned = vehicles.filter(v => v.lat != null && v.lng != null &&
+                  Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) &&
+                  Number(v.lat) >= -90 && Number(v.lat) <= 90 &&
+                  Number(v.lng) >= -180 && Number(v.lng) <= 180)
                 const mapInstance = mapRef.current
                 if (!positioned.length || !mapInstance) return
                 if (positioned.length === 1) {
@@ -1324,12 +1328,20 @@ export default function FleetMap({
                 }
                 const longitudes = positioned.map(v => Number(v.lng))
                 const latitudes = positioned.map(v => Number(v.lat))
+                const west = Math.min(...longitudes)
+                const east = Math.max(...longitudes)
+                const south = Math.min(...latitudes)
+                const north = Math.max(...latitudes)
+                // Coincident or near-identical fixes need a non-zero extent;
+                // otherwise a multi-device fit can create invalid bounds.
+                const longitudePad = east - west < 0.001 ? 0.001 : 0
+                const latitudePad = north - south < 0.001 ? 0.001 : 0
                 mapInstance.fitBounds(
-                  [[Math.min(...longitudes), Math.min(...latitudes)], [Math.max(...longitudes), Math.max(...latitudes)]],
+                  [[west - longitudePad, south - latitudePad], [east + longitudePad, north + latitudePad]],
                   { padding: { top: 90, right: 90, bottom: 110, left: 90 }, maxZoom: 8, duration: 750 },
                 )
               }}
-              disabled={!vehicles.some(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)))}
+              disabled={!vehicles.some(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) && Number(v.lat) >= -90 && Number(v.lat) <= 90 && Number(v.lng) >= -180 && Number(v.lng) <= 180)}
               title="Fit all positioned operational devices"
             >
               <Focus size={15} aria-hidden="true" />
