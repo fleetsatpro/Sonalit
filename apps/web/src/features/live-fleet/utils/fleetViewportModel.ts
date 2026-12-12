@@ -90,3 +90,30 @@ export function buildRegionalFleetSummaries(
     b.sos - a.sos || b.moving - a.moving || b.total - a.total || a.label.localeCompare(b.label)
   )
 }
+
+/**
+ * Select a bounded set of rich HTML markers for the visible map.
+ * MapLibre's clustered/vector layers remain the representation for every
+ * positioned device; DOM is reserved for operator focus and priority cues.
+ */
+export function selectDetailedGpsMarkerCandidates(
+  vehicles: readonly LiveVehicle[],
+  selectedId: string | null,
+  limit = 72,
+): LiveVehicle[] {
+  const boundedLimit = Math.max(0, Math.min(256, Math.floor(limit)))
+  if (boundedLimit === 0 || vehicles.length === 0) return []
+  const priority = (vehicle: LiveVehicle): number => {
+    if (vehicle.id === selectedId) return 0
+    if (vehicle.panic_active || vehicle.status === 'sos') return 1
+    if (vehicle.status === 'move') return 2
+    if (vehicle.status === 'idle') return 3
+    if (vehicle.status === 'stop') return 4
+    return 5
+  }
+  return vehicles
+    .map((vehicle, index) => ({ vehicle, index, priority: priority(vehicle) }))
+    .sort((a, b) => a.priority - b.priority || a.index - b.index)
+    .slice(0, boundedLimit)
+    .map(item => item.vehicle)
+}
