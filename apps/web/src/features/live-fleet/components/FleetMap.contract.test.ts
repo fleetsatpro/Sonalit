@@ -13,6 +13,18 @@ describe('GEV 2D basemap contract', () => {
     expect(source).not.toContain("'ONLINE · STATIONARY'");
   });
 
+  it('fits initial fleet geometry and remembers the operator camera', () => {
+    expect(source).toContain('initialFitDoneRef.current');
+    expect(source).toContain('map.fitBounds(');
+    expect(source).toContain("sonalit:gps-map-view:v1");
+  });
+
+  it('limits detailed HTML markers to the visible map viewport', () => {
+    expect(source).toContain('bounds.contains([v.lng, v.lat])');
+    expect(source).toContain('zoom > 9.05 ? vehicles.filter');
+    expect(source).toContain('[vehicles, selectedId, mapReady, viewportRevision]');
+  });
+
   it('keeps stale GPS distinct from a live device heartbeat and exposes measured accuracy', () => {
     expect(source).toContain("accuracyMeters: v.accuracy_m");
     expect(source).toContain("latitude: v.lat");
