@@ -270,3 +270,9 @@
   .gps-vehicle-panel__scope{min-height:29px;gap:4px;padding:0 6px;font-size:7px}
   .gps-vehicle-panel__scope b{min-width:16px;height:16px;font-size:8px}
 }
+
+
+/* Telemetry freshness must read as a real state, never an ornamental LED. */
+.gps-console__feed[data-state="warning"] .gps-console__feed-dot{background:#e6b45e;box-shadow:0 0 0 4px rgba(230,180,94,.14)}
+.gps-console__feed[data-state="error"] .gps-console__feed-dot{background:#ff697a;box-shadow:0 0 0 4px rgba(255,105,122,.15)}
+.gps-console__degraded[data-state="warning"]{border-bottom-color:rgba(230,180,94,.18);background:linear-gradient(90deg,rgba(230,180,94,.085),rgba(230,180,94,.025))}
