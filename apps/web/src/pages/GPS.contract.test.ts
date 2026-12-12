@@ -32,14 +32,30 @@ describe('GPS operations workspace contract', () => {
     expect(status).not.toContain('setInterval');
   });
 
-  it('sends the same filtered fleet collection to both the manifest and map', () => {
-    expect(page).toContain('const visibleVehicles = useMemo(() => visibleGroups.flatMap(group => group.vehicles), [visibleGroups])');
-    expect(page).toContain('groups={visibleGroups}');
-    expect(page).toContain('vehicles={visibleVehicles}');
+  it('sends one search and status-filtered fleet snapshot to both map and manifest', () => {
+    expect(page).toContain('const filteredVehicles = useMemo(() => filteredGroups.flatMap(group => group.vehicles), [filteredGroups])');
+    expect(page).toContain('groups={manifestGroups}');
+    expect(page).toContain('vehicles={filteredVehicles}');
+    expect(page).toContain('onVisibleVehiclesChange={handleVisibleVehiclesChange}');
+  });
+
+  it('lets the operator scope the manifest to the current map viewport without losing all-fleet access', () => {
+    expect(page).toContain('const [syncListToMap, setSyncListToMap] = useState(true)');
+    expect(page).toContain('const mapVisibleIdSet = useMemo(() => mapVisibleIds ? new Set(mapVisibleIds) : null, [mapVisibleIds])');
+    expect(page).toContain('mapVisibleIdSet.has(vehicle.id)');
+    expect(page).toContain('syncToMap={syncListToMap}');
+    expect(page).toContain('onToggleSyncToMap={() => setSyncListToMap(enabled => !enabled)}');
+  });
+
+  it('provides a whole-fleet recovery action that clears search and status filters', () => {
+    expect(page).toContain("setStatusFilter('all')");
+    expect(page).toContain("setSearch('')");
+    expect(page).toContain('setFitToFleetRevision(revision => revision + 1)');
+    expect(page).toContain('fitToFleetRevision={fitToFleetRevision}');
   });
 
   it('keeps valid-coordinate coverage distinct from filtered and unpositioned units', () => {
-    expect(page).toContain('const visibleNoFixCount = visibleVehicles.length - visiblePositionedCount');
+    expect(page).toContain('const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount');
     expect(page).toContain('WITH VALID COORDINATES');
   });
 
