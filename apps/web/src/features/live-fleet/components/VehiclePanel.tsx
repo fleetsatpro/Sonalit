@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Search, Truck, UserRound } from 'lucide-react'
+import { ChevronDown, Crosshair, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
 
@@ -121,9 +121,12 @@ interface Props {
   onSelect: (vehicle: LiveVehicle) => void
   search: string
   onSearchChange: (value: string) => void
+  syncToMap: boolean
+  mapVisibleCount: number
+  onToggleSyncToMap: () => void
 }
 
-export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange }: Props) {
+export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap }: Props) {
 
   return (
     <div className="gps-vehicle-panel" data-collapsed={collapsed}>
@@ -137,7 +140,16 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
           <span className="gps-vehicle-panel__eyebrow">FLEET MANIFEST</span>
           <strong>Operational units</strong>
         </div>
-        <span className="gps-vehicle-panel__total">{groups.reduce((sum, group) => sum + group.vehicles.length, 0)}</span>
+        <div className="gps-vehicle-panel__tools">
+          <button type="button" className="gps-vehicle-panel__scope"
+            data-active={syncToMap} aria-pressed={syncToMap} onClick={onToggleSyncToMap}
+            title={syncToMap ? 'Showing units in the current map area. Click to show all filtered units.' : 'Showing all filtered units. Click to scope the list to the current map area.'}>
+            <Crosshair size={13} aria-hidden="true" />
+            <span>{syncToMap ? 'MAP AREA' : 'ALL UNITS'}</span>
+            <b>{mapVisibleCount}</b>
+          </button>
+          <span className="gps-vehicle-panel__total">{groups.reduce((sum, group) => sum + group.vehicles.length, 0)}</span>
+        </div>
       </div>
 
       <div className="gps-vehicle-panel__search">
@@ -155,8 +167,8 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
         {groups.length === 0 ? (
           <div className="gps-vehicle-panel__empty">
             <Search size={19} aria-hidden="true" />
-            <strong>No matching units</strong>
-            <span>Try a different registration, officer or convoy.</span>
+            <strong>{syncToMap ? 'No units in this map area' : 'No matching units'}</strong>
+            <span>{syncToMap ? 'Pan or zoom out, or switch to All units to restore the full filtered manifest.' : 'Try a different registration, officer or convoy.'}</span>
           </div>
         ) : groups.map(group => (
           <ConvoySection key={group.id} group={group} selectedId={selectedId} onSelect={onSelect} />
