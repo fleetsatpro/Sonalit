@@ -141,11 +141,24 @@ function hasUsableVehiclePosition(vehicle: LiveVehicle): boolean {
     vehicle.lng >= -180 && vehicle.lng <= 180
 }
 
-function visibleFleetVehicleIds(map: maplibregl.Map, vehicles: LiveVehicle[]): string[] {
+export interface FleetMapViewportSnapshot {
+  vehicleIds: string[]
+  zoom: number
+  center: [number, number]
+  bounds: [[number, number], [number, number]]
+}
+
+function getFleetMapViewportSnapshot(map: maplibregl.Map, vehicles: LiveVehicle[]): FleetMapViewportSnapshot {
   const bounds = map.getBounds()
-  return vehicles.filter(vehicle =>
-    hasUsableVehiclePosition(vehicle) && bounds.contains([vehicle.lng!, vehicle.lat!])
-  ).map(vehicle => vehicle.id)
+  const center = map.getCenter()
+  return {
+    vehicleIds: vehicles.filter(vehicle =>
+      hasUsableVehiclePosition(vehicle) && bounds.contains([vehicle.lng!, vehicle.lat!])
+    ).map(vehicle => vehicle.id),
+    zoom: map.getZoom(),
+    center: [center.lng, center.lat],
+    bounds: [[bounds.getWest(), bounds.getSouth()], [bounds.getEast(), bounds.getNorth()]],
+  }
 }
 
 function fitFleetMapToVehicles(map: maplibregl.Map, vehicles: LiveVehicle[], duration = 650): boolean {
@@ -420,8 +433,10 @@ interface Props {
   onWeatherSelect?: (entity: SpatialWorldEntity) => void;
   onNaturalEventSelect?: (entity: SpatialWorldEntity) => void;
   onViewportChange?: (viewport: { latitude: number; longitude: number; radiusM: number; bbox?: [number, number, number, number] }) => void;
-  onVisibleVehiclesChange?: (vehicleIds: string[]) => void;
+  onVisibleVehiclesChange?: (snapshot: FleetMapViewportSnapshot) => void;
   fitToFleetRevision?: number;
+  cameraRequest?: { center: [number, number]; zoom: number; revision: number } | null;
+  focusBoundsRequest?: { bounds: [[number, number], [number, number]]; revision: number } | null;
 }
 
 export default function FleetMap({
@@ -437,6 +452,8 @@ export default function FleetMap({
   onViewportChange,
   onVisibleVehiclesChange,
   fitToFleetRevision = 0,
+  cameraRequest = null,
+  focusBoundsRequest = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -461,6 +478,8 @@ export default function FleetMap({
   const coordsModeRef = useRef<HTMLSpanElement>(null)
   const [viewportRevision, setViewportRevision] = useState(0)
   const initialFitDoneRef = useRef(false)
+  const lastCameraRevisionRef = useRef(0)
+  const lastFocusBoundsRevisionRef = useRef(0)
   const [mapReady, setMapReady] = useState(false)
   const [mapMode, setMapMode] = useState<'dark' | 'satellite' | 'earth' | 'latest'>('dark')
   const [trafficOn, setTrafficOn] = useState(false)
@@ -570,7 +589,7 @@ export default function FleetMap({
     m.on('moveend', () => {
       setBbox(bboxFromMap(m))
       setViewportRevision(revision => revision + 1)
-      onVisibleVehiclesChangeRef.current?.(visibleFleetVehicleIds(m, vehiclesRef.current))
+      onVisibleVehiclesChangeRef.current?.(getFleetMapViewportSnapshot(m, vehiclesRef.current))
       const centre = m.getCenter()
       try {
         window.localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({
@@ -603,8 +622,36 @@ export default function FleetMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    onVisibleVehiclesChangeRef.current?.(visibleFleetVehicleIds(map, vehicles))
+    onVisibleVehiclesChangeRef.current?.(getFleetMapViewportSnapshot(map, vehicles))
   }, [mapReady, vehicles])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !cameraRequest ||
+      cameraRequest.revision === 0 || cameraRequest.revision === lastCameraRevisionRef.current) return
+    lastCameraRevisionRef.current = cameraRequest.revision
+    map.easeTo({
+      center: cameraRequest.center,
+      zoom: cameraRequest.zoom,
+      duration: 520,
+    })
+  }, [cameraRequest, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !focusBoundsRequest ||
+      focusBoundsRequest.revision === 0 ||
+      focusBoundsRequest.revision === lastFocusBoundsRevisionRef.current) return
+    const [[west, south], [east, north]] = focusBoundsRequest.bounds
+    if (![west, south, east, north].every(Number.isFinite) ||
+      west < -180 || east > 180 || south < -90 || north > 90 || west > east || south > north) return
+    lastFocusBoundsRevisionRef.current = focusBoundsRequest.revision
+    map.fitBounds([[west, south], [east, north]], {
+      padding: { top: 120, right: 100, bottom: 160, left: 100 },
+      maxZoom: 10.5,
+      duration: 520,
+    })
+  }, [focusBoundsRequest, mapReady])
 
   const reconCentre = worldViewport
     ? { latitude: worldViewport.latitude, longitude: worldViewport.longitude }
