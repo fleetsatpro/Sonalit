@@ -443,7 +443,7 @@ interface Props {
   onVisibleVehiclesChange?: (snapshot: FleetMapViewportSnapshot) => void;
   fitToFleetRevision?: number;
   cameraRequest?: { center: [number, number]; zoom: number; revision: number } | null;
-  focusBoundsRequest?: { bounds: [[number, number], [number, number]]; revision: number; targetZoom?: number } | null;
+  focusBoundsRequest?: { bounds: [[number, number], [number, number]]; revision: number } | null;
   mapSettingsRequest?: { settings: FleetMapSettings; revision: number } | null;
   onMapSettingsChange?: (settings: FleetMapSettings) => void;
 }
@@ -665,19 +665,13 @@ export default function FleetMap({
     if (![west, south, east, north].every(Number.isFinite) ||
       west < -180 || east > 180 || south < -90 || north > 90 || west > east || south > north) return
     lastFocusBoundsRevisionRef.current = focusBoundsRequest.revision
-    if (Number.isFinite(focusBoundsRequest.targetZoom)) {
-      map.easeTo({
-        center: [(west + east) / 2, (south + north) / 2],
-        zoom: Math.max(map.getZoom(), Math.min(15, focusBoundsRequest.targetZoom!)),
-        duration: 520,
-      })
-    } else {
-      map.fitBounds([[west, south], [east, north]], {
-        padding: { top: 120, right: 100, bottom: 160, left: 100 },
-        maxZoom: 10.5,
-        duration: 520,
-      })
-    }
+    // Fit the whole cell: centring at a fixed zoom can hide the very GPS fixes
+    // represented by the region card, leaving MAP AREA empty after the click.
+    map.fitBounds([[west, south], [east, north]], {
+      padding: { top: 72, right: 64, bottom: 96, left: 64 },
+      maxZoom: 9.0,
+      duration: 520,
+    })
   }, [focusBoundsRequest, mapReady])
 
   const reconCentre = worldViewport
