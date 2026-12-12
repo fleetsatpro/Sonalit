@@ -61,6 +61,23 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('WITH VALID COORDINATES');
   });
 
+  it('switches the manifest between regional summaries and individual units by map zoom', () => {
+    expect(page).toContain('buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)');
+    expect(page).toContain('mapViewport.zoom > 7.1');
+    expect(page).toContain('regionalSummaries={regionalSummaries}');
+    expect(page).toContain('onZoomToRegion={handleZoomToRegion}');
+  });
+
+  it('saves and restores named workspaces with map camera and operational filters', () => {
+    expect(page).toContain("sonalit:gps-workspaces:v1");
+    expect(page).toContain('center: mapViewport.center');
+    expect(page).toContain('zoom: mapViewport.zoom');
+    expect(page).toContain('statusFilter');
+    expect(page).toContain('syncListToMap');
+    expect(page).toContain('cameraRequest={cameraRequest}');
+    expect(page).toContain('SAVE VIEW');
+  });
+
   it('keeps expensive world-context enrichment opt-in on the GPS map', () => {
     expect(map).toContain('useState(false)');
   });
