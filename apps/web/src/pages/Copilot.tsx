@@ -250,6 +250,7 @@ export default function Copilot() {
   const [feedbackDecisionId, setFeedbackDecisionId] = useState<string | null>(null);
   const [feedbackSent, setFeedbackSent] = useState<string | null>(null);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [lastActionOutcome, setLastActionOutcome] = useState<DecisionResponse | null>(null);
   const anomaliesQuery = useQuery<Anomaly[]>({
     queryKey: ['ai-anomalies'],
     queryFn: async () => {
@@ -358,6 +359,7 @@ export default function Copilot() {
       setTelemetry({ ...(d.meta || {}), confidence: d.confidence, risk: d.risk_level, safety: d.assurance?.safety_gate, evidence: d.assurance?.evidence_health?.succeeded, agent_count: d.task?.completed ? 0 : d.meta?.agent_count });
       setAgentFindings(d.swarm || []);
       setCreatedOperations(d.created || []);
+      setLastActionOutcome(d);
       setFeedbackDecisionId(d.decision_id || d.id || null);
       setFeedbackSent(null);
       if (d?.pending_actions?.length) setResponseStatus('AWAITING_APPROVAL');
@@ -390,6 +392,11 @@ export default function Copilot() {
       const responseText = d?.answer ?? d?.response ?? (approved ? 'Action completed.' : 'Action declined.');
       if (d.created?.length) setCreatedOperations((current) => [...current, ...d.created!].slice(-10));
       if (d.swarm?.length) setAgentFindings(d.swarm);
+      setLastActionOutcome((current) => current ? {
+        ...current,
+        ...d,
+        pending_actions: (current.pending_actions || []).filter(item => item.action_id !== action.action_id),
+      } : d);
       setPendingActions((current) => current.filter(item => item.action_id !== action.action_id));
       const createdTypes = new Set((d?.created || []).map(item => item.type));
       if (createdTypes.has('geofence')) {
@@ -553,6 +560,41 @@ export default function Copilot() {
 
           {messages.map((m) => <ChatBubble key={m.id} message={m} />)}
 
+          {lastActionOutcome && (
+            (lastActionOutcome.task || lastActionOutcome.pending_actions?.length || lastActionOutcome.action_receipt || lastActionOutcome.created?.length) ? (
+              <section className="mx-auto w-full max-w-3xl rounded-xl border border-slate-700/70 bg-slate-950/70 p-4" aria-label="Operational action result">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-100">
+                      {lastActionOutcome.pending_actions?.length
+                        ? 'Awaiting operator confirmation'
+                        : lastActionOutcome.task?.completed === true
+                          ? 'Operational action completed'
+                          : 'Operational action not completed'}
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {lastActionOutcome.source || 'dispatch'}
+                      {lastActionOutcome.request_id ? ` · Request ${lastActionOutcome.request_id}` : ''}
+                    </p>
+                  </div>
+                  <span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${lastActionOutcome.pending_actions?.length ? 'border-amber-500/30 text-amber-200' : lastActionOutcome.task?.completed === true ? 'border-emerald-500/30 text-emerald-200' : 'border-slate-700 text-slate-300'}`}>
+                    {lastActionOutcome.pending_actions?.length ? 'APPROVAL REQUIRED' : lastActionOutcome.task?.completed === true ? 'SERVER CONFIRMED' : 'NOT CONFIRMED'}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-slate-400">
+                  No operation is reported as completed unless the dispatch result explicitly confirms completion. A returned artifact or generated plan alone is not proof of execution.
+                </p>
+                {lastActionOutcome.action_receipt && (
+                  <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900/80 p-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Durable action receipt</h3>
+                    <p className="mt-2 break-all font-mono text-xs text-slate-200">{lastActionOutcome.action_receipt.id || 'Receipt identifier unavailable'}</p>
+                    <p className="mt-1 text-xs text-slate-400">Status: {lastActionOutcome.action_receipt.status || 'not supplied by dispatch'}</p>
+                  </div>
+                )}
+              </section>
+            ) : null
+          )}
+
           {agentFindings.length > 0 && (
             <section className="mx-auto w-full max-w-3xl rounded-xl border border-slate-700/70 bg-slate-950/70 p-4" aria-labelledby="copilot-agent-findings">
               <h2 id="copilot-agent-findings" className="text-sm font-semibold text-slate-100">Independent agent findings</h2>
@@ -588,11 +630,17 @@ export default function Copilot() {
                       {item.geometry_source && <div><dt className="text-xs text-slate-500">Geometry provenance</dt><dd className="mt-1 text-sm text-slate-200">{item.geometry_source}</dd></div>}
                       {item.source_year && <div><dt className="text-xs text-slate-500">Boundary dataset year</dt><dd className="mt-1 text-sm text-slate-200">{item.source_year}</dd></div>}
                       {item.source_license && <div><dt className="text-xs text-slate-500">Boundary licence</dt><dd className="mt-1 text-sm text-slate-200">{item.source_license}</dd></div>}
+                      {item.source_original_vertex_count != null && <div><dt className="text-xs text-slate-500">Source boundary vertices</dt><dd className="mt-1 text-sm text-slate-200">{item.source_original_vertex_count}</dd></div>}
+                      {item.source_simplification_tolerance_m != null && <div><dt className="text-xs text-slate-500">Simplification error budget</dt><dd className="mt-1 text-sm text-slate-200">≤ {item.source_simplification_tolerance_m} m</dd></div>}
+                      {item.source_simplification_method && <div><dt className="text-xs text-slate-500">Simplification method</dt><dd className="mt-1 text-sm text-slate-200">{item.source_simplification_method}</dd></div>}
                       {item.precision && <div><dt className="text-xs text-slate-500">Geometry status</dt><dd className="mt-1 text-sm text-slate-200">{item.precision}</dd></div>}
                       {item.vertex_count != null && <div><dt className="text-xs text-slate-500">Vertices</dt><dd className="mt-1 text-sm text-slate-200">{item.vertex_count}</dd></div>}
                       {item.radius_m != null && <div><dt className="text-xs text-slate-500">Radius</dt><dd className="mt-1 text-sm text-slate-200">{item.radius_m} m</dd></div>}
                       {(item.buffer_m != null) && <div><dt className="text-xs text-slate-500">Corridor buffer</dt><dd className="mt-1 text-sm text-slate-200">{item.buffer_m} m</dd></div>}
+                      {item.route_provider && <div><dt className="text-xs text-slate-500">Route provider</dt><dd className="mt-1 text-sm text-slate-200">{item.route_provider}</dd></div>}
+                      {item.path_points != null && <div><dt className="text-xs text-slate-500">Path points</dt><dd className="mt-1 text-sm text-slate-200">{item.path_points}</dd></div>}
                       {(item.route_distance_km != null || item.road_distance_km != null) && <div><dt className="text-xs text-slate-500">Route distance</dt><dd className="mt-1 text-sm text-slate-200">{item.route_distance_km ?? item.road_distance_km} km</dd></div>}
+                      {item.geometry_verification && <div><dt className="text-xs text-slate-500">Geometry verification</dt><dd className="mt-1 text-sm text-slate-200">{item.geometry_verification.persisted ? 'Persisted' : 'Verification reported'}{item.geometry_verification.persisted_vertices != null ? ` · ${item.geometry_verification.persisted_vertices} vertices` : ''}{item.geometry_verification.persisted_path_points != null ? ` · ${item.geometry_verification.persisted_path_points} path points` : ''}{item.geometry_verification.start_drift_m != null ? ` · start drift ${item.geometry_verification.start_drift_m} m` : ''}{item.geometry_verification.end_drift_m != null ? ` · end drift ${item.geometry_verification.end_drift_m} m` : ''}</dd></div>}
                       {item.fallback_used && <div><dt className="text-xs text-amber-200">Precision warning</dt><dd className="mt-1 text-sm text-amber-100">Fallback geometry used. Review before operational use.</dd></div>}
                     </dl>
                   </article>
