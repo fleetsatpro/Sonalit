@@ -296,6 +296,13 @@ function eventTimeNotFuture(value, now = Date.now()) {
   return Number.isFinite(occurredAt) && occurredAt <= now + 5 * 60 * 1000;
 }
 
+function eventTimeAtOrAfter(value, prerequisite) {
+  const occurredAt = Date.parse(value || '');
+  const prerequisiteAt = Date.parse(prerequisite || '');
+  return Number.isFinite(occurredAt) && Number.isFinite(prerequisiteAt) && occurredAt >= prerequisiteAt;
+}
+
+
 function validateIncidentCommandEvent(body) {
   if(!body||typeof body!=='object'||Array.isArray(body))return {error:'invalid_incident_command_event'};
   const eventType=String(body.event_type||'').toUpperCase();
@@ -767,9 +774,10 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
       return {error:'evacuation_activation_required'};
     let recipientRole=body.recipient_role,recipientReference=body.recipient_reference,contactMethod=body.contact_method;
     if(body.event_type==='ACKNOWLEDGEMENT_RECEIVED') {
-      const original=await db("SELECT id,recipient_role,recipient_reference,contact_method FROM sjm_incident_command_events WHERE id=$1 AND org_id=$2 AND journey_id=$3 AND incident_id=$4 AND event_type='NOTIFICATION_SENT' FOR SHARE",
+      const original=await db("SELECT id,recipient_role,recipient_reference,contact_method,occurred_at FROM sjm_incident_command_events WHERE id=$1 AND org_id=$2 AND journey_id=$3 AND incident_id=$4 AND event_type='NOTIFICATION_SENT' FOR SHARE",
         [body.related_event_id,req.user.org_id,current.journey.id,req.params.incidentId]);
       if(!original.rows.length)return {error:'notification_not_found'};
+      if(!eventTimeAtOrAfter(body.occurred_at,original.rows[0].occurred_at))return {error:'acknowledgement_precedes_notification'};
       const alreadyAcknowledged=await db("SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND related_event_id=$4 AND event_type='ACKNOWLEDGEMENT_RECEIVED' LIMIT 1",
         [req.user.org_id,current.journey.id,req.params.incidentId,body.related_event_id]);
       if(alreadyAcknowledged.rows.length)return {error:'notification_already_acknowledged'};
@@ -794,6 +802,7 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
   if(outcome?.error==='incident_not_found')return res.status(404).json({error:'incident_not_found'});
   if(outcome?.error==='incident_closed')return inputError(res,'incident_closed','A closed incident cannot receive new command records.',409);
   if(outcome?.error==='notification_not_found')return inputError(res,'notification_not_found','Acknowledgement must reference a notification previously recorded for this incident.',422);
+  if(outcome?.error==='acknowledgement_precedes_notification')return inputError(res,'acknowledgement_precedes_notification','An acknowledgement cannot be timestamped before the notification it acknowledges.',422);
   if(outcome?.error==='notification_already_acknowledged')return inputError(res,'notification_already_acknowledged','This notification already has a recorded acknowledgement.',409);
   if(outcome?.error==='team_leader_decision_required')return inputError(res,'team_leader_decision_required','For a vehicle breakdown, record the Team Leader as the final decision owner.',422);
   if(outcome?.error==='breakdown_soc_notification_required_before_decision')return inputError(res,'breakdown_soc_notification_required_before_decision','Notify the SOC and record the notification before the Team Leader records a breakdown recovery decision.',409);
@@ -806,4 +815,4 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
 }));
 
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,eventTimeNotFuture,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,eventTimeNotFuture,eventTimeAtOrAfter,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
