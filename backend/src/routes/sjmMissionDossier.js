@@ -14,10 +14,11 @@ const INCIDENT_TYPES = new Set(['vehicle_breakdown','road_traffic_collision','me
 const SEVERITIES = new Set(['LOW','MODERATE','HIGH','CRITICAL']);
 const INCIDENT_STATES = new Set(['OPEN','MONITORING','RESOLVED','CLOSED']);
 const VEHICLE_CHECKS = Object.freeze([
-  'fuel','engine_oil','coolant','brake_fluid','electricals','tyres',
-  'spare_wheel','jack_wheel_brace','first_aid_kit','warning_triangles',
-  'high_visibility_vests','communications','tracking_device',
-  'maps_navigation','food_water',
+  'fuel','engine_oil','coolant','brake_fluid','electricals','tyres','spare_tyre_pressure',
+  'spare_wheel','jack_wheel_brace','seatbelts','vehicle_documents','fire_extinguisher',
+  'first_aid_kit','stretcher_if_required','warning_triangles','high_visibility_vests',
+  'towing_equipment','communications','phone_charger','satellite_communications',
+  'network_coverage','tracking_device','maps_navigation','food_water','roadside_safety',
 ]);
 const CHECK_STATES = new Set(['PASS','HOLD','NOT_APPLICABLE']);
 
