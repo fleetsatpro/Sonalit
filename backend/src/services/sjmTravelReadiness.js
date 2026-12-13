@@ -255,11 +255,26 @@ function evaluateTravelReadiness({ journey, travellers = [], flights = [], days 
       const threat = dossier.threat_assessment || {};
       const locations = Array.isArray(dossier.key_locations) ? dossier.key_locations : [];
       const contacts = Array.isArray(dossier.emergency_contacts) ? dossier.emergency_contacts : [];
-      if (!THREAT_LEVELS.has(String(threat.level || '').toUpperCase()) || !threat.assessed_at || !threat.review_due_at || !threat.summary || Date.parse(threat.review_due_at) <= Date.now()) {
-        blockers.push({ code: 'mission_threat_assessment_expired', message: 'The approved mission dossier has no current, complete threat assessment. Review and approve a new dossier revision.' });
+      const sources = Array.isArray(threat.sources) ? threat.sources : [];
+      const assessmentAt = Date.parse(threat.assessed_at || '');
+      const reviewDueAt = Date.parse(threat.review_due_at || '');
+      if (!THREAT_LEVELS.has(String(threat.level || '').toUpperCase()) ||
+          !Number.isFinite(assessmentAt) || assessmentAt > Date.now() + 5 * 60 * 1000 ||
+          !Number.isFinite(reviewDueAt) || reviewDueAt <= Date.now() ||
+          reviewDueAt <= assessmentAt || !String(threat.summary || '').trim() ||
+          sources.length === 0 || sources.some(source => !String(source.label || '').trim() || !Number.isFinite(Date.parse(source.observed_at || '')))) {
+        blockers.push({ code: 'mission_threat_assessment_expired', message: 'The approved mission dossier has no current, complete, source-dated threat assessment. Review and approve a new dossier revision.' });
       }
-      if (locations.length === 0) blockers.push({ code: 'mission_key_locations_missing', message: 'Register and verify the mission key locations before approval or departure.' });
-      if (contacts.length === 0) blockers.push({ code: 'mission_emergency_contacts_missing', message: 'Register at least one verified emergency or escalation contact before approval or departure.' });
+      if (locations.length === 0) {
+        blockers.push({ code: 'mission_key_locations_missing', message: 'Register and verify the mission key locations before approval or departure.' });
+      } else if (locations.some(location => !String(location.verification_source || '').trim() || !Number.isFinite(Date.parse(location.verified_at || '')))) {
+        blockers.push({ code: 'mission_key_locations_unverified', message: 'Every mission key location needs a verification source and timestamp.' });
+      }
+      if (contacts.length === 0) {
+        blockers.push({ code: 'mission_emergency_contacts_missing', message: 'Register at least one verified emergency or escalation contact before approval or departure.' });
+      } else if (contacts.some(contact => !Number.isFinite(Date.parse(contact.verified_at || '')))) {
+        blockers.push({ code: 'mission_emergency_contacts_unverified', message: 'Every emergency and escalation contact needs a verification timestamp.' });
+      }
     }
   }
   if (journey.mission_dossier_required === true && phase === 'departure' && journey.transport_mode === 'road') {
