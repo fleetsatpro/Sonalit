@@ -9,6 +9,10 @@ const MANAGERS = new Set(['admin','dispatcher']);
 const DUTY_ROLES = new Set(['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher']);
 const VEHICLE_INSPECTION_ROLES = new Set(['driver','backup_driver','cpo','dispatcher']);
 const THREAT_LEVELS = new Set(['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL']);
+const RISK_CATEGORIES = new Set(['armed_conflict','crime','security_force_activity','ethnic_or_community_violence','political_or_civil_unrest','road_security','medical_or_health','natural_or_environmental','aviation','regulatory_or_checkpoint','communications','other']);
+const RISK_LIKELIHOODS = new Set(['RARE','UNLIKELY','POSSIBLE','LIKELY','ALMOST_CERTAIN']);
+const RISK_IMPACTS = new Set(['INSIGNIFICANT','MINOR','MODERATE','MAJOR','SEVERE']);
+const RISK_TREATMENT_STATES = new Set(['OPEN','IN_PROGRESS','ACCEPTED','CLOSED']);
 const LOCATION_TYPES = new Set(['airport','lodging','office','hospital','police','fire','embassy','assembly_point','other']);
 const INCIDENT_TYPES = new Set(['vehicle_breakdown','road_traffic_collision','medical_assistance','security_concern','communications_failure','flight_disruption','other']);
 const SEVERITIES = new Set(['LOW','MODERATE','HIGH','CRITICAL']);
@@ -86,6 +90,37 @@ function validateDossier(input) {
     if(url && !/^https:\/\//i.test(url))return null;
     return {label,url:url||null,observed_at:new Date(observed_at).toISOString()};
   });
+  const sourceLabels=new Set((sources||[]).map(source=>source.label.toLocaleLowerCase()));
+  // Preserve incomplete rows in DRAFT revisions. Approval readiness, not draft
+  // persistence, enforces the complete evidence/control/treatment contract.
+  const riskRegister=list(threat.risk_register,40,item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))return null;
+    return {
+      reference:clean(item.reference,40).toUpperCase(),
+      category:clean(item.category,48).toLowerCase(),
+      scenario:clean(item.scenario,1500),
+      area_or_route:clean(item.area_or_route,240)||null,
+      exposed_parties:clean(item.exposed_parties,240),
+      likelihood:String(item.likelihood||'').toUpperCase(),
+      impact:String(item.impact||'').toUpperCase(),
+      inherent_level:String(item.inherent_level||'').toUpperCase(),
+      existing_controls:clean(item.existing_controls,1800),
+      further_treatment:clean(item.further_treatment,1800),
+      control_owner:clean(item.control_owner,160),
+      residual_level:String(item.residual_level||'').toUpperCase(),
+      treatment_status:String(item.treatment_status||'').toUpperCase(),
+      evidence_reference:clean(item.evidence_reference,160),
+      review_trigger:clean(item.review_trigger,600),
+    };
+  });
+  const duplicateRiskReferences=Array.isArray(riskRegister)&&new Set(riskRegister.map(item=>item.reference)).size!==riskRegister.length;
+  const riskRegisterComplete=Array.isArray(riskRegister)&&riskRegister.length>0&&!duplicateRiskReferences&&riskRegister.every(item=>
+    /^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(item.reference)&&RISK_CATEGORIES.has(item.category)&&item.scenario.length>=20&&
+    Boolean(item.exposed_parties)&&RISK_LIKELIHOODS.has(item.likelihood)&&RISK_IMPACTS.has(item.impact)&&
+    THREAT_LEVELS.has(item.inherent_level)&&item.existing_controls.length>=10&&item.further_treatment.length>=10&&
+    Boolean(item.control_owner)&&THREAT_LEVELS.has(item.residual_level)&&RISK_TREATMENT_STATES.has(item.treatment_status)&&
+    sourceLabels.has(item.evidence_reference.toLocaleLowerCase())&&item.review_trigger.length>=8
+  );
   const locations=list(input.key_locations,40,item=>{
     if(!item||typeof item!=='object')return null;
     const kind=clean(item.kind,32),name=clean(item.name,160),address=clean(item.address,500);
@@ -147,6 +182,7 @@ function validateDossier(input) {
     concerns:concerns||[],
     recommendations:recommendations||[],
     sources:sources||[],
+    risk_register:riskRegister||[],
     assessed_by_reference:clean(threat.assessed_by_reference,120)||null,
   };
   const comms={
@@ -170,6 +206,7 @@ function validateDossier(input) {
   if(!Array.isArray(locations)||locations.length===0)missing.push('At least one valid key location with source and verification timestamp');
   if(!Array.isArray(contacts)||contacts.length===0)missing.push('At least one emergency contact with a verification timestamp');
   if(!Array.isArray(sources)||sources.length===0)missing.push('At least one dated threat-assessment source');
+  if(!riskRegisterComplete)missing.push('At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment');
   if(threatAssessment.assessed_at&&Date.parse(threatAssessment.assessed_at)>Date.now()+5*60*1000)missing.push('Threat assessment timestamp cannot be in the future');
   if(profile.client_point_of_contact_email&&!email(profile.client_point_of_contact_email))missing.push('Valid client point-of-contact email');
   if(profile.client_point_of_contact_phone&&!phone(profile.client_point_of_contact_phone))missing.push('Valid client point-of-contact phone number');
