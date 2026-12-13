@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS public.sjm_vehicle_inspections (
   vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE RESTRICT,
   inspection_date DATE NOT NULL,
   checklist JSONB NOT NULL CHECK (jsonb_typeof(checklist)='object'),
+  not_applicable_reasons JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(not_applicable_reasons)='object'),
   result TEXT NOT NULL CHECK (result IN ('PASS','HOLD')),
   notes TEXT CHECK (notes IS NULL OR length(notes)<=2000),
   checked_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
