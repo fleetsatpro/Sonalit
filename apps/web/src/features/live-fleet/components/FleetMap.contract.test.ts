@@ -95,7 +95,8 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('function createGpsMapGlyphImage(kind:');
     expect(source).toContain("const glyphLayer = 'lf-operational-device-glyphs'");
     expect(source).toContain('id: glyphLayer');
-    expect(source).toContain("id: 'lf-operational-device-labels'");
+    expect(source).toContain("const labelLayer = 'lf-operational-device-labels'");
+    expect(source).toContain('id: labelLayer');
     expect(source).toContain("'text-field': ['get', 'label']");
     expect(source).toContain("'text-font': ['Noto Sans Regular']");
     expect(source).toContain('minzoom: 8.25');
