@@ -6,6 +6,10 @@ import { localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../.
 import { AlertTriangle, CheckCircle2, ClipboardList, FileCheck2, FileText, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
 
 type ThreatLevel = 'NEGLIGIBLE'|'LOW'|'MODERATE'|'SUBSTANTIAL'|'SEVERE'|'CRITICAL';
+type MedicalProvider = {
+  name:string;location:string;phone:string;email:string;
+  verification_source:string;verified_at:string;coverage_notes:string;
+};
 type Dossier = {
   task_order: {
     task_number:string; agreement_reference:string; agreement_date:string; task_name:string; service:string;
@@ -31,6 +35,11 @@ type Dossier = {
   };
   key_locations:Array<{kind:string;name:string;address:string;phone:string;latitude:string;longitude:string;verification_source:string;verified_at:string;notes:string}>;
   emergency_contacts:Array<{role:string;name:string;phone:string;email:string;coverage_hours:string;verified_at:string}>;
+  medical_evacuation_plan:{
+    primary_provider:MedicalProvider;alternative_provider:MedicalProvider;air_ambulance_provider:MedicalProvider;
+    nearest_evacuation_point:{name:string;kind:'MEDICAL_FACILITY'|'AIRSTRIP';location:string;verification_source:string;verified_at:string;phone:string};
+    response_notes:string;
+  };
   communications_plan:{primary_method:string;channel_reference:string;check_in_interval_minutes:string;itinerary_update_time:string;daily_report_time:string;escalation_notes:string};
   future_intentions:string;
 };
@@ -85,11 +94,19 @@ const DOSSIER_TABS=[
   {id:'incidents' as const,label:'Incidents & SITREPs',Icon:AlertTriangle},
   {id:'daily-report' as const,label:'Daily Task Report',Icon:FileText},
 ];
+const EMPTY_MEDICAL_PROVIDER:MedicalProvider={name:'',location:'',phone:'',email:'',verification_source:'',verified_at:'',coverage_notes:''};
 const EMPTY:Dossier={
   task_order:{task_number:'',agreement_reference:'',agreement_date:'',task_name:'',service:'',proposed_start_date:'',probable_end_date:'',estimated_duration_days:'',scope:'',deliverables:[{name:'Itinerary and movement update',recipient:'ROC',due_local_time:'18:00',notes:''},{name:'Daily Task Report',recipient:'ROC',due_local_time:'20:00',notes:''}],client_acceptance:{status:'PENDING',accepted_by:'',position:'',accepted_at:'',reference:''}},
   mission_profile:{client_point_of_contact:'',client_point_of_contact_role:'',client_point_of_contact_email:'',client_point_of_contact_phone:'',support_type:'',attire:'',task_lead_reference:'',command_post:'',mission_area:''},
   threat_assessment:{reference:'',level:'',assessed_at:'',review_due_at:'',summary:'',concerns:[''],recommendations:[''],sources:[],risk_register:[{...EMPTY_RISK}],assessed_by_reference:''},
   key_locations:[],emergency_contacts:[],
+  medical_evacuation_plan:{
+    primary_provider:{...EMPTY_MEDICAL_PROVIDER},
+    alternative_provider:{...EMPTY_MEDICAL_PROVIDER},
+    air_ambulance_provider:{...EMPTY_MEDICAL_PROVIDER},
+    nearest_evacuation_point:{name:'',kind:'MEDICAL_FACILITY',location:'',verification_source:'',verified_at:'',phone:''},
+    response_notes:'',
+  },
   communications_plan:{primary_method:'Sonalit Ops Comms',channel_reference:'',check_in_interval_minutes:'30',itinerary_update_time:'18:00',daily_report_time:'20:00',escalation_notes:''},
   future_intentions:'',
 };
@@ -161,6 +178,13 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
           risk_register:Array.isArray(saved.threat_assessment?.risk_register)
             ?saved.threat_assessment.risk_register:[{...EMPTY_RISK}],
         },
+        medical_evacuation_plan:{
+          ...EMPTY.medical_evacuation_plan,...(saved.medical_evacuation_plan||{}),
+          primary_provider:{...EMPTY.medical_evacuation_plan.primary_provider,...(saved.medical_evacuation_plan?.primary_provider||{})},
+          alternative_provider:{...EMPTY.medical_evacuation_plan.alternative_provider,...(saved.medical_evacuation_plan?.alternative_provider||{})},
+          air_ambulance_provider:{...EMPTY.medical_evacuation_plan.air_ambulance_provider,...(saved.medical_evacuation_plan?.air_ambulance_provider||{})},
+          nearest_evacuation_point:{...EMPTY.medical_evacuation_plan.nearest_evacuation_point,...(saved.medical_evacuation_plan?.nearest_evacuation_point||{})},
+        },
       });
     }
     setInspectionVehicle(current=>current||record?.assigned_vehicles?.[0]?.id||'');
@@ -207,6 +231,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const patchProfile=(key:keyof Dossier['mission_profile'],value:string)=>setDossier(prev=>({...prev,mission_profile:{...prev.mission_profile,[key]:value}}));
   const patchThreat=(key:keyof Dossier['threat_assessment'],value:unknown)=>setDossier(prev=>({...prev,threat_assessment:{...prev.threat_assessment,[key]:value}}));
   const patchRisk=(index:number,key:keyof Dossier['threat_assessment']['risk_register'][number],value:string)=>patchThreat('risk_register',dossier.threat_assessment.risk_register.map((item,i)=>i===index?{...item,[key]:value}:item));
+  const patchMedicalProvider=(slot:'primary_provider'|'alternative_provider'|'air_ambulance_provider',field:keyof MedicalProvider,value:string)=>setDossier(prev=>({...prev,medical_evacuation_plan:{...prev.medical_evacuation_plan,[slot]:{...prev.medical_evacuation_plan[slot],[field]:value}}}));
+  const patchEvacuationPoint=(field:keyof Dossier['medical_evacuation_plan']['nearest_evacuation_point'],value:string)=>setDossier(prev=>({...prev,medical_evacuation_plan:{...prev.medical_evacuation_plan,nearest_evacuation_point:{...prev.medical_evacuation_plan.nearest_evacuation_point,[field]:value}}}));
   const addRisk=()=>{
     const existing=new Set(dossier.threat_assessment.risk_register.map(item=>item.reference));
     let number=1;
@@ -354,6 +380,39 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
           <div className="sjm-dossier-remove"><button type="button" onClick={()=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.filter((_,i)=>i!==index)}))} disabled={!canManage||readOnly}>Remove contact</button></div>
         </div>)}
         <button type="button" className="sjm-dossier-add" onClick={()=>setDossier(prev=>({...prev,emergency_contacts:[...prev.emergency_contacts,{role:'',name:'',phone:'',email:'',coverage_hours:'',verified_at:''}]}))} disabled={!canManage||readOnly}><Plus size={14}/> Add emergency contact</button>
+      </Section>
+      <Section eyebrow="08 / MEDICAL DUTY OF CARE" title="Medical and evacuation arrangements" description="Record the verified primary and alternative medical providers, the air-ambulance arrangement and the nearest suitable facility or airstrip. These are operational arrangements only; do not enter traveller diagnoses, medication or medical history here." icon={<ShieldCheck size={17}/>}>
+        {([
+          ['primary_provider','Primary medical provider'],
+          ['alternative_provider','Alternative medical provider'],
+          ['air_ambulance_provider','Air-ambulance provider'],
+        ] as const).map(([slot,label])=>{
+          const provider=dossier.medical_evacuation_plan[slot];
+          return <div className="sjm-dossier-repeat" key={slot}>
+            <div className="sjm-dossier-repeat__head"><strong>{label}</strong><span>Verification required</span></div>
+            <div className="sjm-dossier-grid">
+              <Field label="Provider / service name"><input className={inputClass} value={provider.name} onChange={e=>patchMedicalProvider(slot,'name',e.target.value)} disabled={!canManage||readOnly}/></Field>
+              <Field label="Location / address"><input className={inputClass} value={provider.location} onChange={e=>patchMedicalProvider(slot,'location',e.target.value)} disabled={!canManage||readOnly}/></Field>
+              <Field label="Emergency telephone"><input className={inputClass} value={provider.phone} onChange={e=>patchMedicalProvider(slot,'phone',e.target.value)} disabled={!canManage||readOnly}/></Field>
+              <Field label="Email"><input type="email" className={inputClass} value={provider.email} onChange={e=>patchMedicalProvider(slot,'email',e.target.value)} disabled={!canManage||readOnly}/></Field>
+              <Field label="Verification source"><input className={inputClass} value={provider.verification_source} onChange={e=>patchMedicalProvider(slot,'verification_source',e.target.value)} placeholder="Direct call, provider confirmation or dated source" disabled={!canManage||readOnly}/></Field>
+              <Field label="Verified at · mission timezone"><input type="datetime-local" className={inputClass} value={localDateTimeInputInTimezone(provider.verified_at,timezone)} onChange={e=>patchMedicalProvider(slot,'verified_at',localDateTimeToIsoInTimezone(e.target.value,timezone))} disabled={!canManage||readOnly}/></Field>
+              <Field label="Coverage / service notes" wide><textarea className={inputClass} rows={2} value={provider.coverage_notes} onChange={e=>patchMedicalProvider(slot,'coverage_notes',e.target.value)} placeholder="Coverage area, activation availability or service limitations." disabled={!canManage||readOnly}/></Field>
+            </div>
+          </div>;
+        })}
+        <div className="sjm-dossier-repeat">
+          <div className="sjm-dossier-repeat__head"><strong>Nearest suitable evacuation point</strong><span>Verified facility or airstrip</span></div>
+          <div className="sjm-dossier-grid">
+            <Field label="Destination type"><select className={inputClass} value={dossier.medical_evacuation_plan.nearest_evacuation_point.kind} onChange={e=>patchEvacuationPoint('kind',e.target.value)} disabled={!canManage||readOnly}><option value="MEDICAL_FACILITY">Medical facility</option><option value="AIRSTRIP">Airstrip</option></select></Field>
+            <Field label="Facility / airstrip name"><input className={inputClass} value={dossier.medical_evacuation_plan.nearest_evacuation_point.name} onChange={e=>patchEvacuationPoint('name',e.target.value)} disabled={!canManage||readOnly}/></Field>
+            <Field label="Location / address"><input className={inputClass} value={dossier.medical_evacuation_plan.nearest_evacuation_point.location} onChange={e=>patchEvacuationPoint('location',e.target.value)} disabled={!canManage||readOnly}/></Field>
+            <Field label="Contact phone (where applicable)"><input className={inputClass} value={dossier.medical_evacuation_plan.nearest_evacuation_point.phone} onChange={e=>patchEvacuationPoint('phone',e.target.value)} disabled={!canManage||readOnly}/></Field>
+            <Field label="Verification source"><input className={inputClass} value={dossier.medical_evacuation_plan.nearest_evacuation_point.verification_source} onChange={e=>patchEvacuationPoint('verification_source',e.target.value)} disabled={!canManage||readOnly}/></Field>
+            <Field label="Verified at · mission timezone"><input type="datetime-local" className={inputClass} value={localDateTimeInputInTimezone(dossier.medical_evacuation_plan.nearest_evacuation_point.verified_at,timezone)} onChange={e=>patchEvacuationPoint('verified_at',localDateTimeToIsoInTimezone(e.target.value,timezone))} disabled={!canManage||readOnly}/></Field>
+          </div>
+        </div>
+        <Field label="Casualty coordination and evacuation notes" wide><textarea className={inputClass} rows={3} value={dossier.medical_evacuation_plan.response_notes} onChange={e=>setDossier(prev=>({...prev,medical_evacuation_plan:{...prev.medical_evacuation_plan,response_notes:e.target.value}}))} placeholder="Record the SOC Manager notification reference, how the nearest suitable destination is confirmed, and the regular SITREP coordination arrangement." disabled={!canManage||readOnly}/></Field>
       </Section>
       {canManage&&!readOnly&&<footer className="sjm-dossier-actions"><button type="button" className="sjm-dossier-primary" disabled={saveDossier.isPending} onClick={()=>saveDossier.mutate()}>Save threat & location revision</button>{savedRevision&&<button type="button" className="sjm-dossier-approve" disabled={approveDossier.isPending} onClick={()=>approveDossier.mutate()}><ShieldCheck size={14}/> Approve revision R{savedRevision.revision}</button>}</footer>}
     </div>}
