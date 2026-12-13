@@ -241,7 +241,7 @@ function normaliseReportTemplate(value) {
   // first upgrade, add the five dossier sections that did not previously exist.
   // An intentionally empty section list remains empty; version 2 profiles retain
   // the manager's explicit choices, including deliberate exclusions.
-  if(!Number.isInteger(version)||version<REPORT_TEMPLATE_VERSION) {
+  if(!Number.isInteger(version)||version<2) {
     if(sections.length>0) for(const section of TRAVEL_DOSSIER_SECTIONS) if(!sections.includes(section)) sections.push(section);
   }
   return {
