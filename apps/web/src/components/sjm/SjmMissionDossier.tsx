@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api.js';
 import { localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../../lib/sjmJourneyTime.js';
-import { AlertTriangle, CheckCircle2, ClipboardList, FileCheck2, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, FileCheck2, FileText, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
 
 type ThreatLevel = 'NEGLIGIBLE'|'LOW'|'MODERATE'|'SUBSTANTIAL'|'SEVERE'|'CRITICAL';
 type Dossier = {
@@ -19,7 +19,7 @@ type Dossier = {
     command_post:string; mission_area:string;
   };
   threat_assessment: {
-    reference:string; level:ThreatLevel|' '; assessed_at:string; review_due_at:string; summary:string;
+    reference:string; level:ThreatLevel|''; assessed_at:string; review_due_at:string; summary:string;
     concerns:string[]; recommendations:string[]; sources:Array<{label:string;url:string;observed_at:string}>;
     assessed_by_reference:string;
   };
@@ -59,7 +59,7 @@ const DOSSIER_TABS=[
 const EMPTY:Dossier={
   task_order:{task_number:'',agreement_reference:'',agreement_date:'',task_name:'',service:'',proposed_start_date:'',probable_end_date:'',estimated_duration_days:'',scope:'',deliverables:[{name:'Itinerary and movement update',recipient:'ROC',due_local_time:'18:00',notes:''},{name:'Daily Task Report',recipient:'ROC',due_local_time:'20:00',notes:''}],client_acceptance:{status:'PENDING',accepted_by:'',position:'',accepted_at:'',reference:''}},
   mission_profile:{client_point_of_contact:'',client_point_of_contact_role:'',client_point_of_contact_email:'',client_point_of_contact_phone:'',support_type:'',attire:'',task_lead_reference:'',command_post:'',mission_area:''},
-  threat_assessment:{reference:'',level:' ',assessed_at:'',review_due_at:'',summary:'',concerns:[''],recommendations:[''],sources:[],assessed_by_reference:''},
+  threat_assessment:{reference:'',level:'',assessed_at:'',review_due_at:'',summary:'',concerns:[''],recommendations:[''],sources:[],assessed_by_reference:''},
   key_locations:[],emergency_contacts:[],
   communications_plan:{primary_method:'Sonalit Ops Comms',channel_reference:'',check_in_interval_minutes:'30',itinerary_update_time:'18:00',daily_report_time:'20:00',escalation_notes:''},
   future_intentions:'',
@@ -317,7 +317,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <Field label="Future intentions / next reporting period" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.future_intentions} onChange={e=>setDailyReportDraft(p=>({...p,future_intentions:e.target.value}))} placeholder="Record the next day's planned activity, coordination and follow-up actions." disabled={!canOperate||readOnly}/></Field>
         <Field label="Threat posture commentary" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.threat_posture} onChange={e=>setDailyReportDraft(p=>({...p,threat_posture:e.target.value}))} placeholder="Record material changes or confirm no change, with reference to the approved threat assessment. This does not change the assessed threat level." disabled={!canOperate||readOnly}/></Field>
         <div className="sjm-dossier-report-actions">
-          <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||Number(dailyReportDraft.day_number)<1||dailyReportDraft.task_update.trim().length<10||dailyReportDraft.future_intentions.trim().length<10||saveDailyReport.isPending} onClick={()=>saveDailyReport.mutate()}>{saveDailyReport.isPending?'Saving DTR revision…':'Save DTR draft revision'}</button>
+          <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dailyReportDate)||Number(dailyReportDraft.day_number)<1||Number(dailyReportDraft.day_number)>999||dailyReportDraft.task_update.trim().length<10||dailyReportDraft.future_intentions.trim().length<10||saveDailyReport.isPending} onClick={()=>saveDailyReport.mutate()}>{saveDailyReport.isPending?'Saving DTR revision…':'Save DTR draft revision'}</button>
           {canManage&&activeDailyReport?.status==='DRAFT'&&<button type="button" className="sjm-dossier-approve" disabled={approveDailyReport.isPending} onClick={()=>approveDailyReport.mutate()}><ShieldCheck size={14}/> Approve DTR R{activeDailyReport.revision}</button>}
         </div>
         <p className="sjm-dossier-note">The task-order DTR deadline is {dossier.communications_plan.daily_report_time||'20:00'} in {timezone}. Saving a draft or generating a report snapshot does not represent external delivery to the ROC.</p>
@@ -333,7 +333,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
       </Section>
     </div>}
     {saveError&&<p className="sjm-dossier-error" role="alert">{(saveError as Error).message||'The operation was not saved. Refresh before retrying.'}</p>}
-    {(saveDossier.isSuccess||approveDossier.isSuccess||saveInspection.isSuccess||openIncident.isSuccess||addIncidentUpdate.isSuccess)&&<p className="sjm-dossier-success" role="status"><CheckCircle2 size={14}/> Saved to the SJM operational record.</p>}
+    {(saveDossier.isSuccess||approveDossier.isSuccess||saveInspection.isSuccess||openIncident.isSuccess||addIncidentUpdate.isSuccess||saveDailyReport.isSuccess||approveDailyReport.isSuccess)&&<p className="sjm-dossier-success" role="status"><CheckCircle2 size={14}/> Saved to the SJM operational record.</p>}
     <footer className="sjm-dossier-footnote">Operator-entered records are distinguished from verified evidence. This module does not create external WhatsApp groups, deliver reports outside Sonalit, certify a route, or replace local emergency response services.</footer>
   </div>;
 }
