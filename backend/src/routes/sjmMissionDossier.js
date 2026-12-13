@@ -1,0 +1,385 @@
+'use strict';
+
+const crypto = require('crypto');
+const express = require('express');
+const { asyncHandler } = require('../middleware/error');
+
+const router = express.Router({ mergeParams: true });
+const MANAGERS = new Set(['admin','dispatcher']);
+const DUTY_ROLES = new Set(['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher']);
+const THREAT_LEVELS = new Set(['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL']);
+const LOCATION_TYPES = new Set(['airport','lodging','office','hospital','police','fire','embassy','assembly_point','other']);
+const INCIDENT_TYPES = new Set(['vehicle_breakdown','road_traffic_collision','medical_assistance','security_concern','communications_failure','flight_disruption','other']);
+const SEVERITIES = new Set(['LOW','MODERATE','HIGH','CRITICAL']);
+const INCIDENT_STATES = new Set(['OPEN','MONITORING','RESOLVED','CLOSED']);
+const VEHICLE_CHECKS = Object.freeze([
+  'fuel','engine_oil','coolant','brake_fluid','electricals','tyres',
+  'spare_wheel','jack_wheel_brace','first_aid_kit','warning_triangles',
+  'high_visibility_vests','communications','tracking_device',
+  'maps_navigation','food_water',
+]);
+const CHECK_STATES = new Set(['PASS','HOLD','NOT_APPLICABLE']);
+
+function clean(value, max=500) {
+  return typeof value==='string' ? value.trim().slice(0,max) : '';
+}
+function manager(user) {
+  return !!user && MANAGERS.has(String(user.role||'').toLowerCase());
+}
+function localDate(value) {
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const parsed=new Date(value+'T00:00:00.000Z');
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+}
+function validDateTime(value) {
+  return typeof value==='string' && Number.isFinite(Date.parse(value));
+}
+function email(value) {
+  return !value || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length<=254);
+}
+function phone(value) {
+  return !value || (typeof value==='string' && /^[+0-9() .\-/]{6,48}$/.test(value.trim()));
+}
+function list(value,max,normalise) {
+  if(!Array.isArray(value)||value.length>max)return null;
+  const output=[];
+  for(const item of value) {
+    const next=normalise(item);
+    if(!next)return null;
+    output.push(next);
+  }
+  return output;
+}
+function validateDossier(input) {
+  if(!input || typeof input!=='object' || Array.isArray(input))return {error:'invalid_dossier'};
+  const task=input.task_order&&typeof input.task_order==='object'?input.task_order:{};
+  const profile=input.mission_profile&&typeof input.mission_profile==='object'?input.mission_profile:{};
+  const threat=input.threat_assessment&&typeof input.threat_assessment==='object'?input.threat_assessment:{};
+  const communications=input.communications_plan&&typeof input.communications_plan==='object'?input.communications_plan:{};
+  const acceptance=task.client_acceptance&&typeof task.client_acceptance==='object'?task.client_acceptance:{};
+  const deliverables=list(task.deliverables,30,item=>{
+    if(!item||typeof item!=='object')return null;
+    const name=clean(item.name,120),recipient=clean(item.recipient,160),time=clean(item.due_local_time,5);
+    if(!name||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return null;
+    return {name,recipient:recipient||null,due_local_time:time,notes:clean(item.notes,500)||null};
+  });
+  const concerns=list(threat.concerns,30,item=>clean(item,600)||null);
+  const recommendations=list(threat.recommendations,30,item=>clean(item,600)||null);
+  const sources=list(threat.sources,20,item=>{
+    if(!item||typeof item!=='object')return null;
+    const label=clean(item.label,160),url=clean(item.url,500),observed_at=clean(item.observed_at,40);
+    if(!label)return null;
+    if(url && !/^https:\/\//i.test(url))return null;
+    return {label,url:url||null,observed_at:validDateTime(observed_at)?new Date(observed_at).toISOString():null};
+  });
+  const locations=list(input.key_locations,40,item=>{
+    if(!item||typeof item!=='object')return null;
+    const kind=clean(item.kind,32),name=clean(item.name,160),address=clean(item.address,500);
+    if(!LOCATION_TYPES.has(kind)||!name||!address||!phone(item.phone))return null;
+    const lat=item.latitude==null||item.latitude===''?null:Number(item.latitude);
+    const lng=item.longitude==null||item.longitude===''?null:Number(item.longitude);
+    if((lat===null)!==(lng===null)||(lat!==null&&(!Number.isFinite(lat)||lat<-90||lat>90||!Number.isFinite(lng)||lng<-180||lng>180)))return null;
+    return {kind,name,address,phone:clean(item.phone,48)||null,latitude:lat,longitude:lng,
+      verification_source:clean(item.verification_source,160)||null,
+      verified_at:validDateTime(item.verified_at)?new Date(item.verified_at).toISOString():null,
+      notes:clean(item.notes,800)||null};
+  });
+  const contacts=list(input.emergency_contacts,30,item=>{
+    if(!item||typeof item!=='object')return null;
+    const role=clean(item.role,80),name=clean(item.name,160),number=clean(item.phone,48);
+    if(!role||!name||!number||!phone(number)||!email(item.email))return null;
+    return {role,name,phone:number,email:clean(item.email,254)||null,
+      coverage_hours:clean(item.coverage_hours,80)||null,
+      verified_at:validDateTime(item.verified_at)?new Date(item.verified_at).toISOString():null};
+  });
+  const taskOrder={
+    task_number:clean(task.task_number,80),
+    agreement_reference:clean(task.agreement_reference,160)||null,
+    agreement_date:localDate(task.agreement_date)?task.agreement_date:null,
+    task_name:clean(task.task_name,180),
+    service:clean(task.service,120),
+    proposed_start_date:localDate(task.proposed_start_date)?task.proposed_start_date:null,
+    probable_end_date:localDate(task.probable_end_date)?task.probable_end_date:null,
+    estimated_duration_days:Number.isInteger(Number(task.estimated_duration_days))&&Number(task.estimated_duration_days)>0?Number(task.estimated_duration_days):null,
+    scope:clean(task.scope,4000),
+    deliverables:deliverables||[],
+    client_acceptance:{
+      status:['PENDING','ACCEPTED','DECLINED'].includes(String(acceptance.status||'').toUpperCase())?String(acceptance.status).toUpperCase():'PENDING',
+      accepted_by:clean(acceptance.accepted_by,160)||null,
+      position:clean(acceptance.position,120)||null,
+      accepted_at:validDateTime(acceptance.accepted_at)?new Date(acceptance.accepted_at).toISOString():null,
+      reference:clean(acceptance.reference,120)||null,
+    },
+  };
+  const missionProfile={
+    client_point_of_contact:clean(profile.client_point_of_contact,160)||null,
+    client_point_of_contact_role:clean(profile.client_point_of_contact_role,120)||null,
+    client_point_of_contact_email:email(profile.client_point_of_contact_email)?clean(profile.client_point_of_contact_email,254)||null:null,
+    client_point_of_contact_phone:phone(profile.client_point_of_contact_phone)?clean(profile.client_point_of_contact_phone,48)||null:null,
+    support_type:clean(profile.support_type,120)||null,
+    attire:clean(profile.attire,120)||null,
+    task_lead_reference:clean(profile.task_lead_reference,120)||null,
+    command_post:clean(profile.command_post,180)||null,
+    mission_area:clean(profile.mission_area,180)||null,
+  };
+  const assessmentDate=validDateTime(threat.assessed_at)?new Date(threat.assessed_at).toISOString():null;
+  const reviewDueDate=validDateTime(threat.review_due_at)?new Date(threat.review_due_at).toISOString():null;
+  const threatAssessment={
+    reference:clean(threat.reference,120)||null,
+    level:String(threat.level||'').toUpperCase(),
+    assessed_at:assessmentDate,
+    review_due_at:reviewDueDate,
+    summary:clean(threat.summary,2500),
+    concerns:concerns||[],
+    recommendations:recommendations||[],
+    sources:sources||[],
+    assessed_by_reference:clean(threat.assessed_by_reference,120)||null,
+  };
+  const comms={
+    primary_method:clean(communications.primary_method,80)||null,
+    channel_reference:clean(communications.channel_reference,160)||null,
+    check_in_interval_minutes:Number.isInteger(Number(communications.check_in_interval_minutes))&&Number(communications.check_in_interval_minutes)>0?Math.min(1440,Number(communications.check_in_interval_minutes)):null,
+    itinerary_update_time:/^([01]\d|2[0-3]):[0-5]\d$/.test(clean(communications.itinerary_update_time,5))?clean(communications.itinerary_update_time,5):'18:00',
+    daily_report_time:/^([01]\d|2[0-3]):[0-5]\d$/.test(clean(communications.daily_report_time,5))?clean(communications.daily_report_time,5):'20:00',
+    escalation_notes:clean(communications.escalation_notes,1200)||null,
+  };
+  const futureIntentions=clean(input.future_intentions,3000);
+  const missing=[];
+  if(!taskOrder.task_number)missing.push('Task order number');
+  if(!taskOrder.task_name)missing.push('Task name');
+  if(!taskOrder.service)missing.push('Service');
+  if(!taskOrder.proposed_start_date||!taskOrder.probable_end_date||taskOrder.probable_end_date<taskOrder.proposed_start_date)missing.push('Valid task dates');
+  if(!taskOrder.scope)missing.push('Task scope');
+  if(!Array.isArray(deliverables))missing.push('Valid deliverables (each needs a name and local due time)');
+  if(!THREAT_LEVELS.has(threatAssessment.level)||!threatAssessment.assessed_at||!threatAssessment.review_due_at||!threatAssessment.summary)missing.push('Current travel threat assessment');
+  if(threatAssessment.assessed_at&&threatAssessment.review_due_at&&Date.parse(threatAssessment.review_due_at)<=Date.parse(threatAssessment.assessed_at))missing.push('Threat assessment review date after the assessment date');
+  if(!Array.isArray(locations))missing.push('Valid key locations');
+  if(!Array.isArray(contacts))missing.push('Valid emergency contacts');
+  return {
+    value:{task_order:taskOrder,mission_profile:missionProfile,threat_assessment:threatAssessment,
+      key_locations:locations||[],emergency_contacts:contacts||[],communications_plan:comms,future_intentions:futureIntentions},
+    missing,
+  };
+}
+function validateInspection(body) {
+  if(!body||typeof body!=='object'||!VEHICLE_CHECKS.every(key=>CHECK_STATES.has(String(body.checklist?.[key]||''))))return null;
+  if(!localDate(body.inspection_date))return null;
+  const notes=clean(body.notes,2000);
+  const checklist=Object.fromEntries(VEHICLE_CHECKS.map(key=>[key,String(body.checklist[key])]));
+  const result=VEHICLE_CHECKS.every(key=>['PASS','NOT_APPLICABLE'].includes(checklist[key]))?'PASS':'HOLD';
+  return {inspection_date:body.inspection_date,checklist,result,notes:notes||null};
+}
+async function access(db,req,lock='FOR SHARE') {
+  const journey=await db(
+    'SELECT id,org_id,status,timezone,mission_dossier_required,planned_departure_at FROM sjm_journeys WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL '+lock,
+    [req.params.id,req.user.org_id],
+  );
+  if(!journey.rows.length)return null;
+  const current=journey.rows[0];
+  const assignment=await db(
+    'SELECT duty_role FROM sjm_journey_participants WHERE org_id=$1 AND journey_id=$2 AND user_id=$3 AND removed_at IS NULL',
+    [req.user.org_id,current.id,req.user.id],
+  );
+  const roles=assignment.rows.map(row=>row.duty_role);
+  return manager(req.user)||roles.length?{journey:current,roles}:null;
+}
+function terminal(status) {
+  return ['closed','cancelled','aborted'].includes(status);
+}
+function managerOnly(req,res,next) {
+  if(!manager(req.user))return res.status(403).json({error:'sjm_manager_required'});
+  next();
+}
+function operationalRole(roles) {
+  return roles.some(role=>['driver','backup_driver','cpo','security_escort','dispatcher'].includes(role));
+}
+function inputError(res,code,message,status=400) {
+  return res.status(status).json({error:code,message});
+}
+
+router.use((req,res,next)=>{
+  if(!req.user?.org_id||!req.db||!req.dbTx)return res.status(403).json({error:'tenant_scope_required'});
+  next();
+});
+
+router.get('/',asyncHandler(async(req,res)=>{
+  const result=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req);
+    if(!current)return null;
+    const org=req.user.org_id,journeyId=current.journey.id;
+    const [latest,approved,inspections,incidents,vehicles]=await Promise.all([
+      db('SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 1',[org,journeyId]),
+      db("SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,journeyId]),
+      db('SELECT i.id,i.vehicle_id,v.registration,i.inspection_date,i.result,i.checklist,i.notes,i.checked_by,i.checked_at,u.name AS checked_by_name FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id LEFT JOIN users u ON u.id=i.checked_by WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 40',[org,journeyId]),
+      db('SELECT id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at,updated_at FROM sjm_operational_incidents WHERE org_id=$1 AND journey_id=$2 ORDER BY created_at DESC LIMIT 50',[org,journeyId]),
+      db("SELECT v.id,v.registration,v.make,v.model,v.color,v.type FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.removed_at IS NULL ORDER BY a.sort_order,v.registration",[org,journeyId]),
+    ]);
+    const incidentIds=incidents.rows.map(row=>row.id);
+    const updates=incidentIds.length?await db(
+      'SELECT id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id,created_at FROM sjm_incident_updates WHERE org_id=$1 AND journey_id=$2 AND incident_id=ANY($3::uuid[]) ORDER BY created_at DESC LIMIT 150',
+      [org,journeyId,incidentIds],
+    ): {rows:[]};
+    return {data:{latest:latest.rows[0]||null,approved:approved.rows[0]||null,
+      vehicle_inspections:inspections.rows,incidents:incidents.rows.map(row=>({...row,updates:updates.rows.filter(update=>update.incident_id===row.id)})),
+      assigned_vehicles:vehicles.rows,mission_dossier_required:current.journey.mission_dossier_required===true,
+      duty_roles:current.roles}};
+  });
+  if(!result)return res.status(404).json({error:'journey_not_found'});
+  res.setHeader('Cache-Control','no-store');
+  res.json({data:result.data});
+}));
+
+router.post('/',managerOnly,asyncHandler(async(req,res)=>{
+  const validated=validateDossier(req.body?.dossier);
+  const org=req.user.org_id;
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current||!manager(req.user))return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    const next=await db('SELECT COALESCE(MAX(revision),0)+1 AS revision FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2',[org,current.journey.id]);
+    await db("UPDATE sjm_mission_dossier_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED'",[org,current.journey.id]);
+    const saved=await db(
+      "INSERT INTO sjm_mission_dossier_revisions (org_id,journey_id,revision,status,dossier,created_by) VALUES ($1,$2,$3,'DRAFT',$4,$5) RETURNING id,revision,status,dossier,created_at",
+      [org,current.journey.id,next.rows[0].revision,JSON.stringify(validated.value),req.user.id],
+    );
+    await db(
+      "INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'mission_dossier_revision_created',$4,$5,'operator')",
+      [org,current.journey.id,req.user.id,'Mission dossier revision '+saved.rows[0].revision+' created',JSON.stringify({revision:saved.rows[0].revision,missing_fields:validated.missing,classification:'INTERNAL_OPERATIONS'})],
+    );
+    return {data:saved.rows[0],missing:validated.missing};
+  });
+  if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','A closed, cancelled or aborted journey cannot be revised.',409);
+  if(!outcome||outcome.error)return res.status(404).json({error:'journey_not_found'});
+  res.status(201).json({data:outcome.data,approval_readiness:{ready:outcome.missing.length===0,missing:outcome.missing}});
+}));
+
+router.post('/revisions/:revisionId/approve',managerOnly,asyncHandler(async(req,res)=>{
+  const org=req.user.org_id,revisionId=String(req.params.revisionId||'');
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current||!manager(req.user))return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    const selected=await db("SELECT id,revision,status,dossier FROM sjm_mission_dossier_revisions WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE",[revisionId,org,current.journey.id]);
+    const record=selected.rows[0];
+    if(!record||record.status!=='DRAFT')return {error:'draft_not_found'};
+    const validated=validateDossier(record.dossier);
+    const missing=[...validated.missing];
+    if(validated.value.threat_assessment.review_due_at&&Date.parse(validated.value.threat_assessment.review_due_at)<=Date.now())missing.push('Threat assessment must be reviewed before its stated review date.');
+    if(missing.length)return {error:'dossier_not_ready',missing};
+    await db("UPDATE sjm_mission_dossier_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED'",[org,current.journey.id]);
+    const approved=await db("UPDATE sjm_mission_dossier_revisions SET status='APPROVED',approved_by=$1,approved_at=NOW() WHERE id=$2 AND org_id=$3 AND journey_id=$4 AND status='DRAFT' RETURNING id,revision,status,dossier,created_at,approved_at",[req.user.id,revisionId,org,current.journey.id]);
+    if(!approved.rows.length)return {error:'draft_not_found'};
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'mission_dossier_approved',$4,$5,'operator')",
+      [org,current.journey.id,req.user.id,'Mission dossier revision '+record.revision+' approved',JSON.stringify({revision:record.revision,threat_level:validated.value.threat_assessment.level,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:approved.rows[0]};
+  });
+  if(!outcome||outcome.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey cannot approve a mission dossier.',409);
+  if(outcome.error==='draft_not_found')return res.status(404).json({error:'draft_not_found'});
+  if(outcome.error==='dossier_not_ready')return res.status(409).json({error:'dossier_not_ready',missing:outcome.missing});
+  res.setHeader('Cache-Control','no-store');
+  res.json({data:outcome.data});
+}));
+
+router.post('/vehicle-inspections',asyncHandler(async(req,res)=>{
+  const body=validateInspection(req.body);
+  if(!body)return inputError(res,'invalid_vehicle_inspection','Record a valid date and every inspection item as PASS, HOLD or NOT_APPLICABLE.');
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current)return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
+    const assignment=await db(
+      "SELECT 1 FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.vehicle_id=$3 AND a.removed_at IS NULL AND v.deleted_at IS NULL LIMIT 1",
+      [req.user.org_id,current.journey.id,req.body.vehicle_id],
+    );
+    if(!assignment.rows.length)return {error:'vehicle_not_assigned'};
+    const saved=await db(
+      'INSERT INTO sjm_vehicle_inspections (org_id,journey_id,vehicle_id,inspection_date,checklist,result,notes,checked_by) VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8) RETURNING id,vehicle_id,inspection_date,checklist,result,notes,checked_at',
+      [req.user.org_id,current.journey.id,req.body.vehicle_id,body.inspection_date,JSON.stringify(body.checklist),body.result,body.notes,req.user.id],
+    );
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'vehicle_inspection_recorded',$4,$5,'operator')",
+      [req.user.org_id,current.journey.id,req.user.id,'Vehicle pre-departure inspection '+body.result,JSON.stringify({vehicle_id:req.body.vehicle_id,inspection_id:saved.rows[0].id,inspection_date:body.inspection_date,result:body.result,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:saved.rows[0]};
+  });
+  if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey is read-only.',409);
+  if(outcome?.error==='vehicle_not_assigned')return inputError(res,'vehicle_not_assigned','The vehicle must be actively assigned to this journey.',422);
+  if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  res.status(201).json({data:outcome.data});
+}));
+
+router.post('/incidents',asyncHandler(async(req,res)=>{
+  const type=String(req.body?.incident_type||''),severity=String(req.body?.severity||'').toUpperCase();
+  const title=clean(req.body?.title,180),narrative=clean(req.body?.narrative,4000);
+  const occurredAt=validDateTime(req.body?.occurred_at)?new Date(req.body.occurred_at).toISOString():null;
+  if(!INCIDENT_TYPES.has(type)||!SEVERITIES.has(severity)||title.length<3||narrative.length<10||!occurredAt)return inputError(res,'invalid_incident','Provide an incident type, severity, title, occurrence time and an initial factual update.');
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current)return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    if(!current.roles.length&&!manager(req.user))return {error:'duty_role_required'};
+    const ref='SJM-INC-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+crypto.randomBytes(2).toString('hex').toUpperCase();
+    const incident=await db(
+      "INSERT INTO sjm_operational_incidents (org_id,journey_id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_by) VALUES ($1,$2,$3,$4,$5,'OPEN',$6,$7,$8,$9) RETURNING id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at",
+      [req.user.org_id,current.journey.id,ref,type,severity,title,occurredAt,clean(req.body?.location_label,240)||null,req.user.id],
+    );
+    await db(
+      "INSERT INTO sjm_incident_updates (org_id,journey_id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id) VALUES ($1,$2,$3,'INITIAL',$4,$5,$6,$7,$8,'OPEN',$9)",
+      [req.user.org_id,current.journey.id,incident.rows[0].id,narrative,clean(req.body?.current_situation,2000)||null,clean(req.body?.actions_recorded,2000)||null,clean(req.body?.assistance_required,1200)||null,validDateTime(req.body?.next_update_at)?new Date(req.body.next_update_at).toISOString():null,req.user.id],
+    );
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'operational_incident_opened',$4,$5,'operator')",
+      [req.user.org_id,current.journey.id,req.user.id,'Operational incident '+ref+' opened',JSON.stringify({incident_ref:ref,incident_type:type,severity,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:incident.rows[0]};
+  });
+  if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','Incidents cannot be opened against a terminal journey.',409);
+  if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  res.status(201).json({data:outcome.data});
+}));
+
+router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
+  const updateType=String(req.body?.update_type||'SITREP').toUpperCase();
+  const narrative=clean(req.body?.narrative,4000);
+  const requestedStatus=String(req.body?.status||'').toUpperCase();
+  if(!['SITREP','STATUS_CHANGE','RESOLUTION'].includes(updateType)||narrative.length<10||
+    (requestedStatus&&!INCIDENT_STATES.has(requestedStatus)))return inputError(res,'invalid_incident_update','Provide a valid SITREP narrative and optional incident status.');
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current)return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    if(!current.roles.length&&!manager(req.user))return {error:'duty_role_required'};
+    const selected=await db('SELECT id,status FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',[req.params.incidentId,req.user.org_id,current.journey.id]);
+    const incident=selected.rows[0];
+    if(!incident)return {error:'incident_not_found'};
+    const status=requestedStatus||incident.status;
+    if(incident.status==='CLOSED')return {error:'incident_closed'};
+    if(status==='CLOSED'&&!manager(req.user))return {error:'incident_manager_close_required'};
+    if(status==='RESOLVED'&&!['RESOLUTION','STATUS_CHANGE'].includes(updateType))return {error:'resolution_update_type_required'};
+    const saved=await db(
+      'INSERT INTO sjm_incident_updates (org_id,journey_id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id,created_at',
+      [req.user.org_id,current.journey.id,incident.id,updateType,narrative,clean(req.body?.current_situation,2000)||null,clean(req.body?.actions_recorded,2000)||null,clean(req.body?.assistance_required,1200)||null,validDateTime(req.body?.next_update_at)?new Date(req.body.next_update_at).toISOString():null,status,req.user.id],
+    );
+    await db('UPDATE sjm_operational_incidents SET status=$1,updated_at=NOW() WHERE id=$2 AND org_id=$3 AND journey_id=$4',[status,incident.id,req.user.org_id,current.journey.id]);
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'operational_incident_update',$4,$5,'operator')",
+      [req.user.org_id,current.journey.id,req.user.id,'Situation update recorded for '+incident.id,JSON.stringify({incident_id:incident.id,update_type:updateType,status,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:saved.rows[0]};
+  });
+  if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','The journey is terminal; its incident ledger is read-only.',409);
+  if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  if(outcome?.error==='incident_not_found')return res.status(404).json({error:'incident_not_found'});
+  if(outcome?.error==='incident_closed')return inputError(res,'incident_closed','A closed incident cannot receive new updates.',409);
+  if(outcome?.error==='incident_manager_close_required')return res.status(403).json({error:'incident_manager_close_required'});
+  if(outcome?.error==='resolution_update_type_required')return inputError(res,'resolution_update_type_required','Use a resolution update when setting the status to RESOLVED.',400);
+  res.status(201).json({data:outcome.data});
+}));
+
+module.exports=router;
+module.exports.__test={validateDossier,validateInspection,VEHICLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
