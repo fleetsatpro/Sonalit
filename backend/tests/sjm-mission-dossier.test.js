@@ -1,6 +1,6 @@
 'use strict';
 
-const { __test: { validateDossier, validateInspection, validateDailyTaskReport, VEHICLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -95,5 +95,31 @@ describe('SJM mission dossier validation',()=>{
     checklist.tyres='HOLD';
     const hold=validateInspection({inspection_date:'2026-12-13',checklist});
     expect(hold.result).toBe('HOLD');
+  });
+
+  test('allows N/A only for conditional equipment and requires a recorded reason',()=>{
+    const checklist=Object.fromEntries(VEHICLE_CHECKS.map(key=>[key,'PASS']));
+    const optionalKey=[...NOT_APPLICABLE_CHECKS][0];
+    checklist[optionalKey]='NOT_APPLICABLE';
+    const accepted=validateInspection({
+      inspection_date:'2026-12-13',checklist,
+      not_applicable_reasons:{[optionalKey]:'Not required for this assignment.'},
+    });
+    expect(accepted.result).toBe('PASS');
+    expect(accepted.not_applicable_reasons[optionalKey]).toBe('Not required for this assignment.');
+    expect(validateInspection({inspection_date:'2026-12-13',checklist})).toBeNull();
+    expect(validateInspection({
+      inspection_date:'2026-12-13',checklist,
+      not_applicable_reasons:{[optionalKey]:'   '},
+    })).toBeNull();
+    const coreCheck={...checklist,tyres:'NOT_APPLICABLE'};
+    expect(validateInspection({
+      inspection_date:'2026-12-13',checklist:coreCheck,
+      not_applicable_reasons:{[optionalKey]:'Not required for this assignment.',tyres:'Tyres not needed.'},
+    })).toBeNull();
+    expect(validateInspection({
+      inspection_date:'2026-12-13',checklist,
+      not_applicable_reasons:{fuel:'Fuel was not required.'},
+    })).toBeNull();
   });
 });
