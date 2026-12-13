@@ -46,7 +46,13 @@ type Dossier = {
 type Vehicle = {id:string;registration:string;make?:string|null;model?:string|null;color?:string|null};
 type Inspection = {id:string;vehicle_id:string;registration:string;inspection_date:string;result:string;checklist:Record<string,string>;not_applicable_reasons?:Record<string,string>;checked_at:string;notes?:string|null};
 type IncidentUpdate = {id:string;update_type:string;narrative:string;current_situation?:string|null;actions_recorded?:string|null;assistance_required?:string|null;next_update_at?:string|null;status_after_update:string;created_at:string};
-type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[]};
+type IncidentCommandEvent = {
+  id:string;incident_id:string;event_type:string;recipient_role?:string|null;recipient_reference?:string|null;
+  contact_method?:string|null;related_event_id?:string|null;decision_owner_role?:string|null;
+  decision_owner_reference?:string|null;decision_summary?:string|null;destination_type?:string|null;
+  destination_reference?:string|null;occurred_at:string;note:string;created_at:string;
+};
+type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[];command_events?:IncidentCommandEvent[]};
 type DailyReportActivity = {event_time:string;location:string;details:string;remarks:string;party_size?:number|null;party_reference?:string|null};
 type DailyReportRevision = {id:string;report_date:string;revision:number;day_number:number;report_reference:string;activity_log:DailyReportActivity[];task_update:string;issues?:string|null;future_intentions:string;threat_posture?:string|null;status:string;created_at:string;approved_at?:string|null};
 type DossierResponse = {
@@ -164,6 +170,13 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const [incidentDraft,setIncidentDraft]=useState({incident_type:'security_concern',severity:'MODERATE',title:'',occurred_at:localDateTimeInputInTimezone(new Date().toISOString(),timezone),location_label:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:''});
   const [updateTarget,setUpdateTarget]=useState('');
   const [updateDraft,setUpdateDraft]=useState({narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:'',status:'MONITORING'});
+  const [commandTarget,setCommandTarget]=useState('');
+  const [commandDraft,setCommandDraft]=useState({
+    event_type:'NOTIFICATION_SENT',recipient_role:'SOC',recipient_reference:'',contact_method:'PHONE',
+    related_event_id:'',decision_owner_role:'TEAM_LEADER',decision_owner_reference:'',decision_summary:'',
+    destination_type:'PRIMARY_MEDICAL_PROVIDER',destination_reference:'',
+    occurred_at:localDateTimeInputInTimezone(new Date().toISOString(),timezone),note:'',
+  });
   const [dailyReportDate,setDailyReportDate]=useState(()=>localDateTimeInputInTimezone(new Date().toISOString(),timezone).slice(0,10));
   const [dailyReportDraft,setDailyReportDraft]=useState<{day_number:string;task_update:string;issues:string;future_intentions:string;threat_posture:string;activity_log:DailyReportActivity[]}>({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:'',activity_log:[]});
   const dataQ=useQuery<{data:DossierResponse}>({queryKey:['sjm-mission-dossier',journeyId],queryFn:async()=>(await api.get(base)).data,enabled:Boolean(journeyId),staleTime:10000});
@@ -227,6 +240,23 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     },
     onSuccess:async()=>{setUpdateDraft({narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:'',status:'MONITORING'});await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});},
   });
+  const recordIncidentCommand=useMutation({
+    mutationFn:async()=>{
+      const occurred_at=localDateTimeToIsoInTimezone(commandDraft.occurred_at,timezone);
+      if(!occurred_at)throw new Error('Enter a valid incident command event time in the mission timezone.');
+      return (await api.post(base+'/incidents/'+commandTarget+'/command-events',{...commandDraft,occurred_at})).data;
+    },
+    onSuccess:async()=>{
+      setCommandTarget('');
+      setCommandDraft({
+        event_type:'NOTIFICATION_SENT',recipient_role:'SOC',recipient_reference:'',contact_method:'PHONE',
+        related_event_id:'',decision_owner_role:'TEAM_LEADER',decision_owner_reference:'',decision_summary:'',
+        destination_type:'PRIMARY_MEDICAL_PROVIDER',destination_reference:'',
+        occurred_at:localDateTimeInputInTimezone(new Date().toISOString(),timezone),note:'',
+      });
+      await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});
+    },
+  });
   const patchTask=(key:keyof Dossier['task_order'],value:unknown)=>setDossier(prev=>({...prev,task_order:{...prev.task_order,[key]:value}}));
   const patchProfile=(key:keyof Dossier['mission_profile'],value:string)=>setDossier(prev=>({...prev,mission_profile:{...prev.mission_profile,[key]:value}}));
   const patchThreat=(key:keyof Dossier['threat_assessment'],value:unknown)=>setDossier(prev=>({...prev,threat_assessment:{...prev.threat_assessment,[key]:value}}));
@@ -251,7 +281,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     if(activeDailyReport) setDailyReportDraft({day_number:String(activeDailyReport.day_number),task_update:activeDailyReport.task_update,issues:activeDailyReport.issues||'',future_intentions:activeDailyReport.future_intentions,threat_posture:activeDailyReport.threat_posture||'',activity_log:activeDailyReport.activity_log||[]});
     else setDailyReportDraft({day_number:missionDayNumber(dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone),task_update:'',issues:'',future_intentions:'',threat_posture:'',activity_log:[]});
   },[activeDailyReport?.id,dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone]);
-  const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error||saveDailyReport.error||approveDailyReport.error;
+  const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error||recordIncidentCommand.error||saveDailyReport.error||approveDailyReport.error;
   const releaseTimeHelp='Local time in '+timezone+'. These are reporting targets, not proof of external message delivery.';
   const visibleInspections=record?.vehicle_inspections||[];
   const visibleIncidents=record?.incidents||[];
@@ -447,8 +477,44 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         {visibleIncidents.length===0?<p className="sjm-dossier-empty">No incidents recorded for this journey.</p>:<div className="sjm-dossier-ledger">{visibleIncidents.map(item=><article key={item.id}>
           <div className="sjm-dossier-incident-head"><div><small>{item.incident_ref} · {item.incident_type.replaceAll('_',' ')}</small><strong>{item.title}</strong></div><div><DossierStatus value={item.severity}/><DossierStatus value={item.status}/></div></div>
           <p>Occurred: {formatMissionDateTime(item.occurred_at,timezone)} {item.location_label?'· '+item.location_label:''}</p>
+          {item.incident_type==='vehicle_breakdown'&&<p className="sjm-dossier-note">Command reminder: notify SOC, record the Team Leader as the decision owner, and record that decisions were communicated to SOC.</p>}
+          {item.incident_type==='road_traffic_collision'&&<p className="sjm-dossier-note">Command reminder: notify SOC; record the SOC notification to the client security point of contact and Duty Manager, and record police notification where applicable.</p>}
+          {item.incident_type==='medical_assistance'&&<p className="sjm-dossier-note">Command reminder: notify the SOC Manager, record the selected suitable medical facility or airstrip, and maintain regular SITREPs. Use the approved mission medical plan.</p>}
+          {item.incident_type==='security_concern'&&<p className="sjm-dossier-note">Command reminder: notify ROC or SOC for further advice and retain the contact/acknowledgement record.</p>}
           {(item.updates||[]).map(update=><blockquote key={update.id||update.created_at}><small>{update.update_type} · {formatMissionDateTime(update.created_at,timezone)} · {update.status_after_update}</small><p>{update.narrative}</p>{update.current_situation&&<p>Current situation: {update.current_situation}</p>}{update.actions_recorded&&<p>Actions: {update.actions_recorded}</p>}{update.assistance_required&&<p>Assistance: {update.assistance_required}</p>}</blockquote>)}
-          {item.status!=='CLOSED'&&<div className="sjm-dossier-update"><button type="button" onClick={()=>setUpdateTarget(current=>current===item.id?'':item.id)} disabled={!canOperate||readOnly}>{updateTarget===item.id?'Close SITREP form':'Add SITREP'}</button>{updateTarget===item.id&&<div className="sjm-dossier-grid"><Field label="Update narrative" wide><textarea className={inputClass} rows={3} value={updateDraft.narrative} onChange={e=>setUpdateDraft(p=>({...p,narrative:e.target.value}))}/></Field><Field label="Current situation"><textarea className={inputClass} rows={2} value={updateDraft.current_situation} onChange={e=>setUpdateDraft(p=>({...p,current_situation:e.target.value}))}/></Field><Field label="Actions recorded"><textarea className={inputClass} rows={2} value={updateDraft.actions_recorded} onChange={e=>setUpdateDraft(p=>({...p,actions_recorded:e.target.value}))}/></Field><Field label="Assistance required"><textarea className={inputClass} rows={2} value={updateDraft.assistance_required} onChange={e=>setUpdateDraft(p=>({...p,assistance_required:e.target.value}))}/></Field><Field label="Incident status"><select className={inputClass} value={updateDraft.status} onChange={e=>setUpdateDraft(p=>({...p,status:e.target.value}))}><option>OPEN</option><option>MONITORING</option><option>RESOLVED</option></select></Field><Field label="Next update due"><input type="datetime-local" className={inputClass} value={updateDraft.next_update_at} onChange={e=>setUpdateDraft(p=>({...p,next_update_at:e.target.value}))}/></Field><button type="button" className="sjm-dossier-primary" disabled={!canOperate||updateDraft.narrative.trim().length<10||addIncidentUpdate.isPending} onClick={()=>addIncidentUpdate.mutate()}>Record SITREP</button></div>}</div>}
+          {(item.command_events||[]).length>0&&<div className="sjm-dossier-command-ledger"><strong>Command, notification and evacuation history</strong>{(item.command_events||[]).map(event=>{
+            const acknowledged=event.event_type==='NOTIFICATION_SENT'&&(item.command_events||[]).some(other=>other.event_type==='ACKNOWLEDGEMENT_RECEIVED'&&other.related_event_id===event.id);
+            const heading=event.event_type==='NOTIFICATION_SENT'?'Notification sent':event.event_type==='CONTACT_UNREACHABLE'?'Contact attempt unsuccessful':event.event_type==='ACKNOWLEDGEMENT_RECEIVED'?'Acknowledgement received':event.event_type==='DECISION_RECORDED'?'Decision recorded':event.event_type==='MEDICAL_DESTINATION_CONFIRMED'?'Medical destination confirmed':event.event_type==='EVACUATION_ACTIVATED'?'Evacuation activated':'Evacuation completed';
+            return <article key={event.id}><small>{heading} · {formatMissionDateTime(event.occurred_at,timezone)}</small>{event.recipient_role&&<p>{event.recipient_role.replaceAll('_',' ')} · {event.recipient_reference} · {event.contact_method}</p>}{event.event_type==='NOTIFICATION_SENT'&&<DossierStatus value={acknowledged?'ACKNOWLEDGED':'AWAITING ACKNOWLEDGEMENT'}/ >}{event.event_type==='ACKNOWLEDGEMENT_RECEIVED'&&<p>Linked notification acknowledged.</p>}{event.decision_summary&&<p>{event.decision_owner_role?.replaceAll('_',' ')} · {event.decision_owner_reference}: {event.decision_summary}</p>}{event.destination_reference&&<p>{event.destination_type?.replaceAll('_',' ')} · {event.destination_reference}</p>}<p>{event.note}</p></article>;
+          })}</div>}
+          {item.status!=='CLOSED'&&<div className="sjm-dossier-update"><button type="button" onClick={()=>setCommandTarget(current=>{
+            if(current===item.id)return '';
+            setCommandDraft(d=>({...d,event_type:'NOTIFICATION_SENT',recipient_role:item.incident_type==='medical_assistance'?'SOC_MANAGER':item.incident_type==='vehicle_breakdown'?'SOC':'SOC',related_event_id:'',occurred_at:localDateTimeInputInTimezone(new Date().toISOString(),timezone)}));
+            return item.id;
+          })} disabled={!canOperate||readOnly}>{commandTarget===item.id?'Close command form':'Record notification / command event'}</button>{commandTarget===item.id&&<div className="sjm-dossier-grid">
+            <Field label="Command event"><select className={inputClass} value={commandDraft.event_type} onChange={e=>setCommandDraft(d=>({...d,event_type:e.target.value,related_event_id:''}))}>
+              <option value="NOTIFICATION_SENT">Notification sent</option><option value="CONTACT_UNREACHABLE">Contact attempt unsuccessful</option><option value="ACKNOWLEDGEMENT_RECEIVED">Acknowledgement received</option><option value="DECISION_RECORDED">Decision recorded</option><option value="MEDICAL_DESTINATION_CONFIRMED">Medical destination confirmed</option><option value="EVACUATION_ACTIVATED">Evacuation activated</option><option value="EVACUATION_COMPLETED">Evacuation completed</option>
+            </select></Field>
+            {['NOTIFICATION_SENT','CONTACT_UNREACHABLE'].includes(commandDraft.event_type)&&<>
+              <Field label="Recipient role"><select className={inputClass} value={commandDraft.recipient_role} onChange={e=>setCommandDraft(d=>({...d,recipient_role:e.target.value}))}>{['SOC','SOC_MANAGER','TEAM_LEADER','CLIENT_SECURITY_POC','DUTY_MANAGER','POLICE','MEDICAL_PROVIDER','AIR_AMBULANCE','ROC','OTHER'].map(role=><option key={role}>{role}</option>)}</select></Field>
+              <Field label="Contact / staff reference"><input className={inputClass} value={commandDraft.recipient_reference} onChange={e=>setCommandDraft(d=>({...d,recipient_reference:e.target.value}))} placeholder="Verified role, contact or provider reference"/></Field>
+              <Field label="Contact method"><select className={inputClass} value={commandDraft.contact_method} onChange={e=>setCommandDraft(d=>({...d,contact_method:e.target.value}))}>{['PHONE','RADIO','SMS','EMAIL','WHATSAPP','IN_PERSON','OTHER'].map(method=><option key={method}>{method}</option>)}</select></Field>
+            </>}
+            {commandDraft.event_type==='ACKNOWLEDGEMENT_RECEIVED'&&<Field label="Notification being acknowledged" wide><select className={inputClass} value={commandDraft.related_event_id} onChange={e=>setCommandDraft(d=>({...d,related_event_id:e.target.value}))}><option value="">Select a previously recorded notification…</option>{(item.command_events||[]).filter(event=>event.event_type==='NOTIFICATION_SENT'&&!(item.command_events||[]).some(other=>other.event_type==='ACKNOWLEDGEMENT_RECEIVED'&&other.related_event_id===event.id)).map(event=><option key={event.id} value={event.id}>{event.recipient_role} · {event.recipient_reference} · {formatMissionDateTime(event.occurred_at,timezone)}</option>)}</select></Field>}
+            {commandDraft.event_type==='DECISION_RECORDED'&&<>
+              <Field label="Decision owner role"><select className={inputClass} value={commandDraft.decision_owner_role} onChange={e=>setCommandDraft(d=>({...d,decision_owner_role:e.target.value}))}>{['TEAM_LEADER','SOC_MANAGER','DUTY_MANAGER','CLIENT_SECURITY_POC','DISPATCHER','OTHER'].map(role=><option key={role}>{role}</option>)}</select></Field>
+              <Field label="Decision owner reference"><input className={inputClass} value={commandDraft.decision_owner_reference} onChange={e=>setCommandDraft(d=>({...d,decision_owner_reference:e.target.value}))}/></Field>
+              <Field label="Decision / rationale" wide><textarea className={inputClass} rows={2} value={commandDraft.decision_summary} onChange={e=>setCommandDraft(d=>({...d,decision_summary:e.target.value}))}/></Field>
+            </>}
+            {['MEDICAL_DESTINATION_CONFIRMED','EVACUATION_ACTIVATED','EVACUATION_COMPLETED'].includes(commandDraft.event_type)&&<>
+              <Field label="Destination / service type"><select className={inputClass} value={commandDraft.destination_type} onChange={e=>setCommandDraft(d=>({...d,destination_type:e.target.value}))}>{['PRIMARY_MEDICAL_PROVIDER','ALTERNATIVE_MEDICAL_PROVIDER','AIR_AMBULANCE','MEDICAL_FACILITY','AIRSTRIP','OTHER'].map(value=><option key={value}>{value}</option>)}</select></Field>
+              <Field label="Destination / provider reference"><input className={inputClass} value={commandDraft.destination_reference} onChange={e=>setCommandDraft(d=>({...d,destination_reference:e.target.value}))} placeholder="Name / reference from the approved medical plan"/></Field>
+            </>}
+            <Field label="Event time · mission timezone"><input type="datetime-local" className={inputClass} value={commandDraft.occurred_at} onChange={e=>setCommandDraft(d=>({...d,occurred_at:e.target.value}))}/></Field>
+            <Field label="What was communicated, acknowledged or decided" wide><textarea className={inputClass} rows={2} value={commandDraft.note} onChange={e=>setCommandDraft(d=>({...d,note:e.target.value}))} placeholder="Record factual confirmation, response or reason. This form does not contact the recipient."/></Field>
+            <button type="button" className="sjm-dossier-primary" disabled={!canOperate||!commandDraft.occurred_at||commandDraft.note.trim().length<5||(['NOTIFICATION_SENT','CONTACT_UNREACHABLE'].includes(commandDraft.event_type)&&(commandDraft.recipient_reference.trim().length<2))||(commandDraft.event_type==='ACKNOWLEDGEMENT_RECEIVED'&&!commandDraft.related_event_id)||(commandDraft.event_type==='DECISION_RECORDED'&&(commandDraft.decision_owner_reference.trim().length<2||commandDraft.decision_summary.trim().length<10))||(['MEDICAL_DESTINATION_CONFIRMED','EVACUATION_ACTIVATED','EVACUATION_COMPLETED'].includes(commandDraft.event_type)&&commandDraft.destination_reference.trim().length<2)||recordIncidentCommand.isPending} onClick={()=>recordIncidentCommand.mutate()}>{recordIncidentCommand.isPending?'Recording command event…':'Record append-only command event'}</button>
+          </div>}
+          <button type="button" onClick={()=>setUpdateTarget(current=>current===item.id?'':item.id)} disabled={!canOperate||readOnly}>{updateTarget===item.id?'Close SITREP form':'Add SITREP'}</button>{updateTarget===item.id&&<div className="sjm-dossier-grid"><Field label="Update narrative" wide><textarea className={inputClass} rows={3} value={updateDraft.narrative} onChange={e=>setUpdateDraft(p=>({...p,narrative:e.target.value}))}/></Field><Field label="Current situation"><textarea className={inputClass} rows={2} value={updateDraft.current_situation} onChange={e=>setUpdateDraft(p=>({...p,current_situation:e.target.value}))}/></Field><Field label="Actions recorded"><textarea className={inputClass} rows={2} value={updateDraft.actions_recorded} onChange={e=>setUpdateDraft(p=>({...p,actions_recorded:e.target.value}))}/></Field><Field label="Assistance required"><textarea className={inputClass} rows={2} value={updateDraft.assistance_required} onChange={e=>setUpdateDraft(p=>({...p,assistance_required:e.target.value}))}/></Field><Field label="Incident status"><select className={inputClass} value={updateDraft.status} onChange={e=>setUpdateDraft(p=>({...p,status:e.target.value}))}><option>OPEN</option><option>MONITORING</option><option>RESOLVED</option></select></Field><Field label="Next update due"><input type="datetime-local" className={inputClass} value={updateDraft.next_update_at} onChange={e=>setUpdateDraft(p=>({...p,next_update_at:e.target.value}))}/></Field><button type="button" className="sjm-dossier-primary" disabled={!canOperate||updateDraft.narrative.trim().length<10||addIncidentUpdate.isPending} onClick={()=>addIncidentUpdate.mutate()}>Record SITREP</button></div>}</div>}
         </article>)}</div>}
       </Section>
     </div>}
