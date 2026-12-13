@@ -206,7 +206,7 @@ function validateDossier(input) {
   if(!Array.isArray(locations)||locations.length===0)missing.push('At least one valid key location with source and verification timestamp');
   if(!Array.isArray(contacts)||contacts.length===0)missing.push('At least one emergency contact with a verification timestamp');
   if(!Array.isArray(sources)||sources.length===0)missing.push('At least one dated threat-assessment source');
-  if(!riskRegisterComplete)missing.push('At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment');
+  if(!riskRegisterComplete)missing.push('A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment');
   if(threatAssessment.assessed_at&&Date.parse(threatAssessment.assessed_at)>Date.now()+5*60*1000)missing.push('Threat assessment timestamp cannot be in the future');
   if(profile.client_point_of_contact_email&&!email(profile.client_point_of_contact_email))missing.push('Valid client point-of-contact email');
   if(profile.client_point_of_contact_phone&&!phone(profile.client_point_of_contact_phone))missing.push('Valid client point-of-contact phone number');
