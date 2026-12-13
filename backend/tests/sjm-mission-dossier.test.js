@@ -98,13 +98,23 @@ describe('SJM mission dossier validation',()=>{
       future_intentions:'Continue the confirmed programme after the morning briefing.',
       threat_posture:'No material change to the approved threat assessment.',
       activity_log:[
-        {event_time:'08:15',location:'Hotel',details:'Vehicle and communications checks completed.',remarks:'Driver confirmed readiness.'},
+        {event_time:'08:15',location:'Hotel',details:'Vehicle and communications checks completed.',remarks:'Driver confirmed readiness.',party_size:4,party_reference:'IDI principal group A'},
         {event_time:'09:30',location:'Conference venue',details:'Principal party arrived and attended the scheduled session.',remarks:''},
       ],
     });
     expect(result.error).toBeUndefined();
     expect(result.value.activity_log).toHaveLength(2);
     expect(result.value.activity_log[0].event_time).toBe('08:15');
+    expect(result.value.activity_log[0].party_size).toBe(4);
+    expect(result.value.activity_log[0].party_reference).toBe('IDI principal group A');
+
+    const invalidPartySize=validateDailyTaskReport({
+      report_date:'2026-12-13',day_number:2,
+      task_update:'Actual movement activities were completed and verified.',
+      future_intentions:'Continue the movement programme tomorrow morning.',
+      activity_log:[{event_time:'08:00',location:'Airport',details:'The principal party departed.',party_size:1000}],
+    });
+    expect(invalidPartySize.error).toBe('invalid_daily_task_report');
 
     const outOfOrder=validateDailyTaskReport({
       report_date:'2026-12-13',day_number:2,
