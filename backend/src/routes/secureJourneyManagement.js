@@ -697,6 +697,29 @@ function managementSummaryCounts(journeys,aggregate,statusCounts,recentEventCoun
   const a=aggregate||{};
   return {total_journeys:Number(a.total_journeys||0),open_journeys:Number(a.open_journeys||0),active_controlled_journeys:Number(a.active_controlled_journeys||0),planning_queue:Number(a.planning_queue||0),approval_queue:Number(a.approval_queue||0),paused_exception_or_hold:Number(a.paused_exception_or_hold||0),arrival_pending_verification:Number(a.arrival_pending_verification||0),overdue_journeys:Number(a.overdue_journeys||0),route_review_required:Number(a.route_review_required||0),status_counts:statusCounts||{},recent_events_last_24h:Number(recentEventCount||0),recent_events_included:Number(recentEventsIncluded||0),recent_events_truncated:Number(recentEventsIncluded||0)<Number(recentEventCount||0),telemetry_status_counts:telemetryCounts,telemetry_journey_sample_count:(journeys||[]).length};
 }
+function reportDossierView(type,dossier,revisionRecord) {
+  if(!dossier)return null;
+  const revisionMeta={revision:revisionRecord?.revision||null,approved_at:revisionRecord?.approved_at||null};
+  if(type==='pre_trip_brief')return {...dossier,...revisionMeta};
+  if(['daily','sitrep'].includes(type)) {
+    const threat=dossier.threat_assessment||{},comms=dossier.communications_plan||{};
+    return {
+      future_intentions:dossier.future_intentions||null,
+      threat_assessment:{
+        reference:threat.reference||null,level:threat.level||null,
+        assessed_at:threat.assessed_at||null,review_due_at:threat.review_due_at||null,
+        summary:threat.summary||null,
+      },
+      communications_plan:{
+        itinerary_update_time:comms.itinerary_update_time||null,
+        daily_report_time:comms.daily_report_time||null,
+      },
+      ...revisionMeta,
+    };
+  }
+  return null;
+}
+
 async function reportSnapshot(db,org,j,type,date) {
   const [stops,eventRecords,profile,telemetry]=await Promise.all([
     stopsFor(db,org,j.id),eventsForReport(db,org,j.id,500),
@@ -744,9 +767,12 @@ async function reportSnapshot(db,org,j,type,date) {
     summary:{stop_count:stops.length,reached_stops:reachedStops,skipped_stops:skippedStops,pending_stops:pendingStops,event_count:eventRecords.total,event_count_included:events.length,events_truncated:eventRecords.total>events.length,change_event_count:eventRecords.totalChanges,change_event_count_included:changes.length,change_events_truncated:eventRecords.totalChanges>changes.length,route_assessment_available:Boolean(assessment),safety_gate:assessment?.safety_gate||'UNAVAILABLE',telemetry_status:telemetry.status,traveller_count:travellerRows.rows.length,flight_segment_count:flightRows.rows.length,programme_day_count:dailyProgramme.length,timed_activity_count:itemRows.rows.length,mission_dossier_revision:missionDossierRecord?.revision||null,vehicle_inspection_count:vehicleInspections.length,incident_count:incidents.length,open_incident_count:openIncidentCount,daily_task_report_revision:dailyTaskReport?.revision||null},
     itinerary:parseJson(j.planned_route,[]),stops,events,change_events:changes,route_assessment:assessment,telemetry_snapshot:telemetry,
     travellers:travellerRows.rows,flight_segments:flightRows.rows,daily_programme:dailyProgramme,travel_readiness:travelReadiness,travel_document_status:travelDocumentStatus,
-    mission_dossier:missionDossier?{...missionDossier,revision:missionDossierRecord.revision,approved_at:missionDossierRecord.approved_at}:null,
-    key_locations:missionDossier?.key_locations||[],emergency_contacts:missionDossier?.emergency_contacts||[],
-    vehicle_inspections:vehicleInspections,incidents,daily_task_report:dailyTaskReport,
+    mission_dossier:reportDossierView(type,missionDossier,missionDossierRecord),
+    key_locations:type==='pre_trip_brief'?(missionDossier?.key_locations||[]):[],
+    emergency_contacts:type==='pre_trip_brief'?(missionDossier?.emergency_contacts||[]):[],
+    vehicle_inspections:type==='pre_trip_brief'?vehicleInspections:[],
+    incidents:['daily','sitrep','closeout','final'].includes(type)?incidents:[],
+    daily_task_report:type==='daily'?dailyTaskReport:null,
     pre_trip_readiness:[...readinessChecklist(j,stops,assessment,telemetry),...travelReadinessChecklist(j,travelReadiness)],
     situation:{last_event:events[0]||null,open_stops:pendingStops,telemetry_status:telemetry.status},
     closeout_evidence:closeoutEvidence,
@@ -1624,4 +1650,4 @@ router.get('/reports/:reportId/download',authorize('admin','dispatcher','operato
 
 module.exports=router;
 module.exports.__scheduler={reportSnapshot,dateInTimezone};
-module.exports.__test={validCoordinate,validateStop,validateJourney,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
+module.exports.__test={validCoordinate,validateStop,validateJourney,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
