@@ -327,7 +327,14 @@ function toCsv(report) {
   if(enabled.has('mission_dossier') && report.report_type==='pre_trip_brief' && report.mission_dossier) {
     const dossier=report.mission_dossier,task=dossier.task_order||{},threat=dossier.threat_assessment||{};
     rows.push(['mission_task_order',report.generated_at||'',task.task_number||'','APPROVED',{task_name:task.task_name,agreement_reference:task.agreement_reference,service:task.service,scope:task.scope,deliverables:task.deliverables}]);
+    rows.push(['mission_dossier_handling',report.generated_at||'',task.task_number||'Mission dossier','INTERNAL_OPERATIONS',{notice:'CONTROLLED INTERNAL DISTRIBUTION. External release requires authorised approval.'}]);
     rows.push(['travel_threat_assessment',threat.assessed_at||'',threat.reference||'Threat assessment',threat.level||'UNASSESSED',{review_due_at:threat.review_due_at,summary:threat.summary,concerns:threat.concerns,recommendations:threat.recommendations}]);
+    for(const risk of threat.risk_register||[])rows.push(['risk_treatment',threat.assessed_at||'',risk.reference||'Risk',risk.residual_level||'UNASSESSED',{
+      category:risk.category,scenario:risk.scenario,area_or_route:risk.area_or_route,exposed_parties:risk.exposed_parties,
+      likelihood:risk.likelihood,impact:risk.impact,inherent_level:risk.inherent_level,existing_controls:risk.existing_controls,
+      further_treatment:risk.further_treatment,control_owner:risk.control_owner,treatment_status:risk.treatment_status,
+      evidence_reference:risk.evidence_reference,review_trigger:risk.review_trigger,
+    }]);
     for(const location of report.key_locations||[])rows.push(['key_location',report.generated_at||'',location.name||'',location.kind||'',{address:location.address,phone:location.phone,verification_source:location.verification_source,verified_at:location.verified_at}]);
     for(const contact of report.emergency_contacts||[])rows.push(['emergency_contact',report.generated_at||'',contact.name||'',contact.role||'',{phone:contact.phone,email:contact.email,coverage_hours:contact.coverage_hours}]);
   }
@@ -597,6 +604,21 @@ function reportTravelDossierSections(report, enabled, type) {
       'Recommendations and controls: '+((threat.recommendations||[]).join('; ')||'None recorded'),
       'Sources: '+((threat.sources||[]).map(source=>source.label+(source.observed_at?' ('+source.observed_at+')':'')).join('; ')||'No sources recorded'),
     ].join('\n')});
+    const riskRows=threat.risk_register||[];
+    sections.push({title:'Evidence-linked risk and treatment register',body:riskRows.map(risk=>[
+      risk.reference+' · '+String(risk.category||'other').replaceAll('_',' ').toUpperCase(),
+      'Scenario: '+risk.scenario,
+      'Area / route: '+(risk.area_or_route||'Not recorded'),
+      'Exposed people / assets: '+risk.exposed_parties,
+      'Likelihood / impact: '+risk.likelihood+' / '+risk.impact,
+      'Inherent assessor rating: '+risk.inherent_level,
+      'Existing controls: '+risk.existing_controls,
+      'Further treatment: '+risk.further_treatment,
+      'Control owner: '+risk.control_owner+' · Status: '+risk.treatment_status,
+      'Residual assessor rating: '+risk.residual_level,
+      'Evidence: '+risk.evidence_reference,
+      'Review trigger: '+risk.review_trigger,
+    ].join('\n')).join('\n\n')||'No structured risk and treatment records were included.'});
     sections.push({title:'Key locations and emergency contacts',body:[
       ...(report.key_locations||[]).map(location=>location.kind.toUpperCase()+' — '+location.name+' — '+location.address+(location.phone?' — '+location.phone:'')+(location.verification_source?' — verified via '+location.verification_source:'')),
       ...(report.emergency_contacts||[]).map(contact=>'CONTACT — '+contact.role+' — '+contact.name+' — '+contact.phone+(contact.email?' — '+contact.email:'')+(contact.coverage_hours?' — '+contact.coverage_hours:'')),
@@ -630,7 +652,11 @@ function reportFocusSections(report) {
   const j=report.journey||{},s=report.summary||{},type=report.report_type;
   const enabled=new Set(enabledReportSections(report.client_profile||{}));
   const travelSections=reportTravelDossierSections(report,enabled,type);
-  if(type==='pre_trip_brief')return [{title:'Pre-trip readiness evidence',body:(report.pre_trip_readiness||[]).map(x=>x.item+': '+x.status+' — '+x.detail).join('\n')||'No route/stops readiness evidence was returned.'},...travelSections];
+  if(type==='pre_trip_brief')return [
+    {title:'Handling and distribution',body:'CONTROLLED INTERNAL DISTRIBUTION. This operational brief contains mission-specific threat, location, movement and emergency-contact information. Do not circulate externally without approval by the responsible authorised manager under the client agreement.'},
+    {title:'Pre-trip readiness evidence',body:(report.pre_trip_readiness||[]).map(x=>x.item+': '+x.status+' — '+x.detail).join('\n')||'No route/stops readiness evidence was returned.'},
+    ...travelSections,
+  ];
   if(type==='daily') {
     const lines=[];
     if(enabled.has('summary'))lines.push('Lifecycle status: '+(j.status||'UNAVAILABLE'),'Generated at: '+(report.generated_at||'not recorded'));
@@ -700,7 +726,7 @@ function managementSummaryCounts(journeys,aggregate,statusCounts,recentEventCoun
 function reportDossierView(type,dossier,revisionRecord) {
   if(!dossier)return null;
   const revisionMeta={revision:revisionRecord?.revision||null,approved_at:revisionRecord?.approved_at||null};
-  if(type==='pre_trip_brief')return {...dossier,...revisionMeta};
+  if(type==='pre_trip_brief')return {...dossier,...revisionMeta,distribution_classification:'INTERNAL_OPERATIONS',handling_notice:'CONTROLLED INTERNAL DISTRIBUTION. This brief contains mission-specific threat, location, movement and emergency-contact information. External release requires approval by the responsible authorised manager under the client agreement.'};
   if(['daily','sitrep'].includes(type)) {
     const threat=dossier.threat_assessment||{},comms=dossier.communications_plan||{};
     return {
