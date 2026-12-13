@@ -489,6 +489,45 @@ describe('SJM validation and evidence boundaries', () => {
     expect(dateInTimezone(new Date('2026-10-27T22:30:00Z'),'Africa/Nairobi')).toBe('2026-10-28');
   });
 
+  test('marks the full pre-trip brief as controlled and exports the structured risk register',()=>{
+    const dossier={
+      task_order:{task_number:'SJM-TEST'},
+      threat_assessment:{reference:'TA-01',level:'MODERATE',assessed_at:'2026-12-13T08:00:00Z',risk_register:[{
+        reference:'RISK-01',category:'road_security',scenario:'Roadside criminal activity may disrupt planned movement.',
+        area_or_route:'Approved corridor',exposed_parties:'Principal and driver',likelihood:'POSSIBLE',impact:'MAJOR',
+        inherent_level:'SUBSTANTIAL',existing_controls:'Vetted driver and current route review.',
+        further_treatment:'Reconfirm road conditions before the movement.',control_owner:'Duty manager',
+        residual_level:'MODERATE',treatment_status:'IN_PROGRESS',evidence_reference:'Country risk update',
+        review_trigger:'Review before departure.',
+      }]},
+    };
+    const brief=reportDossierView('pre_trip_brief',dossier,{revision:3,approved_at:'2026-12-13T08:30:00Z'});
+    expect(brief.distribution_classification).toBe('INTERNAL_OPERATIONS');
+    expect(brief.handling_notice).toMatch(/CONTROLLED INTERNAL DISTRIBUTION/);
+    const sections=reportFocusSections({
+      report_type:'pre_trip_brief',
+      client_profile:{enabled_sections:['mission_dossier']},
+      pre_trip_readiness:[],
+      mission_dossier:brief,
+      key_locations:[],
+      emergency_contacts:[],
+    });
+    const riskSection=sections.find(section=>section.title==='Evidence-linked risk and treatment register');
+    expect(riskSection.body).toContain('RISK-01');
+    expect(riskSection.body).toContain('Control owner: Duty manager');
+    const csv=toCsv({
+      report_type:'pre_trip_brief',
+      generated_at:'2026-12-13T08:30:00Z',
+      client_profile:{enabled_sections:['mission_dossier']},
+      mission_dossier:brief,
+      key_locations:[],
+      emergency_contacts:[],
+    });
+    expect(csv).toContain('mission_dossier_handling');
+    expect(csv).toContain('risk_treatment');
+    expect(csv).toContain('RISK-01');
+  });
+
   test('supports distinct report types and a separate portfolio summary', () => {
     expect(REPORT_TYPES).toEqual(['itinerary','pre_trip_brief','daily','sitrep','change_notice','closeout','final']);
     expect(REPORT_TITLES.sitrep).toMatch(/Situation Report/);
