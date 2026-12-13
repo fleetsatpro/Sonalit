@@ -255,8 +255,12 @@ function validateDailyTaskReport(body) {
     const location=clean(item.location,180);
     const details=clean(item.details,2000);
     const remarks=clean(item.remarks,1000);
-    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(eventTime)||!location||details.length<5)return null;
-    return {event_time:eventTime,location,details,remarks:remarks||null};
+    const partySizeRaw=item.party_size;
+    const partySize=partySizeRaw===undefined||partySizeRaw===null||partySizeRaw===''?null:Number(partySizeRaw);
+    const partyReference=clean(item.party_reference,120);
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(eventTime)||!location||details.length<5||
+      (partySize!==null&&(!Number.isInteger(partySize)||partySize<0||partySize>999)))return null;
+    return {event_time:eventTime,location,details,remarks:remarks||null,party_size:partySize,party_reference:partyReference||null};
   });
   if(!localDate(reportDate)||!Number.isInteger(dayNumber)||dayNumber<1||dayNumber>999||
      taskUpdate.length<10||futureIntentions.length<10||!Array.isArray(activityLog)) {
