@@ -45,14 +45,16 @@ describe('SJM mission dossier validation',()=>{
   test('rejects missing mandate, stale assessment, unverified references and invalid deliverable time',()=>{
     const input=validDossier({
       task_order:{task_number:'',task_name:'',service:'',proposed_start_date:'2026-12-14',probable_end_date:'2026-12-13',scope:'',deliverables:[{name:'Daily report',due_local_time:'25:00'}]},
-      threat_assessment:{level:'UNKNOWN',assessed_at:new Date().toISOString(),review_due_at:new Date(Date.now()-1000).toISOString(),summary:''},
-      key_locations:[],emergency_contacts:[],threat_assessment:{level:'UNKNOWN',assessed_at:new Date().toISOString(),review_due_at:new Date(Date.now()-1000).toISOString(),summary:'',sources:[]},
+      threat_assessment:{level:'UNKNOWN',assessed_at:new Date().toISOString(),review_due_at:new Date(Date.now()-1000).toISOString(),summary:'',sources:[]},
+      key_locations:[],emergency_contacts:[],
     });
     const result=validateDossier(input);
     expect(result.missing).toEqual(expect.arrayContaining([
       'Task order number','Task name','Service','Valid task dates','Task scope',
       'Valid deliverables (each needs a name and local due time)','Current travel threat assessment',
-      'At least one valid key location','At least one valid emergency or escalation contact',
+      'At least one valid key location with source and verification timestamp',
+      'At least one emergency contact with a verification timestamp',
+      'At least one dated threat-assessment source',
     ]));
   });
 
