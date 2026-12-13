@@ -32,13 +32,13 @@ const TERMINAL_STATUSES = ['closed','cancelled','aborted'];
 const STOP_TYPES = ['checkpoint','rest','refuelling','border','meeting','overnight','destination','other'];
 const SERVICE_TYPES=['airport_arrival','airport_departure','meet_and_greet','close_protection','security_escort','executive_transfer','other'];
 const FLIGHT_STATUSES=['unknown','scheduled','delayed','landed','departed','cancelled','diverted'];
-const DUTY_ROLES=['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher'];
+const DUTY_ROLES=['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher'];
 const MOBILITY_MANAGER_ROLES=new Set(['admin','dispatcher']);
 const REPORT_TYPES = ['itinerary','pre_trip_brief','daily','sitrep','change_notice','closeout','final'];
 const REPORT_TITLES = {itinerary:'Journey Itinerary',pre_trip_brief:'Pre-Trip Operational Brief',daily:'Daily Travel Report',sitrep:'Situation Report (SITREP)',change_notice:'Journey Change Notice',closeout:'Journey Closeout Report',final:'Final Journey Report',management_summary:'Secure Journey Management — Portfolio Summary'};
-const SECTIONS = ['summary','itinerary','stops','route_assessment','operational_events','telemetry_snapshot','traveller_dossier','flight_segments','daily_programme','travel_readiness','document_status'];
-const TRAVEL_DOSSIER_SECTIONS = ['traveller_dossier','flight_segments','daily_programme','travel_readiness','document_status'];
-const REPORT_TEMPLATE_VERSION = 2;
+const SECTIONS = ['summary','itinerary','stops','route_assessment','operational_events','telemetry_snapshot','traveller_dossier','flight_segments','daily_programme','travel_readiness','document_status','mission_dossier'];
+const TRAVEL_DOSSIER_SECTIONS = ['traveller_dossier','flight_segments','daily_programme','travel_readiness','document_status','mission_dossier'];
+const REPORT_TEMPLATE_VERSION = 3;
 const EVENT_TYPES = ['operator_note','security_update','client_update','delay','incident','other'];
 const LIFECYCLE_TRANSITIONS = {
   ready_to_depart: { from:['approved'], to:'ready_to_depart', timestamp:'ready_to_depart_at' },
@@ -139,12 +139,12 @@ function eventVisibleToDuty(e,user,dutyRoles){
 function journeyForDutyViewer(journey,events,user,dutyRoles){
  const roles=new Set(Array.isArray(dutyRoles)?dutyRoles:[]),manager=isMobilityManager(user),visible={...journey};
  if(!manager){
-  const canSeePrincipal=['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher'].some(role=>roles.has(role));
-  const canSeeFlight=['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher'].some(role=>roles.has(role));
-  const canSeeMeetInstructions=['meet_greet','cpo','dispatcher'].some(role=>roles.has(role));
+  const canSeePrincipal=['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher'].some(role=>roles.has(role));
+  const canSeeFlight=['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher'].some(role=>roles.has(role));
+  const canSeeMeetInstructions=['meet_greet','cpo','business_assurance_officer','dispatcher'].some(role=>roles.has(role));
   if(!canSeePrincipal)visible.principal_reference=null;
   if(!canSeeFlight){for(const key of ['airport_code','terminal','airline','flight_number','flight_scheduled_at','flight_status','flight_status_source','flight_status_observed_at','flight_status_note'])visible[key]=null;}
-  else if(!roles.has('meet_greet')&&!roles.has('cpo')&&!roles.has('dispatcher'))visible.flight_status_note=null;
+  else if(!roles.has('meet_greet')&&!roles.has('cpo')&&!roles.has('business_assurance_officer')&&!roles.has('dispatcher'))visible.flight_status_note=null;
   if(!canSeeMeetInstructions)visible.meet_greet_instructions=null;
  }
  return {...visible,events:(events||[]).filter(e=>eventVisibleToDuty(e,user,dutyRoles))};
@@ -241,7 +241,7 @@ function normaliseReportTemplate(value) {
   // first upgrade, add the five dossier sections that did not previously exist.
   // An intentionally empty section list remains empty; version 2 profiles retain
   // the manager's explicit choices, including deliberate exclusions.
-  if(!Number.isInteger(version)||version<REPORT_TEMPLATE_VERSION) {
+  if(!Number.isInteger(version)||version<2) {
     if(sections.length>0) for(const section of TRAVEL_DOSSIER_SECTIONS) if(!sections.includes(section)) sections.push(section);
   }
   return {
@@ -311,11 +311,51 @@ function toCsv(report) {
   if(enabled.has('route_assessment')&&report.route_assessment)rows.push(['route_assessment',report.generated_at||'',report.route_assessment.routing_provider||'Route Safety','ANALYSED',{route_status:report.route_assessment.route_status,safety_gate:report.route_assessment.safety_gate,risk_score:report.route_assessment.overall_risk_score,summary:report.route_assessment.ai_summary,risk_factors:report.route_assessment.risk_factors}]);
   if(enabled.has('operational_events'))for(const e of report.events||[])rows.push(['event',e.created_at||'',e.event_type||'',e.source||'',{summary:e.summary,detail:e.detail}]);
   if(report.report_type==='pre_trip_brief')for(const x of report.pre_trip_readiness||[])rows.push(['readiness',report.generated_at||'',x.item||'',x.status||'',x.detail||'']);
+  if(report.report_type==='daily'&&report.daily_task_report) {
+    const dtr=report.daily_task_report;
+    rows.push(['daily_task_report',dtr.report_date||'',dtr.report_reference||'','APPROVED',{day_number:dtr.day_number,revision:dtr.revision,approved_at:dtr.approved_at}]);
+    rows.push(['daily_task_update',dtr.report_date||'','Actual activities','APPROVED',{narrative:dtr.task_update}]);
+    rows.push(['daily_task_issues',dtr.report_date||'','Issues and delays','APPROVED',{narrative:dtr.issues||'None recorded.'}]);
+    rows.push(['daily_task_future_intentions',dtr.report_date||'','Future intentions','APPROVED',{narrative:dtr.future_intentions}]);
+    rows.push(['daily_task_threat_posture',dtr.report_date||'','Threat posture commentary','APPROVED',{narrative:dtr.threat_posture||'No additional commentary recorded.'}]);
+  }
   if(report.report_type==='change_notice') {
     rows.push(['change_event_register',report.generated_at||'','Recorded change activity',report.summary?.change_events_truncated?'TRUNCATED':'COMPLETE',{total:report.summary?.change_event_count??0,included:report.summary?.change_event_count_included??(report.change_events||[]).length}]);
     for(const e of report.change_events||[])rows.push(['change_event',e.created_at||'',e.event_type||'',e.source||'',{summary:e.summary,detail:e.detail}]);
   }
   if(['closeout','final'].includes(report.report_type)&&report.closeout_evidence)rows.push(['closeout_evidence',report.closeout_evidence.closed_at||'',report.closeout_evidence.arrival_verification_source||'arrival source unavailable',report.closeout_evidence.evidence_class||'UNAVAILABLE',report.closeout_evidence]);
+  if(enabled.has('mission_dossier') && report.report_type==='pre_trip_brief' && report.mission_dossier) {
+    const dossier=report.mission_dossier,task=dossier.task_order||{},threat=dossier.threat_assessment||{};
+    rows.push(['mission_task_order',report.generated_at||'',task.task_number||'','APPROVED',{task_name:task.task_name,agreement_reference:task.agreement_reference,service:task.service,scope:task.scope,deliverables:task.deliverables}]);
+    rows.push(['mission_dossier_handling',report.generated_at||'',task.task_number||'Mission dossier','INTERNAL_OPERATIONS',{notice:'CONTROLLED INTERNAL DISTRIBUTION. External release requires authorised approval.'}]);
+    rows.push(['travel_threat_assessment',threat.assessed_at||'',threat.reference||'Threat assessment',threat.level||'UNASSESSED',{review_due_at:threat.review_due_at,summary:threat.summary,concerns:threat.concerns,recommendations:threat.recommendations}]);
+    for(const risk of threat.risk_register||[])rows.push(['risk_treatment',threat.assessed_at||'',risk.reference||'Risk',risk.residual_level||'UNASSESSED',{
+      category:risk.category,scenario:risk.scenario,area_or_route:risk.area_or_route,exposed_parties:risk.exposed_parties,
+      likelihood:risk.likelihood,impact:risk.impact,inherent_level:risk.inherent_level,existing_controls:risk.existing_controls,
+      further_treatment:risk.further_treatment,control_owner:risk.control_owner,treatment_status:risk.treatment_status,
+      evidence_reference:risk.evidence_reference,review_trigger:risk.review_trigger,
+    }]);
+    const medical=report.mission_dossier.medical_evacuation_plan||{};
+    for(const [role,provider] of [
+      ['PRIMARY_MEDICAL_PROVIDER',medical.primary_provider],
+      ['ALTERNATIVE_MEDICAL_PROVIDER',medical.alternative_provider],
+      ['AIR_AMBULANCE_PROVIDER',medical.air_ambulance_provider],
+    ])if(provider)rows.push(['medical_evacuation_provider',provider.verified_at||'',provider.name||role,role,{
+      location:provider.location,phone:provider.phone,email:provider.email,verification_source:provider.verification_source,coverage_notes:provider.coverage_notes,
+    }]);
+    if(medical.nearest_evacuation_point)rows.push(['medical_evacuation_destination',medical.nearest_evacuation_point.verified_at||'',medical.nearest_evacuation_point.name||'Evacuation point',medical.nearest_evacuation_point.kind||'',medical.nearest_evacuation_point]);
+    for(const location of report.key_locations||[])rows.push(['key_location',report.generated_at||'',location.name||'',location.kind||'',{address:location.address,phone:location.phone,verification_source:location.verification_source,verified_at:location.verified_at}]);
+    for(const contact of report.emergency_contacts||[])rows.push(['emergency_contact',report.generated_at||'',contact.name||'',contact.role||'',{phone:contact.phone,email:contact.email,coverage_hours:contact.coverage_hours}]);
+  }
+  for(const incident of report.incidents||[]) {
+    rows.push(['incident',incident.occurred_at||'',incident.incident_ref||'',incident.status||'',{type:incident.incident_type,severity:incident.severity,title:incident.title,location:incident.location_label}]);
+    for(const update of incident.updates||[])rows.push(['incident_update',update.created_at||'',incident.incident_ref||'',update.status_after_update||'',{update_type:update.update_type,narrative:update.narrative,current_situation:update.current_situation,actions_recorded:update.actions_recorded,assistance_required:update.assistance_required,next_update_at:update.next_update_at}]);
+    for(const event of incident.command_events||[])rows.push(['incident_command_event',event.occurred_at||'',incident.incident_ref||'',event.event_type||'',{
+      recipient_role:event.recipient_role,contact_method:event.contact_method,
+      decision_owner_role:event.decision_owner_role,decision_summary:event.decision_summary,
+      destination_type:event.destination_type,note:event.note,
+    }]);
+  }
   if(enabled.has('telemetry_snapshot'))for(const d of report.telemetry_snapshot?.devices||[])rows.push(['telemetry',d.observed_at||'',d.device_name||'',d.freshness||'UNAVAILABLE',{lat:d.lat,lng:d.lng,speed_kph:d.speed_kph,accuracy_m:d.accuracy_m,source:d.source,freshness_reason:d.freshness_reason}]);
   return rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';
 }
@@ -462,12 +502,15 @@ function travelReadinessChecklist(journey, readiness) {
       ?String(counts.cleared_document_count)+' uploaded document(s) passed evidence and manager review.'
       :'No travel documents uploaded. Confirm any client, carrier or route-specific requirements manually; none are inferred from nationality.';
   return [
-    {item:'Principal traveller register',status:Number(counts.principal_traveller_count||0)===1?'COMPLETE':Number(counts.principal_traveller_count||0)>1?'AMBIGUOUS':'PENDING',detail:Number(counts.principal_traveller_count||0)===1?'Exactly one principal traveller is registered.':'Exactly one principal traveller must be registered before approval.'},
+    {item:'Principal traveller register',status:Number(counts.principal_traveller_count||0)>=1?'COMPLETE':'PENDING',detail:Number(counts.principal_traveller_count||0)>=1?String(counts.principal_traveller_count)+' principal traveller(s) are registered.':'Register at least one principal traveller before approval.'},
     {item:'Airport flight details',status:!airportService?'NOT_REQUIRED_BY_SERVICE':codes.has('airport_flight_details_incomplete')?'INCOMPLETE':'COMPLETE',detail:!airportService?'The selected service does not require an airport flight segment.':codes.has('airport_flight_details_incomplete')?'Add valid flight legs and link every traveller or use a shared flight segment.':String(counts.flight_segment_count||0)+' flight segment(s) cover the registered travellers.'},
     {item:'Day-by-day travel programme',status:['journey_schedule_missing','journey_schedule_range_invalid','daily_programme_incomplete'].some(code=>codes.has(code))?'INCOMPLETE':'COMPLETE',detail:['journey_schedule_missing','journey_schedule_range_invalid','daily_programme_incomplete'].some(code=>codes.has(code))?'Every local calendar date between planned departure and arrival needs a day with at least one timed activity.':String(counts.timed_activity_count||0)+' timed activities cover '+String(counts.required_programme_day_count||0)+' required local travel date(s).'},
     {item:'Programme activity accountability',status:codes.has('daily_programme_unassigned')?'INCOMPLETE':'COMPLETE',detail:codes.has('daily_programme_unassigned')?'Assign each activity to an active mission team member or an accountable duty role.':'Every timed activity has an accountable assignee or duty role.'},
     {item:'Programme schedule integrity',status:scheduleConflictCount==null?'UNAVAILABLE':scheduleConflictCount>0?'BLOCKED':'CLEAR',detail:scheduleConflictCount==null?'Schedule overlap evaluation was not returned.':scheduleConflictCount>0?String(scheduleConflictCount)+' overlapping traveller or named-operator activity pair(s) must be resolved before approval or departure.':'No exact overlapping traveller or named-operator activity intervals were found.'},
-    {item:'Uploaded travel documents',status:docsStatus,detail:docsDetail}
+    {item:'Uploaded travel documents',status:docsStatus,detail:docsDetail},
+    {item:'Approved mission dossier',status:!journey.mission_dossier_required?'LEGACY_NOT_REQUIRED':codes.has('mission_dossier_not_approved')?'BLOCKED':'APPROVED',detail:!journey.mission_dossier_required?'This existing journey retains its legacy release policy.':codes.has('mission_dossier_not_approved')?'Approve a current Task Order and Mission Brief before proceeding.':'A current mission dossier is approved.'},
+    {item:'Travel threat assessment',status:codes.has('mission_threat_assessment_expired')?'REVIEW_REQUIRED':journey.mission_dossier_required?'RECORDED':'NOT_REQUIRED',detail:codes.has('mission_threat_assessment_expired')?'The assessment is incomplete or beyond its review date.':journey.mission_dossier_required?'Threat assessment is carried in the approved mission dossier.':'No new dossier requirement applies.'},
+    {item:'Vehicle pre-departure checks',status:codes.has('vehicle_predeparture_inspection_incomplete')||codes.has('mission_vehicle_not_assigned')?'BLOCKED':journey.mission_dossier_required&&journey.transport_mode==='road'?'CHECKED':'NOT_REQUIRED',detail:codes.has('mission_vehicle_not_assigned')?'Assign a vehicle before departure.':codes.has('vehicle_predeparture_inspection_incomplete')?'Every assigned vehicle needs a passing inspection dated for the local departure day.':journey.mission_dossier_required&&journey.transport_mode==='road'?'Assigned vehicle inspections are clear for departure.':'No road vehicle inspection gate applies.'}
   ];
 }
 function enabledReportSections(profile) {
@@ -549,6 +592,94 @@ function reportTravelDossierSections(report, enabled, type) {
         'Privacy: document file names, document numbers and file contents are excluded from this report.'].join('\n'),
     });
   }
+  if(enabled.has('mission_dossier') && type==='pre_trip_brief') {
+    const dossier=report.mission_dossier||{};
+    const task=dossier.task_order||{},profile=dossier.mission_profile||{},threat=dossier.threat_assessment||{},comms=dossier.communications_plan||{};
+    sections.push({title:'Task order and mission mandate',body:[
+      'Task number: '+(task.task_number||'Not recorded'),
+      'Agreement: '+(task.agreement_reference||'Not linked'),
+      'Task name: '+(task.task_name||'Not recorded'),
+      'Service: '+(task.service||'Not recorded'),
+      'Task dates: '+(task.proposed_start_date||'Not recorded')+' to '+(task.probable_end_date||'Not recorded'),
+      'Scope: '+(task.scope||'Not recorded'),
+      'Client point of contact: '+(profile.client_point_of_contact||'Not recorded'),
+      'Support type: '+(profile.support_type||'Not recorded'),
+      'Task lead reference: '+(profile.task_lead_reference||'Not recorded'),
+      'Client acceptance: '+(task.client_acceptance?.status||'PENDING'),
+      'Deliverables: '+((task.deliverables||[]).map(item=>item.name+' → '+(item.recipient||'recipient not recorded')+' by '+item.due_local_time).join('; ')||'None recorded'),
+    ].join('\n')});
+    sections.push({title:'Travel threat assessment',body:[
+      'Assessment reference: '+(threat.reference||'Not recorded'),
+      'Threat level: '+(threat.level||'UNASSESSED'),
+      'Assessed at: '+(threat.assessed_at||'Not recorded'),
+      'Review due: '+(threat.review_due_at||'Not recorded'),
+      'Assessment: '+(threat.summary||'No assessment narrative recorded'),
+      'Principal concerns: '+((threat.concerns||[]).join('; ')||'None recorded'),
+      'Recommendations and controls: '+((threat.recommendations||[]).join('; ')||'None recorded'),
+      'Sources: '+((threat.sources||[]).map(source=>source.label+(source.observed_at?' ('+source.observed_at+')':'')).join('; ')||'No sources recorded'),
+    ].join('\n')});
+    const riskRows=threat.risk_register||[];
+    sections.push({title:'Evidence-linked risk and treatment register',body:riskRows.map(risk=>[
+      risk.reference+' · '+String(risk.category||'other').replaceAll('_',' ').toUpperCase(),
+      'Scenario: '+risk.scenario,
+      'Area / route: '+(risk.area_or_route||'Not recorded'),
+      'Exposed people / assets: '+risk.exposed_parties,
+      'Likelihood / impact: '+risk.likelihood+' / '+risk.impact,
+      'Inherent assessor rating: '+risk.inherent_level,
+      'Existing controls: '+risk.existing_controls,
+      'Further treatment: '+risk.further_treatment,
+      'Control owner: '+risk.control_owner+' · Status: '+risk.treatment_status,
+      'Residual assessor rating: '+risk.residual_level,
+      'Evidence: '+risk.evidence_reference,
+      'Review trigger: '+risk.review_trigger,
+    ].join('\n')).join('\n\n')||'No structured risk and treatment records were included.'});
+    const medical=dossier.medical_evacuation_plan||{};
+    const providerLine=(label,provider)=>label+': '+(provider?.name||'NOT CONFIGURED')+' — '+(provider?.location||'location not recorded')+
+      (provider?.phone?' — '+provider.phone:'')+(provider?.email?' — '+provider.email:'')+
+      ' — verified '+(provider?.verified_at||'NOT VERIFIED')+' via '+(provider?.verification_source||'source not recorded')+
+      (provider?.coverage_notes?' — '+provider.coverage_notes:'');
+    const point=medical.nearest_evacuation_point||{};
+    sections.push({title:'Medical and evacuation arrangements',body:[
+      providerLine('Primary medical provider',medical.primary_provider),
+      providerLine('Alternative medical provider',medical.alternative_provider),
+      providerLine('Air-ambulance provider',medical.air_ambulance_provider),
+      'Nearest suitable destination: '+(point.name||'NOT CONFIGURED')+' ('+(point.kind||'type unavailable')+') — '+(point.location||'location not recorded')+
+        ' — verified '+(point.verified_at||'NOT VERIFIED')+' via '+(point.verification_source||'source not recorded'),
+      'Casualty response coordination: '+(medical.response_notes||'Not recorded'),
+      'Traveller diagnoses, medication and medical history are not included in this operational plan.',
+    ].join('\n')});
+    sections.push({title:'Key locations and emergency contacts',body:[
+      ...(report.key_locations||[]).map(location=>location.kind.toUpperCase()+' — '+location.name+' — '+location.address+(location.phone?' — '+location.phone:'')+(location.verification_source?' — verified via '+location.verification_source:'')),
+      ...(report.emergency_contacts||[]).map(contact=>'CONTACT — '+contact.role+' — '+contact.name+' — '+contact.phone+(contact.email?' — '+contact.email:'')+(contact.coverage_hours?' — '+contact.coverage_hours:'')),
+      'Communications: '+(comms.primary_method||'Not recorded')+'; itinerary update '+(comms.itinerary_update_time||'18:00')+'; daily report '+(comms.daily_report_time||'20:00'),
+    ].join('\n')||'No verified key locations or emergency contacts recorded.'});
+    if((report.vehicle_inspections||[]).length)sections.push({title:'Vehicle inspection record',body:report.vehicle_inspections.map(item=>(item.registration||'Vehicle')+' — '+item.inspection_date+' — '+item.result+' — checked '+(item.checked_at||'time unavailable')).join('\n')});
+  }
+  if(['daily','sitrep'].includes(type) && enabled.has('mission_dossier') && report.mission_dossier) {
+    const threat=report.mission_dossier.threat_assessment||{};
+    sections.push({title:'Mission risk posture and future intentions',body:[
+      'Threat level: '+(threat.level||'NOT_RECORDED'),
+      'Assessment reference: '+(threat.reference||'Not recorded'),
+      'Last assessed: '+(threat.assessed_at||'Not recorded'),
+      'Review due: '+(threat.review_due_at||'Not recorded'),
+      'Current assessment summary: '+(threat.summary||'No assessment summary recorded'),
+      'Future intentions: '+(report.mission_dossier.future_intentions||'Not recorded'),
+      'Restricted mission contacts and exact key-location details are held in the controlled pre-trip dossier and are not repeated in routine daily/client reporting.',
+    ].join('\\n')});
+  }
+  if(['daily','sitrep'].includes(type)) {
+    const incidents=(report.incidents||[]).filter(item=>item.status!=='CLOSED');
+    sections.push({title:'Incident and situation updates',body:incidents.map(item=>[
+      item.incident_ref+' — '+item.incident_type+' — '+item.severity+' — '+item.status,
+      ...(item.updates||[]).map(update=>(update.created_at||'time unavailable')+' '+update.update_type+': '+update.narrative),
+      ...(item.command_events||[]).map(event=>(event.occurred_at||'time unavailable')+' '+event.event_type+
+        (event.recipient_role?' · recipient role '+event.recipient_role:'')+
+        (event.contact_method?' · method '+event.contact_method:'')+
+        (event.decision_owner_role?' · decision owner '+event.decision_owner_role:'')+
+        (event.destination_type?' · destination type '+event.destination_type:'')+
+        ': '+event.note),
+    ].join('\n')).join('\n\n')||'No open incident records were returned in this reporting snapshot.'});
+  }
   return sections;
 }
 
@@ -556,15 +687,34 @@ function reportFocusSections(report) {
   const j=report.journey||{},s=report.summary||{},type=report.report_type;
   const enabled=new Set(enabledReportSections(report.client_profile||{}));
   const travelSections=reportTravelDossierSections(report,enabled,type);
-  if(type==='pre_trip_brief')return [{title:'Pre-trip readiness evidence',body:(report.pre_trip_readiness||[]).map(x=>x.item+': '+x.status+' — '+x.detail).join('\n')||'No route/stops readiness evidence was returned.'},...travelSections];
+  if(type==='pre_trip_brief')return [
+    {title:'Pre-trip readiness evidence',body:(report.pre_trip_readiness||[]).map(x=>x.item+': '+x.status+' — '+x.detail).join('\n')||'No route/stops readiness evidence was returned.'},
+    {title:'Handling and distribution',body:'CONTROLLED INTERNAL DISTRIBUTION. This operational brief contains mission-specific threat, location, movement and emergency-contact information. Do not circulate externally without approval by the responsible authorised manager under the client agreement.'},
+    ...travelSections,
+  ];
   if(type==='daily') {
     const lines=[];
     if(enabled.has('summary'))lines.push('Lifecycle status: '+(j.status||'UNAVAILABLE'),'Generated at: '+(report.generated_at||'not recorded'));
     if(enabled.has('stops'))lines.push('Recorded stops: '+(s.stop_count??0),'Reached stops: '+(s.reached_stops??0),'Outstanding planned stops: '+(s.pending_stops??0));
     if(enabled.has('operational_events'))lines.push('Operational events in snapshot: '+(s.event_count??0));
     if(enabled.has('route_assessment'))lines.push('Route Safety gate: '+(s.safety_gate||'UNAVAILABLE'));
+    if(report.mission_dossier?.future_intentions)lines.push('Future intentions: '+report.mission_dossier.future_intentions);
+    lines.push('Open incidents: '+(s.open_incident_count??0));
+    if(report.daily_task_report) lines.push('Approved Daily Task Report: '+report.daily_task_report.report_reference+' · Day '+report.daily_task_report.day_number+' · Revision '+report.daily_task_report.revision);
     if(enabled.has('telemetry_snapshot'))lines.push('Live device-evidence status: '+(s.telemetry_status||'UNAVAILABLE'));
-    return [...(lines.length?[{title:'Daily movement summary',body:lines.join('\n')}]:[]),...travelSections];
+    const dailySections=lines.length?[{title:'Daily movement summary',body:lines.join('\\n')}]:[];
+    if(report.daily_task_report) {
+      const dtr=report.daily_task_report;
+      dailySections.push({title:'Daily Task Report — '+dtr.report_reference,body:[
+        'Report date: '+dtr.report_date,'Day number: '+dtr.day_number,'Revision: '+dtr.revision,
+        'Approval: '+dtr.status+' · '+(dtr.approved_at||'approval time unavailable'),
+        'Task update / actual activities:',dtr.task_update,
+        'Issues / delays / exceptions:',dtr.issues||'None recorded.',
+        'Future intentions:',dtr.future_intentions,
+        'Threat posture commentary:',dtr.threat_posture||'No additional commentary recorded.',
+      ].join('\\n')});
+    }
+    return [...dailySections,...travelSections];
   }
   if(type==='sitrep') {
     const lines=[],e=report.situation?.last_event||(report.events||[])[0];
@@ -573,6 +723,8 @@ function reportFocusSections(report) {
     if(enabled.has('telemetry_snapshot'))lines.push('Telemetry state: '+(report.telemetry_snapshot?.status||'UNAVAILABLE')+'; latest observed timestamp: '+(report.telemetry_snapshot?.observed_at||'not recorded'));
     if(enabled.has('stops'))lines.push('Outstanding planned stops: '+(s.pending_stops??0));
     if(enabled.has('operational_events'))lines.push('Most recent recorded event: '+(e?(e.created_at||'time not recorded')+' — '+(e.event_type||'event')+' — '+(e.summary||'no summary')+' ['+(e.source||'source unknown')+']':'No journey event is recorded in the snapshot'));
+    lines.push('Open incidents: '+(s.open_incident_count??0));
+    if(report.mission_dossier?.future_intentions)lines.push('Future intentions: '+report.mission_dossier.future_intentions);
     return [...(lines.length?[{title:'Current situation',body:lines.join('\n')}]:[]),...travelSections];
   }
   if(type==='change_notice') {
@@ -606,6 +758,29 @@ function managementSummaryCounts(journeys,aggregate,statusCounts,recentEventCoun
   const a=aggregate||{};
   return {total_journeys:Number(a.total_journeys||0),open_journeys:Number(a.open_journeys||0),active_controlled_journeys:Number(a.active_controlled_journeys||0),planning_queue:Number(a.planning_queue||0),approval_queue:Number(a.approval_queue||0),paused_exception_or_hold:Number(a.paused_exception_or_hold||0),arrival_pending_verification:Number(a.arrival_pending_verification||0),overdue_journeys:Number(a.overdue_journeys||0),route_review_required:Number(a.route_review_required||0),status_counts:statusCounts||{},recent_events_last_24h:Number(recentEventCount||0),recent_events_included:Number(recentEventsIncluded||0),recent_events_truncated:Number(recentEventsIncluded||0)<Number(recentEventCount||0),telemetry_status_counts:telemetryCounts,telemetry_journey_sample_count:(journeys||[]).length};
 }
+function reportDossierView(type,dossier,revisionRecord) {
+  if(!dossier)return null;
+  const revisionMeta={revision:revisionRecord?.revision||null,approved_at:revisionRecord?.approved_at||null};
+  if(type==='pre_trip_brief')return {...dossier,...revisionMeta,distribution_classification:'INTERNAL_OPERATIONS',handling_notice:'CONTROLLED INTERNAL DISTRIBUTION. This brief contains mission-specific threat, location, movement and emergency-contact information. External release requires approval by the responsible authorised manager under the client agreement.'};
+  if(['daily','sitrep'].includes(type)) {
+    const threat=dossier.threat_assessment||{},comms=dossier.communications_plan||{};
+    return {
+      future_intentions:dossier.future_intentions||null,
+      threat_assessment:{
+        reference:threat.reference||null,level:threat.level||null,
+        assessed_at:threat.assessed_at||null,review_due_at:threat.review_due_at||null,
+        summary:threat.summary||null,
+      },
+      communications_plan:{
+        itinerary_update_time:comms.itinerary_update_time||null,
+        daily_report_time:comms.daily_report_time||null,
+      },
+      ...revisionMeta,
+    };
+  }
+  return null;
+}
+
 async function reportSnapshot(db,org,j,type,date) {
   const [stops,eventRecords,profile,telemetry]=await Promise.all([
     stopsFor(db,org,j.id),eventsForReport(db,org,j.id,500),
@@ -614,7 +789,7 @@ async function reportSnapshot(db,org,j,type,date) {
   ]);
   const p=profile.rows[0]||{},template=normaliseReportTemplate(p.report_template),includeTravellerNames=template.sections.includes('traveller_dossier'),travellerNameSql=includeTravellerNames?"concat_ws(' ',t.title,t.given_name,t.middle_name,t.family_name)":"NULL::text",assessment=parseJson(j.route_assessment,null),events=eventRecords.rows,changes=changeEventsFor(events);
   const pendingStops=stops.filter(s=>s.stop_status==='planned').length,reachedStops=stops.filter(s=>s.stop_status==='reached').length,skippedStops=stops.filter(s=>s.stop_status==='skipped').length;
-  const [travelReadiness,travellerRows,flightRows,dayRows,itemRows,documentRows]=await Promise.all([
+  const [travelReadiness,travellerRows,flightRows,dayRows,itemRows,documentRows,dossierRows,inspectionRows,incidentRows,dailyTaskReportRows]=await Promise.all([
     loadTravelReadiness(db,j,'departure'),
     db('SELECT id,traveller_reference,traveller_type,'+travellerNameSql+' AS display_name FROM sjm_travellers WHERE org_id=$1 AND journey_id=$2 AND deleted_at IS NULL ORDER BY created_at,id',[org,j.id]),
     db(
@@ -630,22 +805,44 @@ async function reportSnapshot(db,org,j,type,date) {
       "SELECT COUNT(*)::int AS uploaded_count,COUNT(*) FILTER (WHERE d.review_status='VERIFIED' AND e.status='VERIFIED')::int AS verified_count,COUNT(*) FILTER (WHERE d.review_status='PENDING_REVIEW')::int AS pending_review_count,COUNT(*) FILTER (WHERE d.review_status='REJECTED')::int AS rejected_count,COUNT(*) FILTER (WHERE d.expiry_date<CURRENT_DATE OR d.review_status='EXPIRED')::int AS expired_count FROM sjm_travel_documents d JOIN sjm_evidence e ON e.id=d.evidence_id AND e.org_id=d.org_id AND e.journey_id=d.journey_id WHERE d.org_id=$1 AND d.journey_id=$2 AND d.deleted_at IS NULL AND e.deleted_at IS NULL",
       [org,j.id],
     ),
+    db("SELECT revision,approved_at,dossier FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,j.id]),
+    db("SELECT i.vehicle_id,v.registration,i.inspection_date::text AS inspection_date,i.result,i.checked_at FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 30",[org,j.id]),
+    db("SELECT i.id,i.incident_ref,i.incident_type,i.severity,i.status,i.title,i.occurred_at,i.location_label,i.created_at,COALESCE((SELECT jsonb_agg(jsonb_build_object('update_type',u.update_type,'narrative',u.narrative,'current_situation',u.current_situation,'actions_recorded',u.actions_recorded,'assistance_required',u.assistance_required,'next_update_at',u.next_update_at,'status_after_update',u.status_after_update,'created_at',u.created_at) ORDER BY u.created_at DESC) FROM (SELECT * FROM sjm_incident_updates WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY created_at DESC LIMIT 20) u),'[]'::jsonb) AS updates,COALESCE((SELECT jsonb_agg(jsonb_build_object('event_type',e.event_type,'recipient_role',e.recipient_role,'contact_method',e.contact_method,'decision_owner_role',e.decision_owner_role,'decision_summary',e.decision_summary,'destination_type',e.destination_type,'occurred_at',e.occurred_at,'note',e.note) ORDER BY e.occurred_at DESC) FROM (SELECT * FROM sjm_incident_command_events WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY occurred_at DESC LIMIT 80) e),'[]'::jsonb) AS command_events FROM sjm_operational_incidents i WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.created_at DESC LIMIT 50",[org,j.id]),
+    db("SELECT report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,approved_by,approved_at FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,j.id,date]),
   ]);
   const itemsByDay=new Map();
   for(const item of itemRows.rows){const list=itemsByDay.get(item.day_id)||[];list.push(item);itemsByDay.set(item.day_id,list);}
   const dailyProgramme=dayRows.rows.map(day=>({...day,items:itemsByDay.get(day.id)||[]}));
   const travelDocumentStatus=documentRows.rows[0]||{uploaded_count:0,verified_count:0,pending_review_count:0,rejected_count:0,expired_count:0};
+  const missionDossierRecord=dossierRows.rows[0]||null,missionDossier=missionDossierRecord?.dossier||null;
+  const vehicleInspections=inspectionRows.rows,incidents=incidentRows.rows;
+  const dailyTaskReport=dailyTaskReportRows.rows[0]||null;
+  const openIncidentCount=incidents.filter(item=>!['RESOLVED','CLOSED'].includes(item.status)).length;
   const title=REPORT_TITLES[type]||'Secure Journey Management Report';
   const closeoutEvidence={closed_at:j.closed_at||null,arrival_verification_source:j.arrival_verification_source||null,arrival_verification_note:j.arrival_verification_note||null,gps_verified:j.arrival_verification_source==='gps',evidence_class:j.arrival_verification_source==='supervisor_attestation'?'SUPERVISOR_ATTESTED_NOT_GPS':j.arrival_verification_source?'SOURCE_RECORDED':'UNAVAILABLE'};
   return {
-    schema_version:'sonalit.sjm.report.v2',report_type:type,report_title:title,report_date:date,generated_at:new Date().toISOString(),
+    schema_version:'sonalit.sjm.report.v3',report_type:type,report_title:title,report_date:date,generated_at:new Date().toISOString(),
     timezone:p.report_timezone||j.timezone||'Africa/Nairobi',
     client_profile:{client_id:j.client_id,client_name:j.client_name||null,template_title:template.title||DEFAULT_TEMPLATE.title,enabled_sections:Array.isArray(template.sections)?template.sections.filter(x=>SECTIONS.includes(x)):SECTIONS},
     journey:{id:j.id,reference:j.reference,title:j.title,purpose:j.purpose,status:j.status,transport_mode:j.transport_mode,service_type:j.service_type||'executive_transfer',airport_code:j.airport_code||null,terminal:j.terminal||null,airline:j.airline||null,flight_number:j.flight_number||null,flight_scheduled_at:j.flight_scheduled_at||null,flight_status:j.flight_status||'unknown',flight_status_source:j.flight_status_source||'not_recorded',flight_status_observed_at:j.flight_status_observed_at||null,client_id:j.client_id,origin_label:j.origin_label,origin_lat:j.origin_lat,origin_lng:j.origin_lng,destination_label:j.destination_label,destination_lat:j.destination_lat,destination_lng:j.destination_lng,planned_departure_at:j.planned_departure_at,planned_arrival_at:j.planned_arrival_at,client_name:j.client_name||null,created_at:j.created_at,approved_at:j.approved_at,started_at:j.started_at,completed_at:j.completed_at,closed_at:j.closed_at,paused_at:j.paused_at,exception_at:j.exception_at,departure_readiness_acknowledgement:j.departure_readiness_acknowledgement||null,human_review_decision:j.human_review_decision||null,human_review_rationale:j.human_review_rationale||null,risk_acknowledgement:j.risk_acknowledgement||null,arrival_verification_source:j.arrival_verification_source||null,arrival_verification_note:j.arrival_verification_note||null},
-    summary:{stop_count:stops.length,reached_stops:reachedStops,skipped_stops:skippedStops,pending_stops:pendingStops,event_count:eventRecords.total,event_count_included:events.length,events_truncated:eventRecords.total>events.length,change_event_count:eventRecords.totalChanges,change_event_count_included:changes.length,change_events_truncated:eventRecords.totalChanges>changes.length,route_assessment_available:Boolean(assessment),safety_gate:assessment?.safety_gate||'UNAVAILABLE',telemetry_status:telemetry.status,traveller_count:travellerRows.rows.length,flight_segment_count:flightRows.rows.length,programme_day_count:dailyProgramme.length,timed_activity_count:itemRows.rows.length},
+    summary:{stop_count:stops.length,reached_stops:reachedStops,skipped_stops:skippedStops,pending_stops:pendingStops,event_count:eventRecords.total,event_count_included:events.length,events_truncated:eventRecords.total>events.length,change_event_count:eventRecords.totalChanges,change_event_count_included:changes.length,change_events_truncated:eventRecords.totalChanges>changes.length,route_assessment_available:Boolean(assessment),safety_gate:assessment?.safety_gate||'UNAVAILABLE',telemetry_status:telemetry.status,traveller_count:travellerRows.rows.length,flight_segment_count:flightRows.rows.length,programme_day_count:dailyProgramme.length,timed_activity_count:itemRows.rows.length,mission_dossier_revision:missionDossierRecord?.revision||null,vehicle_inspection_count:vehicleInspections.length,incident_count:incidents.length,open_incident_count:openIncidentCount,daily_task_report_revision:dailyTaskReport?.revision||null},
     itinerary:parseJson(j.planned_route,[]),stops,events,change_events:changes,route_assessment:assessment,telemetry_snapshot:telemetry,
     travellers:travellerRows.rows,flight_segments:flightRows.rows,daily_programme:dailyProgramme,travel_readiness:travelReadiness,travel_document_status:travelDocumentStatus,
-    pre_trip_readiness:[...readinessChecklist(j,stops,assessment,telemetry),...travelReadinessChecklist(j,travelReadiness)],
+    mission_dossier:reportDossierView(type,missionDossier,missionDossierRecord),
+    key_locations:type==='pre_trip_brief'?(missionDossier?.key_locations||[]):[],
+    emergency_contacts:type==='pre_trip_brief'?(missionDossier?.emergency_contacts||[]):[],
+    vehicle_inspections:type==='pre_trip_brief'?vehicleInspections:[],
+    incidents:['daily','sitrep','closeout','final'].includes(type)?incidents:[],
+    daily_task_report:type==='daily'?dailyTaskReport:null,
+    pre_trip_readiness:[
+      ...readinessChecklist(j,stops,assessment,telemetry),
+      ...travelReadinessChecklist(j,travelReadiness),
+      ...(type==='pre_trip_brief'&&j.mission_dossier_required===true?[{
+        item:'Medical and evacuation arrangements',
+        status:missionDossier?.medical_evacuation_plan?.primary_provider&&missionDossier?.medical_evacuation_plan?.alternative_provider&&missionDossier?.medical_evacuation_plan?.air_ambulance_provider&&missionDossier?.medical_evacuation_plan?.nearest_evacuation_point?'READY':'BLOCKED',
+        detail:'Primary and alternative providers, air-ambulance arrangement, nearest suitable destination and SOC escalation must be verified in the approved mission dossier.',
+      }]:[]),
+    ],
     situation:{last_event:events[0]||null,open_stops:pendingStops,telemetry_status:telemetry.status},
     closeout_evidence:closeoutEvidence,
     provenance:{planned_itinerary:'SJM journey and ordered stop records',route_assessment:assessment?'Stored Sonalit Route Safety assessment':'UNAVAILABLE',telemetry:'Latest device_locations fixes associated with directly assigned Guardian devices; not a route prediction',stop_confirmation:'Operator confirmation is not represented as GPS-derived proof',travellers:includeTravellerNames?'SJM traveller display names included because the client selected the traveller register section; contact, date of birth, emergency contact and document contents excluded':'SJM traveller reference and relationship only; personal details excluded',flight_segments:'SJM structured flight register; booking references and operator status notes excluded',daily_programme:'Dated SJM itinerary activities and recorded execution states; internal instructions, coordinates and execution notes excluded',travel_documents:'Aggregate status counts only; file names and document contents excluded',travel_readiness:'Server-evaluated SJM release checks and warnings',future_telemetry_timestamps:'Future-dated fixes are UNAVAILABLE and never treated as LIVE',fabricated_data_used:false},
@@ -691,6 +888,8 @@ router.use((req,res,next)=>{if(!req.user?.org_id||!req.db||!req.dbTx)return res.
 // SJM-owned evidence capture and private object custody routes.
 router.use('/journeys/:id/evidence',require('./sjmEvidence'));
 router.use('/journeys/:id/travel-workspace',require('./sjmTravelWorkspace'));
+router.use('/journeys/:id/mission-dossier',require('./sjmMissionDossier'));
+router.use('/journeys/:id/service-delivery',require('./sjmServiceDelivery'));
 
 async function managementSnapshot(db,org,timezone) {
   const clock=await db('SELECT NOW() AS db_now',[]);
@@ -1191,7 +1390,7 @@ router.patch('/journeys/:id/flight-status',asyncHandler(async(req,res)=>{
   if(TERMINAL_STATUSES.includes(locked.status))return {error:'journey_terminal'};
   if(!locked.flight_number)return {error:'flight_reference_required'};
   const roles=await activeDutyRoles(db,org,j.id,req.user.id);
-  if(!isMobilityManager(req.user)&&!roles.some(r=>['cpo','meet_greet','dispatcher'].includes(r)))return {error:'journey_not_found'};
+  if(!isMobilityManager(req.user)&&!roles.some(r=>['cpo','meet_greet','business_assurance_officer','dispatcher'].includes(r)))return {error:'journey_not_found'};
   const up=await db("UPDATE sjm_journeys SET flight_status=$1,flight_status_source='operator_entered',flight_status_observed_at=NOW(),flight_status_note=$2,updated_by=$3,updated_at=NOW() WHERE id=$4 AND org_id=$5 AND deleted_at IS NULL AND status NOT IN ('closed','cancelled','aborted') RETURNING id,flight_status,flight_status_source,flight_status_observed_at",[flight,clean||null,req.user.id,j.id,org]);
   if(!up.rows.length)return {error:'journey_terminal'};
   await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'flight_status_operator_update',$4,$5,'operator')",[org,j.id,req.user.id,'Flight status entered by field operator',JSON.stringify({previous_status:locked.flight_status||'unknown',flight_status:flight,evidence_class:'OPERATOR_ENTERED_UNVERIFIED',classification:'INTERNAL_OPERATIONS',note:clean||null,source:'operator_entered'})]);
@@ -1521,4 +1720,4 @@ router.get('/reports/:reportId/download',authorize('admin','dispatcher','operato
 
 module.exports=router;
 module.exports.__scheduler={reportSnapshot,dateInTimezone};
-module.exports.__test={validCoordinate,validateStop,validateJourney,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
+module.exports.__test={validCoordinate,validateStop,validateJourney,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};

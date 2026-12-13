@@ -36,22 +36,37 @@ async function runForOrganisation(orgId,now) {
     let generated=0,skipped=0;
     for(const profile of profiles.rows) {
       const timezone=profile.report_timezone||'Africa/Nairobi';
-      if(!shouldGenerateForToday(now,profile.daily_report_local_time,timezone)){skipped++;continue;}
-      let reportDate;
-      try { reportDate=dateInTimezone(now,timezone); }
-      catch (error) { logger.warn({org_id:orgId,client_id:profile.client_id,error:error.message},'SJM daily report skipped: invalid client timezone');continue; }
       const journeys=await db(
-        'SELECT j.*,c.name AS client_name,c.company AS client_company '+
+        'SELECT j.*,c.name AS client_name,c.company AS client_company,d.dossier AS mission_dossier '+
         'FROM sjm_journeys j '+
         'LEFT JOIN sjm_clients c ON c.id=j.client_id AND c.org_id=j.org_id AND c.deleted_at IS NULL '+
+        'LEFT JOIN LATERAL (SELECT r.dossier FROM sjm_mission_dossier_revisions r WHERE r.org_id=j.org_id AND r.journey_id=j.id AND r.status=\'APPROVED\' ORDER BY r.revision DESC LIMIT 1) d ON true '+
         'WHERE j.org_id=$1 AND j.client_id=$2 AND j.deleted_at IS NULL '+
+
         'AND (j.status IN (\'approved\',\'ready_to_depart\',\'in_progress\',\'paused\',\'exception\',\'arrival_pending_verification\') '+
-        'OR (j.status=\'closed\' AND j.closed_at IS NOT NULL AND (j.closed_at AT TIME ZONE $3)::date=$4::date)) '+
-        'AND (j.started_at IS NOT NULL OR j.planned_departure_at IS NULL OR (j.planned_departure_at AT TIME ZONE $3)::date <= $4::date) '+
+        'OR (j.status=\'closed\' AND j.closed_at IS NOT NULL)) '+
         'ORDER BY j.planned_departure_at ASC NULLS LAST,j.created_at ASC',
-        [orgId,profile.client_id,timezone,reportDate],
+        [orgId,profile.client_id],
       );
       for(const journey of journeys.rows) {
+        const missionComms=journey.mission_dossier?.communications_plan||{};
+        const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'20:00';
+        const missionTimezone=journey.timezone||timezone;
+        if(!shouldGenerateForToday(now,reportLocalTime,missionTimezone)){skipped++;continue;}
+        let reportDate,plannedDate,taskEndDate,closedDate;
+        try {
+          reportDate=dateInTimezone(now,missionTimezone);
+          const taskOrder=journey.mission_dossier?.task_order||{};
+          plannedDate=taskOrder.proposed_start_date|| (journey.planned_departure_at?dateInTimezone(journey.planned_departure_at,missionTimezone):null);
+          taskEndDate=taskOrder.probable_end_date||(journey.planned_arrival_at?dateInTimezone(journey.planned_arrival_at,missionTimezone):null);
+          closedDate=journey.closed_at?dateInTimezone(journey.closed_at,missionTimezone):null;
+        } catch (error) {
+          logger.warn({org_id:orgId,journey_id:journey.id,error:error.message},'SJM daily report skipped: invalid mission timezone');
+          continue;
+        }
+        if(journey.status==='closed' && closedDate!==reportDate){skipped++;continue;}
+        if(plannedDate&&plannedDate>reportDate){skipped++;continue;}
+        if(taskEndDate&&taskEndDate<reportDate){skipped++;continue;}
         const snapshot=await reportSnapshot(db,orgId,journey,'daily',reportDate);
         const inserted=await db(
           'INSERT INTO sjm_reports (org_id,journey_id,report_type,report_date,schema_version,data,generated_by,generation_source) '+
@@ -64,7 +79,7 @@ async function runForOrganisation(orgId,now) {
         await db(
           'INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) '+
           'VALUES ($1,$2,NULL,\'daily_report_generated\',$3,$4,\'system\')',
-          [orgId,journey.id,'Scheduled daily journey report generated',JSON.stringify({report_id:inserted.rows[0].id,report_date:reportDate,timezone,generation_source:'scheduled'})],
+          [orgId,journey.id,'Scheduled daily journey report generated',JSON.stringify({report_id:inserted.rows[0].id,report_date:reportDate,timezone:missionTimezone,report_local_time:reportLocalTime,generation_source:'scheduled'})],
         );
         generated++;
       }
@@ -97,7 +112,7 @@ function startSjmDailyReportScheduler({isActive=()=>true}={}) {
     const result=await runScheduledDailyReports({orgIds,now:new Date()});
     if(result.generated||result.errors)logger.info({ ...result },'SJM scheduled daily report run finished');
   });
-  logger.info({organisations:orgIds.length},'SJM scheduled daily report generation registered (15-minute due scan, client-local schedule)');
+  logger.info({organisations:orgIds.length},'SJM scheduled daily report generation registered (15-minute due scan, mission-local schedule with client-profile fallback)');
   return task;
 }
 module.exports={configuredOrgIds,localClock,shouldGenerateForToday,runScheduledDailyReports,startSjmDailyReportScheduler};

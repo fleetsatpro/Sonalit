@@ -9,7 +9,7 @@ const router = express.Router({ mergeParams: true });
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL = new Set(['closed', 'cancelled', 'aborted']);
 const MANAGERS = new Set(['admin', 'dispatcher']);
-const UPLOAD_ROLES = new Set(['driver', 'backup_driver', 'cpo', 'meet_greet', 'security_escort', 'dispatcher']);
+const UPLOAD_ROLES = new Set(['driver', 'backup_driver', 'cpo', 'meet_greet', 'security_escort', 'business_assurance_officer', 'dispatcher']);
 const CATEGORY_MIME_TYPES = Object.freeze({
   photo: ['image/jpeg', 'image/png'],
   video: ['video/mp4'],

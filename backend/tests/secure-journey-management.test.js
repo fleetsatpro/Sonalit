@@ -5,7 +5,7 @@ jest.mock('../src/realtime/centrifugo', () => ({ removeChannelHistory: jest.fn()
 const { removeChannelHistory, unsubscribeUserFromChannel } = require('../src/realtime/centrifugo');
 const sjmRouter = require('../src/routes/secureJourneyManagement');
 const { authenticate } = require('../src/middleware/auth');
-const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot } = sjmRouter.__test;
+const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
 const { configuredOrgIds, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
 describe('SJM validation and evidence boundaries', () => {
   test('redacts private principal and meet-and-greet details from unassigned viewers', () => {
@@ -339,7 +339,7 @@ describe('SJM validation and evidence boundaries', () => {
     expect(removeChannelHistory).not.toHaveBeenCalled();
   });
 
-  test('keeps daily report generation tenant-allowlisted and respects client-local time', () => {
+  test('keeps daily report generation tenant-allowlisted and respects task-specific mission-local deadlines', () => {
     const org='12345678-1234-4234-8234-123456789abc';
     expect(configuredOrgIds('')).toEqual([]);
     expect(configuredOrgIds(' '+org.toUpperCase()+', '+org+' ')).toEqual([org]);
@@ -348,6 +348,9 @@ describe('SJM validation and evidence boundaries', () => {
     expect(dailyReportSchedulerAvailable(org)).toBe(configuredOrgIds().includes(org));
     expect(shouldGenerateForToday(new Date('2026-10-27T14:59:00Z'),'18:00','Africa/Nairobi')).toBe(false);
     expect(shouldGenerateForToday(new Date('2026-10-27T15:00:00Z'),'18:00','Africa/Nairobi')).toBe(true);
+    expect(shouldGenerateForToday(new Date('2026-10-27T16:59:00Z'),'20:00','Africa/Nairobi')).toBe(false);
+    expect(shouldGenerateForToday(new Date('2026-10-27T17:00:00Z'),'20:00','Africa/Nairobi')).toBe(true);
+    expect(shouldGenerateForToday(new Date('2026-10-27T17:00:00Z'),'25:00','Africa/Nairobi')).toBe(false);
     expect(shouldGenerateForToday(new Date('2026-10-27T15:00:00Z'),'18:00','Mars/Nowhere')).toBe(false);
   });
 
@@ -486,6 +489,82 @@ describe('SJM validation and evidence boundaries', () => {
     expect(dateInTimezone(new Date('2026-10-27T22:30:00Z'),'Africa/Nairobi')).toBe('2026-10-28');
   });
 
+  test('marks the full pre-trip brief as controlled and exports the structured risk register',()=>{
+    const dossier={
+      task_order:{task_number:'SJM-TEST'},
+      threat_assessment:{reference:'TA-01',level:'MODERATE',assessed_at:'2026-12-13T08:00:00Z',risk_register:[{
+        reference:'RISK-01',category:'road_security',scenario:'Roadside criminal activity may disrupt planned movement.',
+        area_or_route:'Approved corridor',exposed_parties:'Principal and driver',likelihood:'POSSIBLE',impact:'MAJOR',
+        inherent_level:'SUBSTANTIAL',existing_controls:'Vetted driver and current route review.',
+        further_treatment:'Reconfirm road conditions before the movement.',control_owner:'Duty manager',
+        residual_level:'MODERATE',treatment_status:'IN_PROGRESS',evidence_reference:'Country risk update',
+        review_trigger:'Review before departure.',
+      }]},
+      medical_evacuation_plan:{
+        primary_provider:{name:'Primary Provider',location:'Verified primary facility',phone:'+254700000010',email:'primary@example.test',verification_source:'Direct provider confirmation',verified_at:'2026-12-13T07:30:00Z',coverage_notes:'Emergency response availability confirmed.'},
+        alternative_provider:{name:'Alternative Provider',location:'Verified alternative facility',phone:'+254700000011',email:'alternate@example.test',verification_source:'Direct provider confirmation',verified_at:'2026-12-13T07:31:00Z',coverage_notes:'Alternative receiving facility confirmed.'},
+        air_ambulance_provider:{name:'Air Ambulance Service',location:'Regional dispatch base',phone:'+254700000012',email:'air@example.test',verification_source:'Operations desk confirmation',verified_at:'2026-12-13T07:32:00Z',coverage_notes:'Activation process confirmed.'},
+        nearest_evacuation_point:{name:'Nearest Suitable Medical Facility',kind:'MEDICAL_FACILITY',location:'Verified facility address',phone:'+254700000010',verification_source:'Direct facility verification',verified_at:'2026-12-13T07:33:00Z'},
+        response_notes:'Notify the SOC Manager, confirm the nearest suitable destination and maintain regular SITREPs.',
+      },
+    };
+    const brief=reportDossierView('pre_trip_brief',dossier,{revision:3,approved_at:'2026-12-13T08:30:00Z'});
+    expect(brief.distribution_classification).toBe('INTERNAL_OPERATIONS');
+    expect(brief.handling_notice).toMatch(/CONTROLLED INTERNAL DISTRIBUTION/);
+    const sections=reportFocusSections({
+      report_type:'pre_trip_brief',
+      client_profile:{enabled_sections:['mission_dossier']},
+      pre_trip_readiness:[],
+      mission_dossier:brief,
+      key_locations:[],
+      emergency_contacts:[],
+    });
+    const riskSection=sections.find(section=>section.title==='Evidence-linked risk and treatment register');
+    expect(riskSection.body).toContain('RISK-01');
+    expect(riskSection.body).toContain('Control owner: Duty manager');
+    const medicalSection=sections.find(section=>section.title==='Medical and evacuation arrangements');
+    expect(medicalSection.body).toContain('Primary Provider');
+    expect(medicalSection.body).toContain('Alternative Provider');
+    expect(medicalSection.body).toContain('Air Ambulance Service');
+    expect(medicalSection.body).toContain('Nearest Suitable Medical Facility');
+    expect(medicalSection.body).toContain('Traveller diagnoses, medication and medical history are not included');
+    const csv=toCsv({
+      report_type:'pre_trip_brief',
+      generated_at:'2026-12-13T08:30:00Z',
+      client_profile:{enabled_sections:['mission_dossier']},
+      mission_dossier:brief,
+      key_locations:[],
+      emergency_contacts:[],
+    });
+    expect(csv).toContain('mission_dossier_handling');
+    expect(csv).toContain('risk_treatment');
+    expect(csv).toContain('RISK-01');
+    expect(csv).toContain('medical_evacuation_provider');
+    expect(csv).toContain('Primary Provider');
+    expect(csv).toContain('medical_evacuation_destination');
+  });
+
+  test('includes notification, acknowledgement and evacuation command events in internal SITREP CSV',()=>{
+    const csv=toCsv({
+      report_type:'sitrep',
+      incidents:[{
+        incident_ref:'SJM-INC-001',incident_type:'medical_assistance',severity:'HIGH',status:'MONITORING',
+        title:'Medical assistance coordination',occurred_at:'2026-12-13T08:00:00Z',
+        updates:[],
+        command_events:[
+          {event_type:'NOTIFICATION_SENT',occurred_at:'2026-12-13T08:01:00Z',recipient_role:'SOC_MANAGER',recipient_reference:'Duty manager desk',contact_method:'PHONE',note:'SOC Manager notified.'},
+          {event_type:'ACKNOWLEDGEMENT_RECEIVED',occurred_at:'2026-12-13T08:02:00Z',recipient_role:'SOC_MANAGER',recipient_reference:'Duty manager desk',contact_method:'PHONE',note:'SOC Manager acknowledged.'},
+          {event_type:'MEDICAL_DESTINATION_CONFIRMED',occurred_at:'2026-12-13T08:05:00Z',destination_type:'MEDICAL_FACILITY',destination_reference:'Verified primary provider',note:'Receiving facility confirmed.'},
+          {event_type:'EVACUATION_ACTIVATED',occurred_at:'2026-12-13T08:07:00Z',destination_type:'AIR_AMBULANCE',destination_reference:'Regional air ambulance',note:'Air ambulance coordination activated.'},
+        ],
+      }],
+    });
+    expect(csv).toContain('incident_command_event');
+    expect(csv).toContain('SOC_MANAGER');
+    expect(csv).toContain('MEDICAL_DESTINATION_CONFIRMED');
+    expect(csv).toContain('EVACUATION_ACTIVATED');
+  });
+
   test('supports distinct report types and a separate portfolio summary', () => {
     expect(REPORT_TYPES).toEqual(['itinerary','pre_trip_brief','daily','sitrep','change_notice','closeout','final']);
     expect(REPORT_TITLES.sitrep).toMatch(/Situation Report/);
@@ -496,7 +575,7 @@ describe('SJM validation and evidence boundaries', () => {
       title: 'Existing client report',
       sections: ['summary', 'itinerary', 'stops', 'summary'],
     });
-    expect(legacy.version).toBe(2);
+    expect(legacy.version).toBe(3);
     expect(legacy.title).toBe('Existing client report');
     expect(legacy.sections).toEqual(['summary', 'itinerary', 'stops', ...TRAVEL_DOSSIER_SECTIONS]);
 
@@ -854,6 +933,94 @@ describe('SJM validation and evidence boundaries', () => {
     ]) expect(csv).not.toContain(privateMarker);
   });
 
+  test('stores only the minimum mission dossier fields in routine report JSON', () => {
+    const dossier={
+      task_order:{task_number:'PRIVATE-TASK-REF',scope:'PRIVATE-SCOPE'},
+      mission_profile:{client_point_of_contact:'PRIVATE-CONTACT',client_point_of_contact_phone:'+254700000111'},
+      threat_assessment:{reference:'THREAT-QA',level:'MODERATE',assessed_at:'2026-12-13T07:00:00Z',review_due_at:'2026-12-14T07:00:00Z',summary:'General risk posture',sources:[{label:'PRIVATE-SOURCE',url:'https://private.example.invalid'}]},
+      key_locations:[{name:'PRIVATE-SITE',address:'PRIVATE-ADDRESS',latitude:-1.2,longitude:36.8}],
+      emergency_contacts:[{name:'PRIVATE-EMERGENCY',phone:'+254700000222',email:'private@example.invalid'}],
+      communications_plan:{itinerary_update_time:'18:00',daily_report_time:'20:00'},
+      future_intentions:'Continue the planned programme tomorrow.',
+    };
+    const metadata={revision:4,approved_at:'2026-12-13T08:00:00Z'};
+    const daily=reportDossierView('daily',dossier,metadata);
+    const dailyJson=JSON.stringify(daily);
+    for(const marker of ['PRIVATE-TASK-REF','PRIVATE-SCOPE','PRIVATE-CONTACT','+254700000111','PRIVATE-SOURCE','PRIVATE-SITE','PRIVATE-ADDRESS','PRIVATE-EMERGENCY','+254700000222','private@example.invalid']) {
+      expect(dailyJson).not.toContain(marker);
+    }
+    expect(daily.threat_assessment.level).toBe('MODERATE');
+    expect(daily.future_intentions).toContain('tomorrow');
+    expect(daily.communications_plan.daily_report_time).toBe('20:00');
+
+    const sitrep=JSON.stringify(reportDossierView('sitrep',dossier,metadata));
+    expect(sitrep).not.toContain('PRIVATE-SITE');
+    expect(sitrep).toContain('MODERATE');
+    expect(reportDossierView('pre_trip_brief',dossier,metadata).key_locations).toHaveLength(1);
+    expect(reportDossierView('final',dossier,metadata)).toBeNull();
+  });
+
+  test('keeps detailed mission contacts and key-site information inside the controlled pre-trip dossier', () => {
+    const report={
+      report_type:'daily',
+      report_title:'Daily Travel Report',
+      report_date:'2026-12-13',
+      generated_at:'2026-12-13T17:00:00.000Z',
+      client_profile:{enabled_sections:['summary','mission_dossier']},
+      journey:{id:'journey-sjm-privacy',reference:'SJM-PRIVACY-QA',title:'Synthetic mission',status:'in_progress'},
+      mission_dossier:{
+        future_intentions:'Review the movement programme at the next operational brief.',
+        threat_assessment:{
+          reference:'THREAT-QA-01',level:'MODERATE',
+          assessed_at:'2026-12-13T07:00:00.000Z',
+          review_due_at:'2026-12-14T07:00:00.000Z',
+          summary:'Synthetic risk narrative for report privacy testing.',
+        },
+        task_order:{task_number:'SJM-QA-01',task_name:'Synthetic client task',service:'Secure travel management',scope:'Private task order scope.'},
+        communications_plan:{itinerary_update_time:'18:00',daily_report_time:'20:00'},
+      },
+      key_locations:[{
+        kind:'hospital',name:'PRIVATE_KEY_SITE_NAME_QA',address:'PRIVATE_KEY_SITE_ADDRESS_QA',
+        phone:'+254700000111',latitude:-1.2,longitude:36.8,
+        verification_source:'Verified test record',verified_at:'2026-12-13T07:00:00.000Z',
+      }],
+      emergency_contacts:[{
+        role:'Duty operations lead',name:'PRIVATE_EMERGENCY_CONTACT_QA',
+        phone:'+254700000222',email:'private@example.invalid',
+        coverage_hours:'24/7',verified_at:'2026-12-13T07:00:00.000Z',
+      }],
+      incidents:[{
+        incident_ref:'SJM-INC-QA',incident_type:'communications_failure',
+        severity:'LOW',status:'MONITORING',title:'Synthetic incident',
+        occurred_at:'2026-12-13T15:00:00.000Z',location_label:'Not recorded',
+        updates:[{update_type:'SITREP',narrative:'Communications restored; monitoring continues.',created_at:'2026-12-13T16:00:00.000Z',status_after_update:'MONITORING'}],
+      }],
+      summary:{safety_gate:'GO',event_count:1,open_incident_count:1},
+    };
+    const dailyFocus=JSON.stringify(reportFocusSections(report));
+    expect(dailyFocus).toContain('MODERATE');
+    expect(dailyFocus).toContain('Review the movement programme');
+    expect(dailyFocus).toContain('Communications restored');
+    for(const marker of ['PRIVATE_KEY_SITE_NAME_QA','PRIVATE_KEY_SITE_ADDRESS_QA','PRIVATE_EMERGENCY_CONTACT_QA','+254700000222','private@example.invalid']) {
+      expect(dailyFocus).not.toContain(marker);
+    }
+
+    const preTrip={...report,report_type:'pre_trip_brief'};
+    const preTripFocus=JSON.stringify(reportFocusSections(preTrip));
+    expect(preTripFocus).toContain('PRIVATE_KEY_SITE_NAME_QA');
+    expect(preTripFocus).toContain('PRIVATE_KEY_SITE_ADDRESS_QA');
+    expect(preTripFocus).toContain('PRIVATE_EMERGENCY_CONTACT_QA');
+    expect(preTripFocus).toContain('+254700000222');
+
+    const dailyCsv=toCsv(report);
+    for(const marker of ['PRIVATE_KEY_SITE_NAME_QA','PRIVATE_KEY_SITE_ADDRESS_QA','PRIVATE_EMERGENCY_CONTACT_QA','+254700000222','private@example.invalid']) {
+      expect(dailyCsv).not.toContain(marker);
+    }
+    const preTripCsv=toCsv(preTrip);
+    expect(preTripCsv).toContain('PRIVATE_KEY_SITE_NAME_QA');
+    expect(preTripCsv).toContain('PRIVATE_EMERGENCY_CONTACT_QA');
+  });
+
   test('report CSV respects client section policy for optional stop, event and telemetry evidence', () => {
     const csv=toCsv({
       report_type:'daily',report_title:'Daily Travel Report',report_date:'2026-10-27',generated_at:'2026-10-27T15:00:00Z',
@@ -901,5 +1068,24 @@ describe('SJM roster-change invalidation contract', () => {
     const source = fs.readFileSync(path.join(__dirname, '../src/routes/secureJourneyManagement.js'), 'utf8');
     expect(source).toContain("type:'comms.sjm.roster_changed',channel_id:assignedResult.channelId,journey_id:j.id");
     expect(source).toContain("type:'comms.sjm.roster_changed',channel_id:outcome.channelId,journey_id:j.id");
+  });
+});
+
+
+describe('SJM BAO lifecycle and visibility boundaries',()=>{
+  test('BAO can read assigned mission context but cannot exercise management or movement authority',()=>{
+    const mission={
+      principal_reference:'GROUP-A',
+      airport_code:'NBO',terminal:'1A',airline:'KQ',flight_number:'KQ100',
+      flight_status:'delayed',flight_status_note:'Operator-observed status note',
+      meet_greet_instructions:'Coordinate arrival with the designated handler',
+    };
+    const view=journeyForDutyViewer(mission,[],{role:'operator'},['business_assurance_officer']);
+    expect(view.principal_reference).toBe('GROUP-A');
+    expect(view.flight_number).toBe('KQ100');
+    expect(view.meet_greet_instructions).toContain('designated handler');
+    expect(lifecycleAuthorityError({role:'operator'},['business_assurance_officer'],'start')?.error).toBe('driver_authority_required');
+    expect(lifecycleAuthorityError({role:'operator'},['business_assurance_officer'],'pause')?.error).toBe('field_duty_required');
+    expect(lifecycleAuthorityError({role:'operator'},['business_assurance_officer'],'hold')?.error).toBe('dispatcher_authority_required');
   });
 });

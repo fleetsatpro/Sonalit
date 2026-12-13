@@ -195,7 +195,7 @@ async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
           data: {
             client_id: CLIENT_ID,
             report_timezone: 'Africa/Nairobi',
-            report_template: { title: 'SJM E2E Fixture Report', version: 2, sections: ['summary','itinerary','stops','route_assessment','operational_events','telemetry_snapshot','traveller_dossier','flight_segments','daily_programme','travel_readiness','document_status'] },
+            report_template: { title: 'SJM E2E Fixture Report', version: 3, sections: ['summary','itinerary','stops','route_assessment','operational_events','telemetry_snapshot','traveller_dossier','flight_segments','daily_programme','travel_readiness','document_status','mission_dossier'] },
             daily_reports_enabled: false,
             daily_report_local_time: '18:00',
             daily_report_scheduler_available: false,
@@ -1430,7 +1430,7 @@ test.describe('SJM command-centre responsive smoke', () => {
       provenance: {},
       readiness: {
         phase: 'departure', ready: false,
-        blockers: [{ code: 'principal_traveller_missing', message: 'Register one principal traveller before route approval or departure release.' }],
+        blockers: [{ code: 'principal_traveller_missing', message: 'Register at least one principal traveller before route approval or departure release.' }],
         warnings: [],
         counts: { traveller_count: 0, principal_traveller_count: 0, flight_segment_count: 0, programme_day_count: 0, timed_activity_count: 0, unassigned_activity_count: 0, required_programme_day_count: 3, cleared_document_count: 0, document_blocker_count: 0, expiring_document_count: 0 },
       },
@@ -1444,6 +1444,17 @@ test.describe('SJM command-centre responsive smoke', () => {
     const uploadedEvidenceId = '30000000-0000-4000-8000-00000000000a';
     const passportPdf = Buffer.from('%PDF-1.7\n% SJM browser upload fixture\n');
 
+    const missionDossierResponse = { data: {
+      latest: null, approved: null, revisions: [],
+      vehicle_inspections: [], incidents: [], assigned_vehicles: [],
+      daily_report_revisions: [], mission_dossier_required: true, duty_roles: ['driver'],
+    } };
+    await page.route('**/api/v1/sjm/journeys/' + JOURNEY_ID + '/mission-dossier', async route => {
+      if (route.request().method() === 'GET') return route.fulfill({
+        status: 200, contentType: 'application/json', body: JSON.stringify(missionDossierResponse),
+      });
+      return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'unexpected_mission_dossier_request' }) });
+    });
     await page.route('**/api/v1/sjm/journeys/' + JOURNEY_ID + '/participants', async route => route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify({ data: [{ user_id: 'user-sjm-e2e-driver', duty_role: 'driver', user_name: 'Fixture Driver', is_primary: true, removed_at: null, account_status: 'active' }] }),
@@ -1583,10 +1594,16 @@ test.describe('SJM command-centre responsive smoke', () => {
     await expect(page.getByRole('heading', { name: 'Flight segments' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Daily travel programme & execution' })).toBeVisible();
     await expect(page.getByTestId('sjm-travel-readiness')).toBeVisible();
-    await expect(page.getByText('Register one principal traveller before route approval or departure release.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Register at least one principal traveller before route approval or departure release.', { exact: true })).toBeVisible();
     await expect(page.locator('aside.sjm-journey-ops-rail')).toBeHidden();
-    await expect(page.getByTestId('sjm-travel-readiness')).toContainText('Register one principal traveller before route approval or departure release.');
+    await expect(page.getByTestId('sjm-travel-readiness')).toContainText('Register at least one principal traveller before route approval or departure release.');
 
+    await page.getByRole('tab', { name: 'Mission dossier' }).click();
+    await expect(page.getByTestId('sjm-mission-dossier')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mission dossier' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Daily Task Report' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Traveller' }).click();
+    await expect(page.getByRole('heading', { name: 'Traveller register' })).toBeVisible();
     await page.getByRole('button', { name: 'Register traveller' }).click();
     await expect(page.getByRole('heading', { name: 'Identity details' })).toBeVisible();
     await page.getByLabel('Traveller reference *').fill('TRV-E2E-01');

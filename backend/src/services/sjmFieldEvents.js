@@ -6,6 +6,7 @@ const DUTY_EVENT_RULES = Object.freeze({
   cpo: Object.freeze(['cpo_en_route','meet_point_confirmed','principal_met','security_check_in','security_concern','delay','incident','handover_completed']),
   meet_greet: Object.freeze(['meet_greet_positioned','flight_status_observed','principal_contact_established','principal_received','handover_to_cpo','delay','incident','safety_check_in']),
   security_escort: Object.freeze(['escort_started','security_check_in','security_concern','delay','incident','handover_completed']),
+  business_assurance_officer: Object.freeze(['in_country_security_briefing_completed','entry_formalities_update','itinerary_update_submitted','client_coordination_update','safety_check_in','delay','incident']),
   dispatcher: Object.freeze(['delay','incident','safety_check_in']),
 });
 
@@ -30,9 +31,13 @@ const DUTY_EVENT_SUMMARIES = Object.freeze({
   principal_received:'Meet-and-greet operator reported principal received',
   handover_to_cpo:'Meet-and-greet operator reported handover to CPO',
   escort_started:'Security escort reported started',
+  in_country_security_briefing_completed:'BAO reported in-country security briefing completed',
+  entry_formalities_update:'BAO reported entry-formalities coordination update',
+  itinerary_update_submitted:'BAO reported itinerary update submitted',
+  client_coordination_update:'BAO reported client coordination update',
 });
 
-const NOTE_REQUIRED_EVENT_TYPES = new Set(['delay','vehicle_issue','incident','security_concern']);
+const NOTE_REQUIRED_EVENT_TYPES = new Set(['delay','vehicle_issue','incident','security_concern','in_country_security_briefing_completed','entry_formalities_update','itinerary_update_submitted','client_coordination_update']);
 
 function dutyEventAllowed(roles, eventType) {
   return Array.isArray(roles) && roles.some(role =>

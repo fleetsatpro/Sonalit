@@ -15,7 +15,7 @@ import { encryptSjmFieldPayload, sjmJourneyBlindIndex } from '../lib/offline/sjm
 import { useMessages, useSendMessage } from '../features/comms/hooks/useComms.js';
 import { useCommsRealtime } from '../features/comms/hooks/useCommsRealtime.js';
 import { classifyRosterRevalidation, clearRevokedSjmFieldMissionCache, isFieldMissionRelevantForRosterChange, isCurrentSjmFieldIdentityGeneration } from '../lib/sjmFieldAccess.js';
-type DutyRole='driver'|'backup_driver'|'cpo'|'meet_greet'|'security_escort'|'dispatcher';
+type DutyRole='driver'|'backup_driver'|'cpo'|'meet_greet'|'security_escort'|'business_assurance_officer'|'dispatcher';
 type FlightStatus='unknown'|'scheduled'|'delayed'|'landed'|'departed'|'cancelled'|'diverted';
 type Mission={id:string;reference:string;title:string;purpose:string;service_type:string;status:string;origin_label:string;origin_lat:number|string;origin_lng:number|string;destination_label:string;destination_lat:number|string;destination_lng:number|string;planned_departure_at?:string|null;planned_arrival_at?:string|null;timezone:string;principal_reference?:string|null;airport_code?:string|null;terminal?:string|null;airline?:string|null;flight_number?:string|null;flight_scheduled_at?:string|null;flight_status:FlightStatus;flight_status_source:string;flight_status_observed_at?:string|null;meet_greet_instructions?:string|null;duty_roles:DutyRole[]};
 type FieldPoint={lat:number;lng:number;name?:string;label?:string};
@@ -31,12 +31,13 @@ const ACTIONS:Record<DutyRole,{type:string;label:string}[]>={
  cpo:[{type:'cpo_en_route',label:'CPO en route'},{type:'meet_point_confirmed',label:'Meet point confirmed'},{type:'principal_met',label:'Principal met'},{type:'security_check_in',label:'Safety check-in'},{type:'handover_completed',label:'Handover completed'},{type:'security_concern',label:'Security concern'},{type:'delay',label:'Delay'},{type:'incident',label:'Incident'}],
  meet_greet:[{type:'meet_greet_positioned',label:'Positioned at meet point'},{type:'principal_contact_established',label:'Contact established'},{type:'principal_received',label:'Principal received'},{type:'handover_to_cpo',label:'Hand over to CPO'},{type:'safety_check_in',label:'Safety check-in'},{type:'delay',label:'Delay'},{type:'incident',label:'Incident'}],
  security_escort:[{type:'escort_started',label:'Escort started'},{type:'security_check_in',label:'Safety check-in'},{type:'handover_completed',label:'Handover completed'},{type:'security_concern',label:'Security concern'},{type:'delay',label:'Delay'},{type:'incident',label:'Incident'}],
+ business_assurance_officer:[{type:'in_country_security_briefing_completed',label:'In-country briefing completed'},{type:'entry_formalities_update',label:'Entry-formalities coordination update'},{type:'itinerary_update_submitted',label:'Itinerary update submitted'},{type:'client_coordination_update',label:'Client coordination update'},{type:'safety_check_in',label:'Safety check-in'},{type:'delay',label:'Delay'},{type:'incident',label:'Incident'}],
  dispatcher:[{type:'safety_check_in',label:'Safety check-in'},{type:'delay',label:'Delay'},{type:'incident',label:'Incident'}]
 };
 const fieldClass='w-full rounded-md border border-white/10 bg-[#08111e] px-3 py-3 text-sm text-slate-100 outline-none focus:border-emerald-300/40';
 const fmt=(v?:string|null)=>{if(!v)return'Not scheduled';const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'Time unavailable'};
 const words=(s:string)=>s.replaceAll('_',' ').replace(/\b\w/g,m=>m.toUpperCase());
-const notes=['delay','vehicle_issue','incident','security_concern'];
+const notes=['delay','vehicle_issue','incident','security_concern','in_country_security_briefing_completed','entry_formalities_update','itinerary_update_submitted','client_coordination_update'];
 const tone=(s:string)=>['in_progress','ready_to_depart'].includes(s)?'border-emerald-300/20 bg-emerald-300/[0.07] text-emerald-100':['paused','exception','on_hold','arrival_pending_verification'].includes(s)?'border-amber-300/25 bg-amber-300/[0.07] text-amber-100':'border-white/10 bg-white/[0.035] text-slate-300';
 function fieldRoutePoints(value:MissionDetail['planned_route']):FieldPoint[]{
  if(Array.isArray(value))return value.filter(point=>point&&Number.isFinite(Number(point.lat))&&Number.isFinite(Number(point.lng)));
@@ -339,7 +340,7 @@ export default function ExecutiveMobility(){
   return {delivery:'server' as const,data};
  },onSuccess:async(result)=>{setEventNote('');if(result.delivery==='server')await qc.invalidateQueries({queryKey:['sjm-field-events',selectedId]})}});
  const flightQ=useMutation({mutationFn:async()=>(await api.patch('/sjm/journeys/'+selectedId+'/flight-status',{flight_status:flightStatus,note:flightNote.trim()||undefined})).data,onSuccess:async()=>{setFlightNote('');await qc.invalidateQueries({queryKey:['sjm-my-assignments',user?.org_id,user?.id]})}});
- const canFlight=Boolean(mission?.flight_number&&((mission.duty_roles||[]).some(r=>['cpo','meet_greet','dispatcher'].includes(r))||['admin','dispatcher'].includes(String(user?.role||'').toLowerCase())));
+ const canFlight=Boolean(mission?.flight_number&&((mission.duty_roles||[]).some(r=>['cpo','meet_greet','business_assurance_officer','dispatcher'].includes(r))||['admin','dispatcher'].includes(String(user?.role||'').toLowerCase())));
  const send=()=>{const body=draft.trim();if(body&&channelId)sendMessage.mutate({text:body},{onSuccess:()=>setDraft('')})};
  const report=(type:string)=>{if(notes.includes(type)&&eventNote.trim().length<5)return;reportQ.mutate({event_type:type,note:eventNote.trim()||undefined})};
  if(!identityReady)return <main className="sjm-field-console min-h-screen bg-[#080c12] p-5 text-slate-300">Refreshing authorised mission scope…</main>;
