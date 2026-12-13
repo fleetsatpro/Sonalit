@@ -188,9 +188,8 @@ function validateInspection(body) {
   const reasons={};
   for(const [key,value] of Object.entries(reasonInput||{})) {
     if(!NOT_APPLICABLE_CHECKS.has(key)||body.checklist[key]!=='NOT_APPLICABLE')return null;
-    const reason=clean(value,400);
-    if(reason.length<5)return null;
-    reasons[key]=reason;
+    if(typeof value!=='string'||value.trim().length<5||value.trim().length>400)return null;
+    reasons[key]=value.trim();
   }
   const checklist=Object.fromEntries(VEHICLE_CHECKS.map(key=>[key,String(body.checklist[key])]));
   for(const key of NOT_APPLICABLE_CHECKS) {
