@@ -74,6 +74,15 @@ describe('Sonalit theme coverage layer', () => {
     expect(coverageCss).not.toContain('[class~="bg-amber-600"]');
   });
 
+  it('keeps active Intel Hub mobile labels readable and interactive targets accessible', () => {
+    expect(coverageCss).toContain('font-size: max(14px, .875rem) !important');
+    expect(coverageCss).toContain('min-height: 44px;');
+    expect(coverageCss).toContain('.icd-row aside');
+    expect(coverageCss).toContain('.ipd-card-actions button');
+    expect(coverageCss).toContain('.ics-register-tools label');
+    expect(coverageCss).toContain(':focus-visible');
+  });
+
   it('exposes one semantic theme-token API over the six established runtime palettes', () => {
     for (const token of [
       '--son-theme-bg: var(--d-void)',
