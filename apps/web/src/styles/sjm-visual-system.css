@@ -1267,7 +1267,7 @@
 .sjm-console .sjm-dossier-textlist { display:grid; grid-column:1/-1; gap:7px; }
 .sjm-console .sjm-dossier-textlist h4 { color:#c7d8e8; font-size:10px; font-weight:700; }
 .sjm-console .sjm-dossier-textlist>div { display:grid; grid-template-columns:minmax(0,1fr) 30px; gap:7px; }
-.sjm-console .sjm-dossier-source-row { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) 30px !important; }
+.sjm-console .sjm-dossier-source-row { grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(150px,.8fr) 30px !important; }
 .sjm-console .sjm-dossier-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .sjm-console .sjm-dossier-primary,.sjm-console .sjm-dossier-approve { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:0 14px; border:1px solid rgba(83,164,226,.35); border-radius:5px; background:linear-gradient(120deg,rgba(35,107,166,.3),rgba(42,78,112,.18)); color:#d8ebfc; font-size:10px; font-weight:700; transition:filter .15s,opacity .15s; }
 .sjm-console .sjm-dossier-approve { border-color:rgba(57,255,136,.28); background:linear-gradient(120deg,rgba(32,131,86,.22),rgba(28,87,67,.14)); color:#9beac0; }
