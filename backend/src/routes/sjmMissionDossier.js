@@ -17,6 +17,20 @@ const LOCATION_TYPES = new Set(['airport','lodging','office','hospital','police'
 const INCIDENT_TYPES = new Set(['vehicle_breakdown','road_traffic_collision','medical_assistance','security_concern','communications_failure','flight_disruption','other']);
 const SEVERITIES = new Set(['LOW','MODERATE','HIGH','CRITICAL']);
 const INCIDENT_STATES = new Set(['OPEN','MONITORING','RESOLVED','CLOSED']);
+const INCIDENT_COMMAND_EVENT_TYPES = new Set([
+  'NOTIFICATION_SENT','CONTACT_UNREACHABLE','ACKNOWLEDGEMENT_RECEIVED','DECISION_RECORDED',
+  'MEDICAL_DESTINATION_CONFIRMED','EVACUATION_ACTIVATED','EVACUATION_COMPLETED',
+]);
+const INCIDENT_COMMAND_RECIPIENT_ROLES = new Set([
+  'SOC','SOC_MANAGER','TEAM_LEADER','CLIENT_SECURITY_POC','DUTY_MANAGER','POLICE',
+  'MEDICAL_PROVIDER','AIR_AMBULANCE','ROC','OTHER',
+]);
+const INCIDENT_COMMAND_METHODS = new Set(['PHONE','RADIO','SMS','EMAIL','WHATSAPP','IN_PERSON','OTHER']);
+const INCIDENT_DECISION_ROLES = new Set(['TEAM_LEADER','SOC_MANAGER','DUTY_MANAGER','CLIENT_SECURITY_POC','DISPATCHER','OTHER']);
+const INCIDENT_DESTINATION_TYPES = new Set([
+  'PRIMARY_MEDICAL_PROVIDER','ALTERNATIVE_MEDICAL_PROVIDER','AIR_AMBULANCE','MEDICAL_FACILITY','AIRSTRIP','OTHER',
+]);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VEHICLE_CHECKS = Object.freeze([
   'fuel','engine_oil','coolant','brake_fluid','electricals','tyres','spare_tyre_pressure',
   'spare_wheel','jack_wheel_brace','seatbelts','vehicle_documents','fire_extinguisher',
@@ -277,6 +291,42 @@ function validateInspection(body) {
   return {inspection_date:body.inspection_date,checklist,not_applicable_reasons:reasons,result,notes:notes||null};
 }
 
+function validateIncidentCommandEvent(body) {
+  if(!body||typeof body!=='object'||Array.isArray(body))return {error:'invalid_incident_command_event'};
+  const eventType=String(body.event_type||'').toUpperCase();
+  const occurredAt=validDateTime(body.occurred_at)?new Date(body.occurred_at).toISOString():null;
+  const note=clean(body.note,1500);
+  if(!INCIDENT_COMMAND_EVENT_TYPES.has(eventType)||!occurredAt||note.length<5)return {error:'invalid_incident_command_event'};
+  const output={event_type:eventType,occurred_at:occurredAt,note,recipient_role:null,recipient_reference:null,
+    contact_method:null,related_event_id:null,decision_owner_role:null,decision_owner_reference:null,
+    decision_summary:null,destination_type:null,destination_reference:null};
+  if(['NOTIFICATION_SENT','CONTACT_UNREACHABLE'].includes(eventType)) {
+    const recipientRole=String(body.recipient_role||'').toUpperCase();
+    const recipientReference=clean(body.recipient_reference,160);
+    const contactMethod=String(body.contact_method||'').toUpperCase();
+    if(!INCIDENT_COMMAND_RECIPIENT_ROLES.has(recipientRole)||recipientReference.length<2||!INCIDENT_COMMAND_METHODS.has(contactMethod))
+      return {error:'invalid_incident_command_event'};
+    Object.assign(output,{recipient_role:recipientRole,recipient_reference:recipientReference,contact_method:contactMethod});
+  } else if(eventType==='ACKNOWLEDGEMENT_RECEIVED') {
+    if(!UUID_RE.test(String(body.related_event_id||'')))return {error:'invalid_incident_command_event'};
+    output.related_event_id=String(body.related_event_id);
+  } else if(eventType==='DECISION_RECORDED') {
+    const ownerRole=String(body.decision_owner_role||'').toUpperCase();
+    const ownerReference=clean(body.decision_owner_reference,160);
+    const decisionSummary=clean(body.decision_summary,1500);
+    if(!INCIDENT_DECISION_ROLES.has(ownerRole)||ownerReference.length<2||decisionSummary.length<10)
+      return {error:'invalid_incident_command_event'};
+    Object.assign(output,{decision_owner_role:ownerRole,decision_owner_reference:ownerReference,decision_summary:decisionSummary});
+  } else {
+    const destinationType=String(body.destination_type||'').toUpperCase();
+    const destinationReference=clean(body.destination_reference,180);
+    if(!INCIDENT_DESTINATION_TYPES.has(destinationType)||destinationReference.length<2)
+      return {error:'invalid_incident_command_event'};
+    Object.assign(output,{destination_type:destinationType,destination_reference:destinationReference});
+  }
+  return {value:output};
+}
+
 function validateDailyTaskReport(body) {
   if(!body||typeof body!=='object'||Array.isArray(body))return {error:'invalid_report_body'};
   const reportDate=clean(body.report_date,10);
@@ -365,8 +415,12 @@ router.get('/',asyncHandler(async(req,res)=>{
       'SELECT id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id,created_at FROM sjm_incident_updates WHERE org_id=$1 AND journey_id=$2 AND incident_id=ANY($3::uuid[]) ORDER BY created_at DESC LIMIT 150',
       [org,journeyId,incidentIds],
     ): {rows:[]};
+    const commandEvents=incidentIds.length?await db(
+      'SELECT id,incident_id,event_type,recipient_role,recipient_reference,contact_method,related_event_id,decision_owner_role,decision_owner_reference,decision_summary,destination_type,destination_reference,occurred_at,note,recorded_by,created_at FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=ANY($3::uuid[]) ORDER BY occurred_at DESC,created_at DESC LIMIT 250',
+      [org,journeyId,incidentIds],
+    ): {rows:[]};
     return {data:{latest:latest.rows[0]||null,approved:approved.rows[0]||null,revisions:revisions.rows,
-      vehicle_inspections:inspections.rows,incidents:incidents.rows.map(row=>({...row,updates:updates.rows.filter(update=>update.incident_id===row.id)})),
+      vehicle_inspections:inspections.rows,incidents:incidents.rows.map(row=>({...row,updates:updates.rows.filter(update=>update.incident_id===row.id),command_events:commandEvents.rows.filter(item=>item.incident_id===row.id)})),
       assigned_vehicles:vehicles.rows,daily_report_revisions:dailyReports.rows,mission_dossier_required:current.journey.mission_dossier_required===true,
       duty_roles:current.roles}};
   });
@@ -623,5 +677,52 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
   res.status(201).json({data:outcome.data});
 }));
 
+router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=>{
+  const validated=validateIncidentCommandEvent(req.body);
+  if(!validated.value)return inputError(res,validated.error,'Provide a valid notification, acknowledgement, decision or medical-evacuation record.',422);
+  const body=validated.value;
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current)return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
+    const selected=await db('SELECT id,status FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',
+      [req.params.incidentId,req.user.org_id,current.journey.id]);
+    if(!selected.rows.length)return {error:'incident_not_found'};
+    if(selected.rows[0].status==='CLOSED')return {error:'incident_closed'};
+    let recipientRole=body.recipient_role,recipientReference=body.recipient_reference,contactMethod=body.contact_method;
+    if(body.event_type==='ACKNOWLEDGEMENT_RECEIVED') {
+      const original=await db("SELECT id,recipient_role,recipient_reference,contact_method FROM sjm_incident_command_events WHERE id=$1 AND org_id=$2 AND journey_id=$3 AND incident_id=$4 AND event_type='NOTIFICATION_SENT' FOR SHARE",
+        [body.related_event_id,req.user.org_id,current.journey.id,req.params.incidentId]);
+      if(!original.rows.length)return {error:'notification_not_found'};
+      const alreadyAcknowledged=await db("SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND related_event_id=$4 AND event_type='ACKNOWLEDGEMENT_RECEIVED' LIMIT 1",
+        [req.user.org_id,current.journey.id,req.params.incidentId,body.related_event_id]);
+      if(alreadyAcknowledged.rows.length)return {error:'notification_already_acknowledged'};
+      recipientRole=original.rows[0].recipient_role;
+      recipientReference=original.rows[0].recipient_reference;
+      contactMethod=original.rows[0].contact_method;
+    }
+    const saved=await db(
+      'INSERT INTO sjm_incident_command_events (org_id,journey_id,incident_id,event_type,recipient_role,recipient_reference,contact_method,related_event_id,decision_owner_role,decision_owner_reference,decision_summary,destination_type,destination_reference,occurred_at,note,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id,incident_id,event_type,recipient_role,recipient_reference,contact_method,related_event_id,decision_owner_role,decision_owner_reference,decision_summary,destination_type,destination_reference,occurred_at,note,recorded_by,created_at',
+      [req.user.org_id,current.journey.id,req.params.incidentId,body.event_type,recipientRole,recipientReference,contactMethod,body.related_event_id,
+       body.decision_owner_role,body.decision_owner_reference,body.decision_summary,body.destination_type,body.destination_reference,
+       body.occurred_at,body.note,req.user.id],
+    );
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'operational_incident_command_event',$4,$5,'operator')",
+      [req.user.org_id,current.journey.id,req.user.id,'Incident command record: '+body.event_type,
+       JSON.stringify({incident_id:req.params.incidentId,event_type:body.event_type,recipient_role:recipientRole||null,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:saved.rows[0]};
+  });
+  if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','The journey is terminal; its incident ledger is read-only.',409);
+  if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  if(outcome?.error==='incident_not_found')return res.status(404).json({error:'incident_not_found'});
+  if(outcome?.error==='incident_closed')return inputError(res,'incident_closed','A closed incident cannot receive new command records.',409);
+  if(outcome?.error==='notification_not_found')return inputError(res,'notification_not_found','Acknowledgement must reference a notification previously recorded for this incident.',422);
+  if(outcome?.error==='notification_already_acknowledged')return inputError(res,'notification_already_acknowledged','This notification already has a recorded acknowledgement.',409);
+  res.status(201).json({data:outcome.data});
+}));
+
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
