@@ -32,7 +32,8 @@ type Vehicle = {id:string;registration:string;make?:string|null;model?:string|nu
 type Inspection = {id:string;vehicle_id:string;registration:string;inspection_date:string;result:string;checklist:Record<string,string>;checked_at:string;notes?:string|null};
 type IncidentUpdate = {id:string;update_type:string;narrative:string;current_situation?:string|null;actions_recorded?:string|null;assistance_required?:string|null;next_update_at?:string|null;status_after_update:string;created_at:string};
 type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[]};
-type DailyReportRevision = {id:string;report_date:string;revision:number;day_number:number;report_reference:string;task_update:string;issues?:string|null;future_intentions:string;threat_posture?:string|null;status:string;created_at:string;approved_at?:string|null};
+type DailyReportActivity = {event_time:string;location:string;details:string;remarks:string};
+type DailyReportRevision = {id:string;report_date:string;revision:number;day_number:number;report_reference:string;activity_log:DailyReportActivity[];task_update:string;issues?:string|null;future_intentions:string;threat_posture?:string|null;status:string;created_at:string;approved_at?:string|null};
 type DossierResponse = {
   latest?:{id:string;revision:number;status:string;dossier:Dossier;created_at:string;approved_at?:string|null}|null;
   approved?:{id:string;revision:number;status:string;dossier:Dossier;approved_at?:string|null}|null;
@@ -122,7 +123,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const [updateTarget,setUpdateTarget]=useState('');
   const [updateDraft,setUpdateDraft]=useState({narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:'',status:'MONITORING'});
   const [dailyReportDate,setDailyReportDate]=useState(()=>localDateTimeInputInTimezone(new Date().toISOString(),timezone).slice(0,10));
-  const [dailyReportDraft,setDailyReportDraft]=useState({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:''});
+  const [dailyReportDraft,setDailyReportDraft]=useState<{day_number:string;task_update:string;issues:string;future_intentions:string;threat_posture:string;activity_log:DailyReportActivity[]}>({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:'',activity_log:[]});
   const dataQ=useQuery<{data:DossierResponse}>({queryKey:['sjm-mission-dossier',journeyId],queryFn:async()=>(await api.get(base)).data,enabled:Boolean(journeyId),staleTime:10000});
   const record=dataQ.data?.data;
   useEffect(()=>{
@@ -178,8 +179,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
   });
   useEffect(()=>{
-    if(activeDailyReport) setDailyReportDraft({day_number:String(activeDailyReport.day_number),task_update:activeDailyReport.task_update,issues:activeDailyReport.issues||'',future_intentions:activeDailyReport.future_intentions,threat_posture:activeDailyReport.threat_posture||''});
-    else setDailyReportDraft({day_number:missionDayNumber(dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone),task_update:'',issues:'',future_intentions:'',threat_posture:''});
+    if(activeDailyReport) setDailyReportDraft({day_number:String(activeDailyReport.day_number),task_update:activeDailyReport.task_update,issues:activeDailyReport.issues||'',future_intentions:activeDailyReport.future_intentions,threat_posture:activeDailyReport.threat_posture||'',activity_log:activeDailyReport.activity_log||[]});
+    else setDailyReportDraft({day_number:missionDayNumber(dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone),task_update:'',issues:'',future_intentions:'',threat_posture:'',activity_log:[]});
   },[activeDailyReport?.id,dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone]);
   const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error||saveDailyReport.error||approveDailyReport.error;
   const releaseTimeHelp='Local time in '+timezone+'. These are reporting targets, not proof of external message delivery.';
@@ -332,12 +333,24 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <Field label="Day number"><input type="number" min="1" max="999" className={inputClass} value={dailyReportDraft.day_number} onChange={e=>setDailyReportDraft(p=>({...p,day_number:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
         <Field label="Report reference"><input className={inputClass} value={activeDailyReport?.report_reference||'Generated when the draft is saved'} readOnly/></Field>
         <Field label="Current revision"><input className={inputClass} value={activeDailyReport?'R'+activeDailyReport.revision+' · '+activeDailyReport.status:'No report submitted for this date'} readOnly/></Field>
+        <div className="sjm-dossier-activity-log">
+          <div className="sjm-dossier-repeat__head"><strong>Diary of actual events</strong><span>{dailyReportDraft.activity_log.length} entries · mission local time</span></div>
+          <p className="sjm-dossier-note">Record confirmed activity in chronological order. Each entry needs a local time, location and factual detail. Do not copy planned activity here unless it actually occurred.</p>
+          {dailyReportDraft.activity_log.map((entry,index)=><div className="sjm-dossier-activity-row" key={index}>
+            <Field label="Time"><input type="time" className={inputClass} value={entry.event_time} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,event_time:e.target.value}:item)}))} disabled={!canOperate||readOnly}/></Field>
+            <Field label="Location"><input className={inputClass} value={entry.location} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,location:e.target.value}:item)}))} placeholder="Venue / movement reference" disabled={!canOperate||readOnly}/></Field>
+            <Field label="Activity details" wide><textarea className={inputClass} rows={2} value={entry.details} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,details:e.target.value}:item)}))} disabled={!canOperate||readOnly}/></Field>
+            <Field label="Remarks" wide><textarea className={inputClass} rows={2} value={entry.remarks} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,remarks:e.target.value}:item)}))} disabled={!canOperate||readOnly}/></Field>
+            <button type="button" className="sjm-dossier-remove-event" onClick={()=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.filter((_,i)=>i!==index)}))} disabled={!canOperate||readOnly}>Remove diary entry</button>
+          </div>)}
+          <button type="button" className="sjm-dossier-add" onClick={()=>setDailyReportDraft(prev=>({...prev,activity_log:[...prev.activity_log,{event_time:'',location:'',details:'',remarks:''}]}))} disabled={!canOperate||readOnly||dailyReportDraft.activity_log.length>=60}><Plus size={14}/> Add actual event</button>
+        </div>
         <Field label="Task update / actual activities" wide><textarea className={inputClass} rows={5} value={dailyReportDraft.task_update} onChange={e=>setDailyReportDraft(p=>({...p,task_update:e.target.value}))} placeholder="Record verified activity in chronological sequence, with time and location where known. Distinguish confirmed execution from planned activity." disabled={!canOperate||readOnly}/></Field>
         <Field label="Issues / delays / exceptions" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.issues} onChange={e=>setDailyReportDraft(p=>({...p,issues:e.target.value}))} placeholder="Record issues and their operational impact. Use the incident ledger for formal incident records." disabled={!canOperate||readOnly}/></Field>
         <Field label="Future intentions / next reporting period" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.future_intentions} onChange={e=>setDailyReportDraft(p=>({...p,future_intentions:e.target.value}))} placeholder="Record the next day's planned activity, coordination and follow-up actions." disabled={!canOperate||readOnly}/></Field>
         <Field label="Threat posture commentary" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.threat_posture} onChange={e=>setDailyReportDraft(p=>({...p,threat_posture:e.target.value}))} placeholder="Record material changes or confirm no change, with reference to the approved threat assessment. This does not change the assessed threat level." disabled={!canOperate||readOnly}/></Field>
         <div className="sjm-dossier-report-actions">
-          <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!/^\d{4}-\d{2}-\d{2}$/.test(dailyReportDate)||Number(dailyReportDraft.day_number)<1||Number(dailyReportDraft.day_number)>999||dailyReportDraft.task_update.trim().length<10||dailyReportDraft.future_intentions.trim().length<10||saveDailyReport.isPending} onClick={()=>saveDailyReport.mutate()}>{saveDailyReport.isPending?'Saving DTR revision…':'Save DTR draft revision'}</button>
+          <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!/^\d{4}-\d{2}-\d{2}$/.test(dailyReportDate)||Number(dailyReportDraft.day_number)<1||Number(dailyReportDraft.day_number)>999||dailyReportDraft.task_update.trim().length<10||dailyReportDraft.future_intentions.trim().length<10||dailyReportDraft.activity_log.some(item=>!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(item.event_time)||!item.location.trim()||item.details.trim().length<5)||saveDailyReport.isPending} onClick={()=>saveDailyReport.mutate()}>{saveDailyReport.isPending?'Saving DTR revision…':'Save DTR draft revision'}</button>
           {canManage&&activeDailyReport?.status==='DRAFT'&&<button type="button" className="sjm-dossier-approve" disabled={approveDailyReport.isPending} onClick={()=>approveDailyReport.mutate()}><ShieldCheck size={14}/> Approve DTR R{activeDailyReport.revision}</button>}
         </div>
         <p className="sjm-dossier-note">The task-order DTR deadline is {dossier.communications_plan.daily_report_time||'20:00'} in {timezone}. Saving a draft or generating a report snapshot does not represent external delivery to the ROC.</p>
