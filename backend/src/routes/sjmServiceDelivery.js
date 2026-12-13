@@ -78,10 +78,11 @@ function validateQuoteDraft(body, existingReference = '') {
     const quantity = decimalText(item.quantity);
     const unit = clean(item.unit, 32);
     const unitRate = decimalText(item.unit_rate);
+    const unitRateScale = unitRate === null ? null : (unitRate.split('.')[1] || '').length;
     const notes = clean(item.notes, 1000);
     if (!/^[A-Z][A-Z0-9_]{1,39}$/.test(serviceCode) || description.length < 3
         || quantity === null || decimalScaled(quantity) <= 0n
-        || !unit || unitRate === null
+        || !unit || unitRate === null || unitRateScale > scale
         || (item.is_optional !== undefined && typeof item.is_optional !== 'boolean')) {
       return { error: 'invalid_quote_line', line: index + 1 };
     }
@@ -130,7 +131,7 @@ function canReadServiceLine(manager, userId, line) {
   if (manager) return true;
   const actor = String(userId || '');
   if (!actor) return false;
-  if (String(line.assignee_user_id || '') === actor) return true;
+  if (String(line.assignee_user_id || '') === actor || line.viewer_has_history === true) return true;
   return Array.isArray(line.events) && line.events.some(event =>
     String(event.actor_id || '') === actor || String(event.assignee_user_id || '') === actor
   );
@@ -223,7 +224,8 @@ async function quoteRows(db, org, journeyId) {
             RTRIM(q.currency_code) AS currency_code,q.currency_decimal_places,q.commercial_terms,
             q.status,q.created_at,q.issued_at,q.accepted_by_name,q.accepted_by_position,
             q.acceptance_reference,q.accepted_at,
-            COALESCE(SUM(ROUND(l.quantity*l.unit_rate,q.currency_decimal_places)),0)::text AS subtotal,
+            COALESCE(SUM(ROUND(l.quantity*l.unit_rate,q.currency_decimal_places)) FILTER (WHERE l.id IS NOT NULL AND NOT l.is_optional),0)::text AS subtotal,
+            COALESCE(SUM(ROUND(l.quantity*l.unit_rate,q.currency_decimal_places)) FILTER (WHERE l.is_optional),0)::text AS optional_subtotal,
             COALESCE(jsonb_agg(jsonb_build_object(
               'id',l.id,'line_number',l.line_number,'service_code',l.service_code,
               'description',l.description,'quantity',l.quantity::text,'unit',l.unit,
@@ -252,6 +254,12 @@ async function serviceOrderRows(db, org, journeyId, manager, userId) {
       db(
         `SELECT l.id,l.line_number,l.service_code,l.description,
                 l.authorised_quantity::text AS authorised_quantity,l.unit,l.is_optional,
+                EXISTS (
+                  SELECT 1 FROM sjm_service_fulfilment_events history
+                   WHERE history.org_id=l.org_id AND history.journey_id=l.journey_id
+                     AND history.service_order_id=l.service_order_id AND history.service_order_line_id=l.id
+                     AND (history.actor_id=$4 OR history.assignee_user_id=$4)
+                ) AS viewer_has_history,
                 COALESCE(state.current_status,'PENDING') AS current_status,
                 assignment.assignee_user_id,assignment.assignee_reference,assignment.assignee_role,
                 COALESCE(progress.quantity_completed::text,'0') AS quantity_completed
@@ -286,7 +294,7 @@ async function serviceOrderRows(db, org, journeyId, manager, userId) {
            ) progress ON true
           WHERE l.org_id=$1 AND l.journey_id=$2 AND l.service_order_id=$3
           ORDER BY l.line_number`,
-        [org, journeyId, order.id],
+        [org, journeyId, order.id, userId],
       ),
       db(
         'SELECT id,service_order_line_id,event_type,assignee_user_id,assignee_reference,assignee_role,quantity_completed::text AS quantity_completed,evidence_id,note,occurred_at,actor_id,created_at FROM sjm_service_fulfilment_events WHERE org_id=$1 AND journey_id=$2 AND service_order_id=$3 ORDER BY occurred_at DESC,created_at DESC LIMIT 300',

@@ -167,9 +167,9 @@ FOR EACH ROW EXECUTE FUNCTION public.sjm_commercial_quote_guard();
 
 CREATE OR REPLACE FUNCTION public.sjm_commercial_quote_line_guard()
 RETURNS trigger LANGUAGE plpgsql AS $function$
-DECLARE q_status TEXT;
+DECLARE q_status TEXT; q_decimals SMALLINT;
 BEGIN
-  SELECT status INTO q_status
+  SELECT status,currency_decimal_places INTO q_status,q_decimals
     FROM public.sjm_commercial_quotes
    WHERE id=COALESCE(NEW.quote_id,OLD.quote_id)
      AND org_id=COALESCE(NEW.org_id,OLD.org_id)
@@ -177,6 +177,13 @@ BEGIN
    FOR UPDATE;
   IF q_status IS DISTINCT FROM 'DRAFT' THEN
     RAISE EXCEPTION 'SJM quotation lines can only be changed while the quotation is a draft';
+  END IF;
+  IF TG_OP='UPDATE' AND ROW(NEW.org_id,NEW.journey_id,NEW.quote_id,NEW.id)
+       IS DISTINCT FROM ROW(OLD.org_id,OLD.journey_id,OLD.quote_id,OLD.id) THEN
+    RAISE EXCEPTION 'SJM quotation line identity and parent are immutable';
+  END IF;
+  IF TG_OP<>'DELETE' AND NEW.unit_rate IS DISTINCT FROM ROUND(NEW.unit_rate,q_decimals) THEN
+    RAISE EXCEPTION 'SJM unit rates cannot exceed the quotation currency decimal scale';
   END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;

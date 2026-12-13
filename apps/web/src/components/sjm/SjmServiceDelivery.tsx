@@ -9,7 +9,7 @@ type QuoteLine = {
 };
 type Quote = {
   id:string; quote_reference:string; revision:number; valid_until_date:string; currency_code:string;
-  currency_decimal_places:number; commercial_terms:string; status:string; subtotal:string;
+  currency_decimal_places:number; commercial_terms:string; status:string; subtotal:string; optional_subtotal:string;
   lines:QuoteLine[]; accepted_by_name?:string|null; accepted_by_position?:string|null;
   acceptance_reference?:string|null; accepted_at?:string|null; issued_at?:string|null;
 };
@@ -217,7 +217,7 @@ export default function SjmServiceDelivery({journeyId,canManage,canOperate,readO
         {editingQuoteId&&<button type="button" className="sjm-service-secondary" onClick={()=>{setDraft(blankDraft());setEditingQuoteId('');}}>Cancel edit</button>}
         {saveDraft.isError&&<span className="sjm-service-error-text">{errText(saveDraft.error)}</span>}
       </div>
-      <p className="sjm-service-footnote">Totals are calculated server-side from line quantity × unit rate and rounded to the stated currency precision. This module does not calculate tax, foreign exchange, withholding or supplier pass-through.</p>
+      <p className="sjm-service-footnote">The mandatory subtotal excludes optional additions. Optional lines are included only when explicitly selected in the client acceptance record. Totals are calculated server-side from line quantity × unit rate and rounded to the stated currency precision. This module does not calculate tax, foreign exchange, withholding or supplier pass-through.</p>
     </section>}
 
     {manager&&<section className="sjm-service-panel">
@@ -226,7 +226,12 @@ export default function SjmServiceDelivery({journeyId,canManage,canOperate,readO
         {quotes.map(quote=><article className="sjm-service-quote-card" key={quote.id}>
           <div className="sjm-service-quote-card__header">
             <div><strong>{quote.quote_reference} · R{quote.revision}</strong><span className={'sjm-service-status is-'+quote.status.toLowerCase()}>{stateLabel(quote.status)}</span></div>
-            <div className="sjm-service-quote-total"><small>QUOTE SUBTOTAL</small><b>{money(quote.subtotal,quote.currency_code,quote.currency_decimal_places)}</b></div>
+            <div className="sjm-service-quote-total">
+              <small>MANDATORY SUBTOTAL</small>
+              <b>{money(quote.subtotal,quote.currency_code,quote.currency_decimal_places)}</b>
+              <small className="sjm-service-optional-total">OPTIONAL ADDITIONS</small>
+              <b className="sjm-service-optional-total__value">{money(quote.optional_subtotal,quote.currency_code,quote.currency_decimal_places)}</b>
+            </div>
           </div>
           <div className="sjm-service-meta">Valid through {quote.valid_until_date} · {quote.lines.length} service lines · {quote.currency_code}</div>
           <div className="sjm-service-quote-lines">{quote.lines.map(line=><div key={line.id}>

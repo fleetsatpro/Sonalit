@@ -53,6 +53,17 @@ describe('SJM commercial quotation validation', () => {
       .toBe('invalid_quote_line');
   });
 
+  test('requires unit rates to respect the quotation currency decimal scale', () => {
+    expect(validateQuoteDraft(validQuote({
+      currency_decimal_places:2,
+      lines:[{service_code:'VEHICLE_HIRE',description:'Dedicated vehicle hire',quantity:'1',unit:'day',unit_rate:'10.001'}],
+    })).error).toBe('invalid_quote_line');
+    expect(validateQuoteDraft(validQuote({
+      currency_decimal_places:2,
+      lines:[{service_code:'VEHICLE_HIRE',description:'Dedicated vehicle hire',quantity:'1',unit:'day',unit_rate:'10.000'}],
+    })).value.lines[0].unit_rate).toBe('10');
+  });
+
   test('supports editing a draft without permitting its reference to be renamed', () => {
     const result = validateQuoteDraft(validQuote({ quote_reference: 'RENAMED-QUOTE' }), 'SJM-Q-001');
     expect(result.value.quote_reference).toBe('SJM-Q-001');
@@ -71,6 +82,7 @@ describe('SJM service fulfilment visibility', () => {
     expect(canReadServiceLine(true,'dispatcher',line)).toBe(true);
     expect(canReadServiceLine(false,'new-assignee',line)).toBe(true);
     expect(canReadServiceLine(false,'old-assignee',line)).toBe(true);
+    expect(canReadServiceLine(false,'historic-assignee',{id:'line-3',viewer_has_history:true,events:[]})).toBe(true);
     expect(canReadServiceLine(false,'unrelated-user',line)).toBe(false);
     expect(canReadServiceLine(false,'unrelated-user',{id:'line-2',events:[]})).toBe(false);
   });
