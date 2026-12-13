@@ -6,11 +6,19 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { api } from '../lib/api.js';
 import { formatArea, polygonAreaM2, polygonValidationError, toGeoJsonPolygon } from '../lib/geofenceGeometry.js';
 import { shouldOpenManualPolygonDrawing } from '../lib/geofenceIntent.js';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type Role = 'user' | 'assistant';
 interface ChatMessage { id: string; role: Role; content: string; timestamp: number }
 interface HistoryEntry { role: Role; content: string }
+interface Anomaly {
+  id: string;
+  type: string;
+  title: string;
+  severity: string;
+  created_at: string;
+  registration: string | null;
+}
 interface DecisionResponse {
   answer?: string;
   response?: string;
@@ -20,11 +28,53 @@ interface DecisionResponse {
   assurance?: { safety_gate?: string; evidence_health?: { succeeded?: number } };
   risk_level?: string;
   confidence?: number;
-  created?: Array<{ type?: string; name?: string; geofence_id?: string; message?: string; precision?: string; route_provider?: string; road_distance_km?: string; path_points?: number; buffer_m?: number; location?: string; shape?: string; radius_m?: number | null; vertex_count?: number; geometry_source?: string }>;
+  created?: Array<{
+    type?: string;
+    name?: string;
+    geofence_id?: string;
+    risk_zone_id?: string;
+    message?: string;
+    precision?: string;
+    requested_precision?: string;
+    route_provider?: string;
+    road_distance_km?: string | number;
+    route_distance_km?: string | number;
+    path_points?: number;
+    buffer_m?: number;
+    location?: string;
+    shape?: string;
+    radius_m?: number | null;
+    vertex_count?: number;
+    geometry_source?: string;
+    source_year?: string;
+    source_license?: string;
+    source_original_vertex_count?: number;
+    source_simplification_tolerance_m?: number | null;
+    source_simplification_method?: string;
+    fallback_used?: boolean;
+    geometry_verification?: {
+      start_drift_m?: number;
+      end_drift_m?: number;
+      persisted_path_points?: number;
+      persisted_vertices?: number;
+      vertices?: number;
+      persisted?: boolean;
+    };
+  }>;
+  swarm?: Array<{
+    id: string;
+    name: string;
+    status: string;
+    confidence: number;
+    provider: string;
+    finding: string;
+    dissent?: string;
+  }>;
   task?: { type?: string; precision?: string; completed?: boolean };
   actions?: string[];
   source?: string;
   request_id?: string;
+  id?: string;
   decision_id?: string | null;
   pending_actions?: PendingAction[];
   action_receipt?: { id?: string; request_id?: string; tool_name?: string; risk_level?: string; status?: string; created_at?: string; completed_at?: string | null };
@@ -150,7 +200,7 @@ function DrawPanel({ onClose }: { onClose: () => void }) {
         <span className="text-sm font-medium text-white flex items-center gap-1.5">
           <MapPin size={14} className="text-orange-400" /> Draw Geofence
         </span>
-        <button onClick={onClose} className="text-gray-500 hover:text-white"><X size={14} /></button>
+        <button type="button" onClick={onClose} aria-label="Close geofence drawing panel" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-300 hover:text-white"><X size={18} /></button>
       </div>
 
       <div className="relative flex-1">
@@ -195,6 +245,20 @@ export default function Copilot() {
   const [isLoading, setIsLoading] = useState(false);
   const [showDraw, setShowDraw] = useState(false);
   const [telemetry, setTelemetry] = useState<DecisionResponse['meta'] & { confidence?: number; risk?: string; safety?: string; evidence?: number }>({});
+  const [agentFindings, setAgentFindings] = useState<NonNullable<DecisionResponse['swarm']>>([]);
+  const [createdOperations, setCreatedOperations] = useState<NonNullable<DecisionResponse['created']>>([]);
+  const [feedbackDecisionId, setFeedbackDecisionId] = useState<string | null>(null);
+  const [feedbackSent, setFeedbackSent] = useState<string | null>(null);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [lastActionOutcome, setLastActionOutcome] = useState<DecisionResponse | null>(null);
+  const anomaliesQuery = useQuery<Anomaly[]>({
+    queryKey: ['ai-anomalies'],
+    queryFn: async () => {
+      const res = await api.get<{ data: Anomaly[] }>('/ai/anomalies');
+      return res.data?.data ?? [];
+    },
+    refetchInterval: 30_000,
+  });
   const [responseStatus, setResponseStatus] = useState<'NOT_CHECKED' | 'RESPONDED' | 'DEGRADED' | 'FAILED' | 'COMPLETED' | 'AWAITING_APPROVAL'>('NOT_CHECKED');
   const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
   const [confirmingActionId, setConfirmingActionId] = useState<string | null>(null);
@@ -247,6 +311,11 @@ export default function Copilot() {
     const userMsg: ChatMessage = { id: `user-${Date.now()}`, role: 'user', content: text, timestamp: Date.now() };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setLastActionOutcome(null);
+    setCreatedOperations([]);
+    setAgentFindings([]);
+    setFeedbackDecisionId(null);
+    setFeedbackSent(null);
     setIsLoading(true);
     const history = historyRef.current.slice(-6);
     try {
@@ -267,7 +336,8 @@ export default function Copilot() {
         request_id: crypto.randomUUID(),
       });
       const d = res.data;
-      const baseResponseText = d?.answer ?? d?.response ?? d?.message ?? d?.decision?.summary ?? 'The operational agent returned no readable result.';
+      const decisionSummary = typeof d?.decision === 'string' ? d.decision : d?.decision?.summary;
+      const baseResponseText = d?.answer ?? d?.response ?? d?.message ?? decisionSummary ?? 'The operational agent returned no readable result.';
       const receiptSuffix = d?.action_receipt?.id ? `\n\nAction receipt: ${d.action_receipt.id} · ${d.action_receipt.status || 'recorded'}` : '';
       const responseText = baseResponseText + receiptSuffix;
       const createdTypes = new Set((d?.created || []).map(item => item.type));
@@ -292,6 +362,11 @@ export default function Copilot() {
       const pendingRequestId = d?.request_id || d?.pending_actions?.[0]?.request_id;
       const assistantMsg: ChatMessage = { id: pendingActionId ? (pendingRequestId ? 'request-' + pendingRequestId : 'action-' + pendingActionId) : `assistant-${Date.now()}`, role: 'assistant', content: responseText, timestamp: Date.now() };
       setTelemetry({ ...(d.meta || {}), confidence: d.confidence, risk: d.risk_level, safety: d.assurance?.safety_gate, evidence: d.assurance?.evidence_health?.succeeded, agent_count: d.task?.completed ? 0 : d.meta?.agent_count });
+      setAgentFindings(d.swarm || []);
+      setCreatedOperations(d.created || []);
+      setLastActionOutcome(d);
+      setFeedbackDecisionId(d.decision_id || d.id || null);
+      setFeedbackSent(null);
       if (d?.pending_actions?.length) setResponseStatus('AWAITING_APPROVAL');
       else if (d.task) setResponseStatus(d.task.completed === true ? 'COMPLETED' : 'FAILED');
       else if (d.meta?.fatal) setResponseStatus('FAILED');
@@ -320,6 +395,13 @@ export default function Copilot() {
       });
       const d = result.data;
       const responseText = d?.answer ?? d?.response ?? (approved ? 'Action completed.' : 'Action declined.');
+      if (d.created?.length) setCreatedOperations((current) => [...current, ...d.created!].slice(-10));
+      if (d.swarm?.length) setAgentFindings(d.swarm);
+      setLastActionOutcome((current) => current ? {
+        ...current,
+        ...d,
+        pending_actions: (current.pending_actions || []).filter(item => item.action_id !== action.action_id),
+      } : d);
       setPendingActions((current) => current.filter(item => item.action_id !== action.action_id));
       const createdTypes = new Set((d?.created || []).map(item => item.type));
       if (createdTypes.has('geofence')) {
@@ -378,6 +460,19 @@ export default function Copilot() {
     }
   }, [confirmingActionId, queryClient]);
 
+  const submitDecisionFeedback = useCallback(async (outcome: string) => {
+    if (!feedbackDecisionId || feedbackBusy) return;
+    setFeedbackBusy(true);
+    try {
+      await api.post(`/ai/decision/${encodeURIComponent(feedbackDecisionId)}/feedback`, { outcome });
+      setFeedbackSent(outcome);
+    } catch {
+      setFeedbackSent('not_recorded');
+    } finally {
+      setFeedbackBusy(false);
+    }
+  }, [feedbackDecisionId, feedbackBusy]);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
   };
@@ -394,21 +489,21 @@ export default function Copilot() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-semibold tracking-[0.18em] text-white text-sm uppercase">SONALIT COPILOT</h1>
-                <span className="rounded border border-cyan-300/20 bg-cyan-300/5 px-1.5 py-0.5 font-mono text-[9px] text-cyan-200">DECISION FABRIC</span>
+                <span className="rounded border border-cyan-300/20 bg-cyan-300/5 px-1.5 py-0.5 font-mono text-xs text-cyan-200">DECISION FABRIC</span>
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-500">Evidence-linked operational intelligence · human-gated actions</div>
+              <div className="mt-0.5 text-xs text-slate-500">Evidence-linked operational intelligence · human-gated actions</div>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <div className="hidden xl:flex items-center gap-2 rounded-lg border border-slate-700/70 bg-slate-950/60 px-2.5 py-1.5">
-                <Activity size={12} className="text-cyan-300" /><div><div className="text-[8px] tracking-widest text-slate-600">SWARM</div><div className="font-mono text-[9px] text-slate-300">{telemetry.agent_count ?? 'NOT CHECKED'}</div></div>
+                <Activity size={12} className="text-cyan-300" /><div><div className="text-xs tracking-widest text-slate-600">SWARM</div><div className="font-mono text-xs text-slate-300">{telemetry.agent_count ?? 'NOT CHECKED'}</div></div>
               </div>
               <div className="hidden xl:flex items-center gap-2 rounded-lg border border-slate-700/70 bg-slate-950/60 px-2.5 py-1.5">
-                <Database size={12} className="text-cyan-300" /><div><div className="text-[8px] tracking-widest text-slate-600">EVIDENCE</div><div className="font-mono text-[9px] text-slate-300">{telemetry.evidence ?? 'NOT REPORTED'}</div></div>
+                <Database size={12} className="text-cyan-300" /><div><div className="text-xs tracking-widest text-slate-600">EVIDENCE</div><div className="font-mono text-xs text-slate-300">{telemetry.evidence ?? 'NOT REPORTED'}</div></div>
               </div>
               <div className="hidden xl:flex items-center gap-2 rounded-lg border border-slate-700/70 bg-slate-950/60 px-2.5 py-1.5">
-                <ShieldCheck size={12} className="text-cyan-300" /><div><div className="text-[8px] tracking-widest text-slate-600">SAFETY</div><div className="font-mono text-[9px] text-slate-300">{telemetry.safety ?? 'NOT ASSESSED'}</div></div>
+                <ShieldCheck size={12} className="text-cyan-300" /><div><div className="text-xs tracking-widest text-slate-600">SAFETY</div><div className="font-mono text-xs text-slate-300">{telemetry.safety ?? 'NOT ASSESSED'}</div></div>
               </div>
-              <button onClick={() => setShowDraw((v) => !v)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-cyan-300/30 hover:text-cyan-200">
+              <button onClick={() => setShowDraw((v) => !v)} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 px-3 text-sm font-medium text-slate-200 hover:border-cyan-300/30 hover:text-cyan-100">
                 <MapPin size={12} /> {showDraw ? 'Hide Map' : 'Draw Geofence'}
               </button>
             </div>
@@ -421,18 +516,158 @@ export default function Copilot() {
               ['FALLBACK', telemetry.provider_fallback_available ? 'READY' : 'CHECK']
             ].map(([k, v]) => (
               <div key={k} className="px-3 py-2 border-r border-cyan-400/10 last:border-0">
-                <div className="text-[8px] tracking-[0.16em] text-slate-600">{k}</div>
-                <div className="font-mono text-[10px] text-slate-200 mt-0.5">{v}</div>
+                <div className="text-xs tracking-[0.16em] text-slate-600">{k}</div>
+                <div className="font-mono text-xs text-slate-200 mt-0.5">{v}</div>
               </div>
             ))}
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4 bg-[radial-gradient(circle_at_70%_15%,rgba(34,211,238,.035),transparent_32%)]">
-          <div className="flex items-center gap-2 rounded-xl border border-cyan-400/10 bg-cyan-300/[0.025] px-3 py-2 text-[9px] uppercase tracking-[0.16em] text-slate-500">
+          <div className="flex items-center gap-2 rounded-xl border border-cyan-400/10 bg-cyan-300/[0.025] px-3 py-2 text-xs uppercase tracking-[0.16em] text-slate-500">
             <Radar size={12} className="text-cyan-300" /> COPILOT RESPONSE STATUS <span className={`ml-auto font-mono ${responseDotClass.replace('bg-', 'text-')}`}>● {responseStatus.replaceAll('_', ' ')}</span>
           </div>
+
+          <section className="rounded-xl border border-slate-700/70 bg-slate-950/60 p-3" aria-labelledby="copilot-signals-heading">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="copilot-signals-heading" className="text-sm font-semibold text-slate-100">Detected operational signals</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">Active speed, route-deviation and geofence alerts surfaced by the AI anomaly endpoint. Treat them as signals for review, not confirmed incidents.</p>
+              </div>
+              <span className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">
+                {anomaliesQuery.data?.length ?? '—'} signals
+              </span>
+            </div>
+            {anomaliesQuery.isLoading && <p className="mt-3 text-sm text-slate-400" role="status">Loading detected signals…</p>}
+            {anomaliesQuery.isError && <p className="mt-3 text-sm text-amber-200" role="status">The anomaly feed is currently unavailable. Copilot chat remains available; retry or refresh the signal view later.</p>}
+            {!anomaliesQuery.isLoading && !anomaliesQuery.isError && (anomaliesQuery.data?.length ?? 0) === 0 && (
+              <p className="mt-3 text-sm text-slate-400">The anomaly service returned no current signals.</p>
+            )}
+            {(anomaliesQuery.data?.length ?? 0) > 0 && (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {anomaliesQuery.data!.slice(0, 8).map((anomaly) => (
+                  <article key={anomaly.id} className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/80 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="min-w-0 text-sm font-semibold leading-snug text-slate-100">{anomaly.title}</h3>
+                      <span className="shrink-0 rounded-md border border-slate-700 px-2 py-1 text-xs font-semibold text-slate-300">{anomaly.severity}</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                      {anomaly.type}{anomaly.registration ? ` · ${anomaly.registration}` : ''}
+                    </p>
+                    <time className="mt-2 block text-xs text-slate-500" dateTime={anomaly.created_at}>
+                      {new Date(anomaly.created_at).toLocaleString()}
+                    </time>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
           {messages.map((m) => <ChatBubble key={m.id} message={m} />)}
+
+          {lastActionOutcome && (
+            (lastActionOutcome.task || lastActionOutcome.pending_actions?.length || lastActionOutcome.action_receipt || lastActionOutcome.created?.length) ? (
+              <section className="mx-auto w-full max-w-3xl rounded-xl border border-slate-700/70 bg-slate-950/70 p-4" aria-label="Operational action result">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-100">
+                      {lastActionOutcome.pending_actions?.length
+                        ? 'Awaiting operator confirmation'
+                        : lastActionOutcome.task?.completed === true
+                          ? 'Operational action completed'
+                          : 'Operational action not completed'}
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {lastActionOutcome.source || 'dispatch'}
+                      {lastActionOutcome.request_id ? ` · Request ${lastActionOutcome.request_id}` : ''}
+                    </p>
+                  </div>
+                  <span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${lastActionOutcome.pending_actions?.length ? 'border-amber-500/30 text-amber-200' : lastActionOutcome.task?.completed === true ? 'border-emerald-500/30 text-emerald-200' : 'border-slate-700 text-slate-300'}`}>
+                    {lastActionOutcome.pending_actions?.length ? 'APPROVAL REQUIRED' : lastActionOutcome.task?.completed === true ? 'SERVER CONFIRMED' : 'NOT CONFIRMED'}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-slate-400">
+                  No operation is reported as completed unless the dispatch result explicitly confirms completion. A returned artifact or generated plan alone is not proof of execution.
+                </p>
+                {lastActionOutcome.action_receipt && (
+                  <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900/80 p-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Durable action receipt</h3>
+                    <p className="mt-2 break-all font-mono text-xs text-slate-200">{lastActionOutcome.action_receipt.id || 'Receipt identifier unavailable'}</p>
+                    <p className="mt-1 text-xs text-slate-400">Status: {lastActionOutcome.action_receipt.status || 'not supplied by dispatch'}</p>
+                  </div>
+                )}
+              </section>
+            ) : null
+          )}
+
+          {agentFindings.length > 0 && (
+            <section className="mx-auto w-full max-w-3xl rounded-xl border border-slate-700/70 bg-slate-950/70 p-4" aria-labelledby="copilot-agent-findings">
+              <h2 id="copilot-agent-findings" className="text-sm font-semibold text-slate-100">Independent agent findings</h2>
+              <div className="mt-3 space-y-3">
+                {agentFindings.map((agent) => (
+                  <div key={agent.id} className="flex flex-wrap items-start gap-3 border-b border-slate-800 pb-3 last:border-0 last:pb-0">
+                    <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${agent.status === 'supported' ? 'bg-emerald-400' : agent.status === 'uncertain' ? 'bg-amber-400' : 'bg-slate-500'}`} aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-200">{agent.name}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-400">{agent.finding}</p>
+                      {agent.dissent && <p className="mt-1 text-xs leading-relaxed text-amber-200">Dissent: {agent.dissent}</p>}
+                    </div>
+                    <span className="text-xs font-mono text-slate-400">{Math.round((agent.confidence || 0) * 100)}% confidence</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {createdOperations.length > 0 && (
+            <section className="mx-auto w-full max-w-3xl rounded-xl border border-slate-700/70 bg-slate-950/70 p-4" aria-labelledby="copilot-created-operations">
+              <h2 id="copilot-created-operations" className="text-sm font-semibold text-slate-100">Operational artifacts reported by dispatch</h2>
+              <p className="mt-1 text-xs text-slate-400">Review the returned identifiers and geometry details. A returned result is not a substitute for checking the destination workspace.</p>
+              <div className="mt-3 space-y-3">
+                {createdOperations.map((item, index) => (
+                  <article key={(item.geofence_id || item.risk_zone_id || item.type || 'operation') + '-' + index} className="rounded-lg border border-slate-800 bg-slate-900/80 p-3">
+                    <h3 className="text-sm font-semibold text-slate-100">{item.name || (item.type || 'Operational item').replace(/_/g, ' ')}</h3>
+                    {item.message && <p className="mt-1 text-sm leading-relaxed text-slate-300">{item.message}</p>}
+                    <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {item.geofence_id && <div><dt className="text-xs text-slate-500">Geofence ID</dt><dd className="mt-1 break-all font-mono text-xs text-slate-200">{item.geofence_id}</dd></div>}
+                      {item.risk_zone_id && <div><dt className="text-xs text-slate-500">Risk-zone ID</dt><dd className="mt-1 break-all font-mono text-xs text-slate-200">{item.risk_zone_id}</dd></div>}
+                      {item.location && <div><dt className="text-xs text-slate-500">Resolved location</dt><dd className="mt-1 text-sm text-slate-200">{item.location}</dd></div>}
+                      {item.geometry_source && <div><dt className="text-xs text-slate-500">Geometry provenance</dt><dd className="mt-1 text-sm text-slate-200">{item.geometry_source}</dd></div>}
+                      {item.source_year && <div><dt className="text-xs text-slate-500">Boundary dataset year</dt><dd className="mt-1 text-sm text-slate-200">{item.source_year}</dd></div>}
+                      {item.source_license && <div><dt className="text-xs text-slate-500">Boundary licence</dt><dd className="mt-1 text-sm text-slate-200">{item.source_license}</dd></div>}
+                      {item.source_original_vertex_count != null && <div><dt className="text-xs text-slate-500">Source boundary vertices</dt><dd className="mt-1 text-sm text-slate-200">{item.source_original_vertex_count}</dd></div>}
+                      {item.source_simplification_tolerance_m != null && <div><dt className="text-xs text-slate-500">Simplification error budget</dt><dd className="mt-1 text-sm text-slate-200">≤ {item.source_simplification_tolerance_m} m</dd></div>}
+                      {item.source_simplification_method && <div><dt className="text-xs text-slate-500">Simplification method</dt><dd className="mt-1 text-sm text-slate-200">{item.source_simplification_method}</dd></div>}
+                      {item.precision && <div><dt className="text-xs text-slate-500">Geometry status</dt><dd className="mt-1 text-sm text-slate-200">{item.precision}</dd></div>}
+                      {item.vertex_count != null && <div><dt className="text-xs text-slate-500">Vertices</dt><dd className="mt-1 text-sm text-slate-200">{item.vertex_count}</dd></div>}
+                      {item.radius_m != null && <div><dt className="text-xs text-slate-500">Radius</dt><dd className="mt-1 text-sm text-slate-200">{item.radius_m} m</dd></div>}
+                      {(item.buffer_m != null) && <div><dt className="text-xs text-slate-500">Corridor buffer</dt><dd className="mt-1 text-sm text-slate-200">{item.buffer_m} m</dd></div>}
+                      {item.route_provider && <div><dt className="text-xs text-slate-500">Route provider</dt><dd className="mt-1 text-sm text-slate-200">{item.route_provider}</dd></div>}
+                      {item.path_points != null && <div><dt className="text-xs text-slate-500">Path points</dt><dd className="mt-1 text-sm text-slate-200">{item.path_points}</dd></div>}
+                      {(item.route_distance_km != null || item.road_distance_km != null) && <div><dt className="text-xs text-slate-500">Route distance</dt><dd className="mt-1 text-sm text-slate-200">{item.route_distance_km ?? item.road_distance_km} km</dd></div>}
+                      {item.geometry_verification && <div><dt className="text-xs text-slate-500">Geometry verification</dt><dd className="mt-1 text-sm text-slate-200">{item.geometry_verification.persisted ? 'Persisted' : 'Verification reported'}{item.geometry_verification.persisted_vertices != null ? ` · ${item.geometry_verification.persisted_vertices} vertices` : ''}{item.geometry_verification.persisted_path_points != null ? ` · ${item.geometry_verification.persisted_path_points} path points` : ''}{item.geometry_verification.start_drift_m != null ? ` · start drift ${item.geometry_verification.start_drift_m} m` : ''}{item.geometry_verification.end_drift_m != null ? ` · end drift ${item.geometry_verification.end_drift_m} m` : ''}</dd></div>}
+                      {item.fallback_used && <div><dt className="text-xs text-amber-200">Precision warning</dt><dd className="mt-1 text-sm text-amber-100">Fallback geometry used. Review before operational use.</dd></div>}
+                    </dl>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {feedbackDecisionId && (
+            <section className="mx-auto w-full max-w-3xl rounded-xl border border-slate-700/70 bg-slate-950/70 p-4" aria-labelledby="copilot-feedback-heading">
+              <h2 id="copilot-feedback-heading" className="text-sm font-semibold text-slate-100">Decision outcome feedback</h2>
+              <p className="mt-1 text-xs text-slate-400">Record whether the returned decision was useful. Feedback is sent against this decision ID.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {['correct', 'partially_correct', 'incorrect', 'superseded', 'unknown'].map((outcome) => (
+                  <button key={outcome} type="button" disabled={feedbackBusy || Boolean(feedbackSent && feedbackSent !== 'not_recorded')} onClick={() => void submitDecisionFeedback(outcome)} className="min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-200 hover:border-cyan-300/40 disabled:cursor-not-allowed disabled:opacity-50">
+                    {outcome.replaceAll('_', ' ')}
+                  </button>
+                ))}
+              </div>
+              {feedbackSent && <p className="mt-2 text-sm text-slate-300" role="status">{feedbackSent === 'not_recorded' ? 'Feedback could not be recorded. No success is claimed.' : `Feedback recorded: ${feedbackSent.replaceAll('_', ' ')}.`}</p>}
+            </section>
+          )}
           {pendingActions.map((action) => (
             <section key={action.action_id} className="mx-auto w-full max-w-2xl rounded-2xl border border-amber-400/35 bg-amber-950/25 p-4 shadow-lg shadow-black/20" aria-label="Action approval required">
               <div className="flex items-start gap-3">
@@ -442,7 +677,7 @@ export default function Copilot() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-sm font-extrabold text-amber-50">Approval required</h2>
-                    <span className="rounded-md border border-amber-300/25 bg-amber-300/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">{action.risk_level} risk</span>
+                    <span className="rounded-md border border-amber-300/25 bg-amber-300/10 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-amber-200">{action.risk_level} risk</span>
                   </div>
                   <p className="mt-1 text-sm font-bold text-white">{action.title}</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-amber-50/80">{action.summary}</p>
@@ -463,7 +698,7 @@ export default function Copilot() {
               <div className="grid h-8 w-8 place-items-center rounded-lg border border-cyan-300/20 bg-cyan-300/5"><Loader2 size={14} className="animate-spin text-cyan-200" /></div>
               <div className="rounded-xl border border-cyan-300/10 bg-slate-900 px-4 py-3 flex items-center gap-2">
                 <Sparkles size={12} className="text-cyan-300" />
-                <span className="text-[10px] uppercase tracking-widest text-slate-500">Reconciling operational evidence</span>
+                <span className="text-xs uppercase tracking-widest text-slate-500">Reconciling operational evidence</span>
               </div>
             </div>
           )}
@@ -472,7 +707,7 @@ export default function Copilot() {
               {SUGGESTIONS.map((s) => (
                 <button key={s} onClick={() => setInput(s)} className="group flex items-center justify-between text-left px-4 py-3 bg-slate-900/70 hover:bg-cyan-300/[0.04] border border-slate-800 hover:border-cyan-300/20 rounded-xl text-sm text-slate-300 transition-colors">
                   <span>
-                    <span className="block text-[8px] uppercase tracking-widest text-slate-600">COPILOT QUERY</span>
+                    <span className="block text-xs uppercase tracking-widest text-slate-600">COPILOT QUERY</span>
                     {s}
                   </span>
                   <ChevronRight size={14} className="text-slate-700 group-hover:text-cyan-300" />
@@ -485,8 +720,8 @@ export default function Copilot() {
 
         <div className="border-t border-cyan-400/10 px-4 py-3 shrink-0 bg-[#050811]/95">
           <div className="flex gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2">
-            <textarea className="flex-1 bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-300/30 resize-none" placeholder="Ask, investigate or instruct: fleet, convoys, routes, security, incidents, shipments, maintenance, spatial context or geofences…" rows={1} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} disabled={isLoading} />
-            <button onClick={handleSend} disabled={!input.trim() || isLoading} className="p-2.5 rounded-xl border border-cyan-300/30 bg-cyan-300/10 text-cyan-100 hover:bg-cyan-300/20 disabled:opacity-30" aria-label="Send">
+            <textarea aria-label="Message Sonalit Copilot" className="min-h-11 flex-1 bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-300/30 resize-none" placeholder="Ask, investigate or instruct: fleet, convoys, routes, security, incidents, shipments, maintenance, spatial context or geofences…" rows={1} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} disabled={isLoading} />
+            <button onClick={handleSend} disabled={!input.trim() || isLoading} className="min-h-11 min-w-11 rounded-xl border border-cyan-300/30 bg-cyan-300/10 p-2.5 text-cyan-100 hover:bg-cyan-300/20 disabled:opacity-30" aria-label="Send">
               {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
             </button>
           </div>

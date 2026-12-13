@@ -165,6 +165,321 @@ html[data-theme] #root {
   color: var(--d-t1) !important;
 }
 
+/* ── Communications Centre legacy-surface bridge ────────────────────────
+   These literal Tailwind surfaces are confined to the Communications
+   workspace. Map them to semantic tokens without remapping severity colours.
+ */
+:root[data-theme] .sonalit-communications-workspace {
+  color: var(--son-theme-text);
+  background: var(--son-theme-bg) !important;
+}
+:root[data-theme] .sonalit-communications-workspace [class~="bg-[#05080d]"] {
+  background-color: var(--son-theme-bg) !important;
+}
+:root[data-theme] .sonalit-communications-workspace :is(
+  [class~="bg-[#070b11]/95"],
+  [class~="bg-[#080d14]/95"],
+  [class~="bg-[#0b1018]/95"]
+) {
+  background-color: color-mix(in srgb, var(--son-theme-surface) 94%, transparent) !important;
+}
+:root[data-theme] .sonalit-communications-workspace :is(
+  [class~="bg-[#090d14]"],
+  [class~="bg-[#0a0f17]"],
+  [class~="bg-[#0b1018]"]
+) {
+  background-color: var(--son-theme-surface) !important;
+}
+:root[data-theme] .sonalit-communications-workspace :is(
+  [class~="bg-[#0c121b]"],
+  [class~="bg-[#080d14]"]
+) {
+  background-color: var(--son-theme-surface-2) !important;
+}
+:root[data-theme] .sonalit-communications-workspace :where(button, input, select, textarea, [role="tabpanel"]):focus-visible {
+  outline: 2px solid var(--son-theme-accent);
+  outline-offset: 2px;
+}
+
+:root[data-theme] .sonalit-communications-workspace :where(button, input:not([type="checkbox"]), select, textarea) {
+  min-height: 44px;
+}
+
+:root[data-theme] .sonalit-communications-workspace :where(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+}
+
+/* ── Orbit / Meridian workspace palette bridge ───────────────────────────
+   The launcher and Orbit home share the canonical six-theme colour semantics.
+   Status tones remain danger / warning / positive rather than decorative hues.
+ */
+:root[data-theme] .meridian {
+  --m-void: var(--son-theme-bg);
+  --m-s1: var(--son-theme-surface);
+  --m-s2: var(--son-theme-surface-2);
+  --m-s3: color-mix(in srgb, var(--son-theme-surface-2) 70%, var(--son-theme-bg));
+  --m-rim: var(--son-theme-border);
+  --m-rim2: color-mix(in srgb, var(--son-theme-border) 72%, var(--son-theme-muted));
+  --m-chalk: var(--son-theme-text);
+  --m-chalk2: color-mix(in srgb, var(--son-theme-text) 76%, var(--son-theme-muted));
+  --m-chalk3: var(--son-theme-muted);
+  --m-chalk4: color-mix(in srgb, var(--son-theme-muted) 60%, var(--son-theme-bg));
+  --m-crimson: var(--son-theme-danger);
+  --m-crimson-std: color-mix(in srgb, var(--son-theme-danger) 50%, transparent);
+  --m-crimson-dim: color-mix(in srgb, var(--son-theme-danger) 12%, transparent);
+  --m-teal: var(--son-theme-positive);
+  --m-teal-std: color-mix(in srgb, var(--son-theme-positive) 50%, transparent);
+  --m-teal-dim: color-mix(in srgb, var(--son-theme-positive) 12%, transparent);
+  --m-amber: var(--son-theme-warning);
+  --m-amber-std: color-mix(in srgb, var(--son-theme-warning) 52%, transparent);
+  --m-amber-dim: color-mix(in srgb, var(--son-theme-warning) 12%, transparent);
+  --o-void: var(--son-theme-bg);
+  --o-glass: color-mix(in srgb, var(--son-theme-surface) 78%, transparent);
+  --o-glass2: color-mix(in srgb, var(--son-theme-surface-2) 92%, transparent);
+  --o-rim: var(--son-theme-border);
+  --o-rim2: color-mix(in srgb, var(--son-theme-border) 72%, var(--son-theme-muted));
+  --o-amber: var(--son-theme-warning);
+  --o-cyan: var(--son-theme-accent);
+  --o-red: var(--son-theme-danger);
+  --o-green: var(--son-theme-positive);
+  --o-violet: var(--son-theme-accent-2);
+  --o-t1: var(--son-theme-text);
+  --o-t2: var(--son-theme-muted);
+  --o-t3: color-mix(in srgb, var(--son-theme-muted) 68%, var(--son-theme-bg));
+  color: var(--son-theme-text);
+  background: var(--son-theme-bg);
+}
+
+/* ── Intel Hub: bind every workspace palette to the selected theme ────────
+   The historical Intel Hub visual layers introduced several parallel token
+   families. This final boundary makes those families aliases of the one
+   semantic theme contract instead of allowing each visual layer to define a
+   competing palette. Semantic severity remains danger/warning/positive. */
+:root[data-theme] .sonalit-intelligence-workspace {
+  --icw-void: var(--son-theme-bg);
+  --icw-surface: var(--son-theme-surface);
+  --icw-surface-raised: var(--son-theme-surface-2);
+  --icw-surface-soft: color-mix(in srgb, var(--son-theme-surface) 74%, var(--son-theme-bg));
+  --icw-line: var(--son-theme-border);
+  --icw-line-strong: color-mix(in srgb, var(--son-theme-accent) 42%, var(--son-theme-border));
+  --icw-text: var(--son-theme-text);
+  --icw-muted: var(--son-theme-muted);
+  --icw-dim: color-mix(in srgb, var(--son-theme-muted) 68%, var(--son-theme-bg));
+  --icw-cyan: var(--son-theme-accent);
+  --icw-blue: var(--son-theme-accent-2);
+  --icw-violet: var(--son-theme-accent);
+  --icw-green: var(--son-theme-positive);
+  --icw-amber: var(--son-theme-warning);
+  --icw-red: var(--son-theme-danger);
+  --intel-cyan: var(--son-theme-accent);
+  --intel-teal: var(--son-theme-accent-2);
+  --intel-blue: var(--son-theme-accent-2);
+  --intel-violet: var(--son-theme-accent);
+  --intel-green: var(--son-theme-positive);
+  --intel-amber: var(--son-theme-warning);
+  --intel-red: var(--son-theme-danger);
+  --intel-crystal-ink: var(--son-theme-bg);
+  --intel-crystal-panel: var(--son-theme-surface);
+  --intel-crystal-raised: var(--son-theme-surface-2);
+  --intel-crystal-text: var(--son-theme-text);
+  --intel-crystal-copy: color-mix(in srgb, var(--son-theme-text) 84%, var(--son-theme-muted));
+  --intel-crystal-meta: var(--son-theme-muted);
+  --intel-crystal-kicker: var(--son-theme-accent);
+  --intel-crystal-focus: var(--son-theme-accent);
+  --intel-crystal-line: var(--son-theme-border);
+  --intel-crystal-line-strong: color-mix(in srgb, var(--son-theme-accent) 52%, var(--son-theme-border));
+  --intel-crystal-cyan: var(--son-theme-accent);
+  --intel-crystal-violet: var(--son-theme-accent-2);
+  --intel-crystal-critical: var(--son-theme-danger);
+  --intel-crystal-high: var(--son-theme-warning);
+  --intel-crystal-medium: var(--son-theme-warning);
+  --intel-crystal-low: var(--son-theme-positive);
+  color: var(--son-theme-text);
+  background: var(--son-theme-bg);
+  font-family: var(--font-sans, Inter, "IBM Plex Sans", "Segoe UI", sans-serif);
+}
+
+:root[data-theme] .sonalit-intelligence-workspace .icw-nav-item:focus-visible,
+:root[data-theme] .sonalit-intelligence-workspace .icw-mobile-nav button:focus-visible {
+  outline: 3px solid var(--son-theme-accent) !important;
+  outline-offset: 3px;
+}
+
+:root[data-theme] .sonalit-intelligence-workspace .icw-nav-item[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--son-theme-accent) 52%, var(--son-theme-border));
+  background: color-mix(in srgb, var(--son-theme-accent) 10%, var(--son-theme-surface));
+  box-shadow: inset 3px 0 var(--son-theme-accent);
+}
+
+/* Intel Hub mobile legibility: historical feature layers used 6–11px labels.
+   Keep operational copy readable at phone scale while retaining large headings. */
+:root[data-theme] .sonalit-intelligence-workspace :where(
+  small,
+  .icw-brand-copy small,
+  .icw-brand-copy span,
+  .icw-nav-group-label,
+  .icw-nav-copy small,
+  .icw-nav-index,
+  .icw-rail-foot span,
+  .icw-topbar-title > span,
+  .icw-secure-tag,
+  .icw-clock-tag,
+  .icw-mobile-nav button span,
+  .icv-eyebrow,
+  .icv-access-tag,
+  .icv-control-group > span,
+  .icv-clear-scope,
+  .icv-map-readout small,
+  .icv-map-footer,
+  .icv-warning-row > b,
+  .icv-country-row > small,
+  .icv-event-meta b,
+  .icv-event-meta small,
+  .icv-drawer-fields small,
+  .icd-eyebrow,
+  .icd-kicker,
+  .icd-top p,
+  .icd-top-readout,
+  .icd-theatre label > span,
+  .icd-theatre select,
+  .icd-query input,
+  .icd-query kbd,
+  .icd-nav button span,
+  .icd-nav button b,
+  .icd-filterbar,
+  .icd-filterbar select,
+  .scope-chip,
+  .icd-hero p,
+  .icd-hero-pills span,
+  .icd-orbit small,
+  .icd-kpi span,
+  .icd-kpi small,
+  .icd-panel > header span,
+  .icd-panel > header small,
+  .icd-row .index,
+  .icd-row > div span,
+  .icd-row aside,
+  .icd-sev,
+  .icd-empty b,
+  .icd-empty span,
+  .icd-viewhead p,
+  .icd-viewhead > strong,
+  .icd-map-overlay span,
+  .icd-map-overlay small,
+  .icd-country > div span,
+  .icd-country small,
+  .icd-country em,
+  .icd-drawer header span,
+  .icd-drawer-meta > span,
+  .icd-evidence > b,
+  .icd-field-grid small,
+  .icd-open,
+  .icd-drawer footer,
+  .icd-fabric-banner-main > span,
+  .icd-fabric-banner-main > small,
+  .icd-fabric-banner-metrics > span,
+  .ia-head p,
+  .ia-head-posture,
+  .ia-control-deck button,
+  .ia-metrics small,
+  .ia-metrics span,
+  .ia-feed-head > span,
+  .ia-alert-top b,
+  .ia-alert-top em,
+  .ia-alert p,
+  .ia-unverified,
+  .ia-meta,
+  .ia-side p,
+  .ia-empty b,
+  .ia-empty span,
+  .ia-posture-grid span,
+  .ia-drawer .field small,
+  .ia-drawer .field span,
+  .in-live,
+  .in-card-top,
+  .in-card-meta,
+  .in-card-foot,
+  .in-event small,
+  .in-event span,
+  .in-feed-state b,
+  .in-feed-state span,
+  .in-principle span,
+  .in-system-line,
+  .ics-eyebrow,
+  .ics-run-button,
+  .ics-notice,
+  .ics-service-error,
+  .ics-quality-strip span,
+  .ics-register-tools label,
+  .ics-source-type,
+  .ics-footnote,
+  .ics-detail-grid small,
+  .ics-policy-note,
+  .ics-run-error,
+  .ipd-head > div:first-child > span,
+  .ipd-coverage span,
+  .ipd-coverage small,
+  .ipd-controls label,
+  .ipd-controls select,
+  .ipd-top span,
+  .ipd-top em,
+  .ipd-meta,
+  .ipd-empty b,
+  .ipd-empty span,
+  .ipd-modal header span,
+  .ipd-summary small,
+  .ipd-sections small,
+  .ipd-headline-meta span,
+  .ipd-signal-row small,
+  .ipd-signal-row span,
+  .ipd-card-actions,
+  .ipd-card-actions button,
+  .ipd-command-grid small,
+  .ipd-incidents-head small,
+  .ipd-incidents-head > span,
+  .ipd-incident > div span,
+  .ipd-incident footer,
+  .ipd-handling-head small,
+  .ipd-handling-head > span,
+  .ipd-handling-fields label,
+  .ipd-handling-fields select,
+  .ipd-handling-fields textarea,
+  .ipd-handling-fields button,
+  .ipd-handling-notice,
+  .ipd-handling-caution,
+  .ipd-template-open,
+  .ipd-template-use
+) {
+  font-size: max(14px, .875rem) !important;
+  line-height: 1.35;
+  letter-spacing: normal;
+}
+
+:root[data-theme] .sonalit-intelligence-workspace :where(
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="tab"]
+) {
+  min-height: 44px;
+}
+
+:root[data-theme] .sonalit-intelligence-workspace :where(
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="tab"]
+):focus-visible {
+  outline: 3px solid var(--son-theme-accent) !important;
+  outline-offset: 3px;
+}
+
 /* Intelligence: structural surfaces for modules whose original CSS had no
    reusable local variables. Text/status colour semantics remain separate. */
 :root[data-theme] :where(

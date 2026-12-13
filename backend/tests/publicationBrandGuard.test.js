@@ -10,7 +10,7 @@ describe('publication brand guard',()=>{
     const tokenRe=new RegExp('\\b'+token+'\\b','i');
     const surfaces=[
       'apps/web/src/pages/IntelligencePublicationDesk.tsx',
-      'apps/web/src/pages/IntelligenceCentreSynthesis.tsx',
+      'apps/web/src/pages/IntelligenceCentre.jsx',
       'backend/src/services/intelligencePublicationPdf.js',
       'backend/src/utils/intelligencePublicationBuilder.js'
     ];

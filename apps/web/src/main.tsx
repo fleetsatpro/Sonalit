@@ -14,8 +14,6 @@ import './styles/intelligence-centre-workspace.css';
 // rather than in the marketing components because scripts/prerender.tsx has to
 // import that component tree outside Vite, where a CSS import would throw.
 import './styles/marketing.css';
-// Final cascade boundary: keeps every application module on the selected theme.
-import './styles/theme-coverage.css';
 // Dedicated executive-mobility art direction; all rules are SJM-scoped.
 import './styles/sjm-visual-system.css';
 // The aerospace-grade public homepage redesign is scoped to .sonalit-public.
@@ -26,6 +24,8 @@ import './styles/intelligence-centre-craft.css';
 // Final Intel Hub clarity layer: high contrast, readable metadata and crystalline glass surfaces.
 import './styles/intelligence-centre-clarity.css';
 import './styles/sonalit-typography-motion.css';
+// Final cascade boundary: keeps every application module on the selected theme.
+import './styles/theme-coverage.css';
 import './i18n/index.js';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

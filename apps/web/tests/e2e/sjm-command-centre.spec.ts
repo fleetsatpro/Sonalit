@@ -581,7 +581,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.setViewportSize({ width: 639, height: 844 });
     await page.getByRole('button', { name: 'Open apps' }).click();
     await page.getByRole('button', { name: /Protective Mobility/ }).click();
-    await page.getByRole('button', { name: 'Field Operations', exact: true }).click();
+    await page.getByRole('button', { name: /^Field Operations/ }).click();
     await expect(page).toHaveURL(/\/sjm\/field$/);
   });
 

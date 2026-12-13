@@ -106,7 +106,7 @@ function LiveClock() {
         {t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
       </p>
       <p style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 8, color: C.muted, letterSpacing: '0.2em', marginTop: 2 }}>
-        {t.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} · UTC
+        {t.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} · LOCAL
       </p>
     </div>
   );
@@ -114,22 +114,28 @@ function LiveClock() {
 
 // ─── SystemBadge ─────────────────────────────────────────────────────────────
 function SystemBadge({ alerts }) {
-  const critical = alerts?.filter(a => a.severity === 'critical' && !a.resolved_at).length || 0;
-  if (critical > 0) {
+  if (!Array.isArray(alerts)) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', background: 'rgba(255,59,92,0.08)', border: `1px solid rgba(255,59,92,0.25)`, borderRadius: 4 }}>
-        <div style={{ width: 6, height: 6, borderRadius: '50%', background: C.danger, animation: 'pulse 2s infinite' }} />
-        <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, fontWeight: 700, color: C.danger, letterSpacing: '0.2em' }}>
-          {critical} CRITICAL
+      <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '6px 10px', background: 'rgba(127,139,156,0.08)', border: '1px solid rgba(127,139,156,0.18)', borderRadius: 4 }}>
+        <span style={{ width: 7, height: 7, borderRadius: '50%', background: C.muted, flexShrink: 0 }} />
+        <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 12, fontWeight: 650, color: C.muted, letterSpacing: '0.04em' }}>
+          ALERT DATA UNAVAILABLE
         </span>
       </div>
     );
   }
+
+  const critical = alerts.filter(a => a.severity === 'critical' && !a.resolved_at).length;
+  const label = critical > 0
+    ? `${critical} CRITICAL ALERT${critical === 1 ? '' : 'S'}`
+    : 'NO CRITICAL ALERTS IN LOADED LIST';
+  const color = critical > 0 ? C.danger : C.muted;
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', background: 'rgba(0,229,160,0.07)', border: `1px solid rgba(0,229,160,0.18)`, borderRadius: 4 }}>
-      <div style={{ width: 6, height: 6, borderRadius: '50%', background: C.success, animation: 'pulse 2s infinite' }} />
-      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, fontWeight: 700, color: C.success, letterSpacing: '0.2em' }}>
-        ALL SYSTEMS NOMINAL
+    <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '6px 10px', background: 'rgba(127,139,156,0.08)', border: '1px solid rgba(127,139,156,0.18)', borderRadius: 4 }}>
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
+      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 12, fontWeight: 650, color, letterSpacing: '0.04em' }}>
+        {label}
       </span>
     </div>
   );
@@ -137,26 +143,104 @@ function SystemBadge({ alerts }) {
 
 // ─── SessionIndicator ────────────────────────────────────────────────────────
 function SessionIndicator() {
+  const [apiState, setApiState] = useState(() => navigator.onLine ? 'checking' : 'offline');
   const [latency, setLatency] = useState(null);
+
   useEffect(() => {
+    let active = true;
+    let controller = null;
+    let timeoutId = null;
+
     const measure = async () => {
-      const t0 = performance.now();
-      try {
-        await fetch('/api/ping', { method: 'HEAD', cache: 'no-store' });
-      } catch {
-        // ignore fetch errors — latency stays null
+      if (!navigator.onLine) {
+        if (active) {
+          setApiState('offline');
+          setLatency(null);
+        }
+        return;
       }
-      setLatency(Math.round(performance.now() - t0));
+
+      controller?.abort();
+      controller = new AbortController();
+      const startedAt = performance.now();
+      timeoutId = window.setTimeout(() => controller?.abort(), 8000);
+
+      try {
+        const response = await fetch('/health', {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`Health check returned HTTP ${response.status}`);
+
+        const health = await response.json();
+        if (!health || typeof health !== 'object' || typeof health.status !== 'string') {
+          throw new Error('Health check returned an unrecognised response');
+        }
+
+        const databaseReady = health.database === 'ok';
+        const redisReady = health.redis === 'ok';
+        const partitionsReady = health.partitions_ok === true;
+        const knownDegradation = health.status === 'error'
+          || health.status === 'degraded'
+          || health.database === 'error'
+          || health.redis === 'unreachable'
+          || health.redis === 'degraded'
+          || health.partitions_ok === false;
+        const nextState = health.status === 'ok' && databaseReady && redisReady && partitionsReady
+          ? 'ready'
+          : knownDegradation ? 'degraded' : 'partial';
+        if (active) {
+          setApiState(nextState);
+          setLatency(Math.round(performance.now() - startedAt));
+        }
+      } catch {
+        if (active) {
+          setApiState(navigator.onLine ? 'unknown' : 'offline');
+          setLatency(null);
+        }
+      } finally {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+      }
     };
-    measure();
-    const id = setInterval(measure, 30000);
-    return () => clearInterval(id);
+
+    const onOnline = () => { setApiState('checking'); void measure(); };
+    const onOffline = () => { controller?.abort(); setApiState('offline'); setLatency(null); };
+
+    void measure();
+    const intervalId = window.setInterval(() => { void measure(); }, 30000);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    return () => {
+      active = false;
+      controller?.abort();
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
+
+  const labels = {
+    checking: 'CHECKING API',
+    ready: 'API HEALTH OK',
+    degraded: 'API DEGRADED',
+    partial: 'API RESPONDING · HEALTH INCOMPLETE',
+    offline: 'NETWORK OFFLINE',
+    unknown: 'API STATUS UNKNOWN',
+  };
+  const label = labels[apiState] ?? 'API STATUS UNKNOWN';
+  const color = apiState === 'ready' ? C.success
+    : apiState === 'degraded' || apiState === 'offline' ? C.danger
+    : C.muted;
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-      <div style={{ width: 6, height: 6, borderRadius: '50%', background: C.success, boxShadow: `0 0 6px ${C.success}`, flexShrink: 0 }} />
-      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, color: C.success, letterSpacing: '0.15em' }}>
-        LIVE{latency !== null ? ` · ${latency}ms` : ''}
+    <div role="status" aria-live="polite" aria-label={`API health: ${label}`} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
+      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 12, fontWeight: 650, color, letterSpacing: '0.04em' }}>
+        {label}{apiState === 'ready' && latency !== null ? ` · ${latency}ms` : ''}
       </span>
     </div>
   );
@@ -171,8 +255,9 @@ function AlertBell({ alerts }) {
   return (
     <button
       onClick={() => navigate('/alerts')}
-      style={{ position: 'relative', padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: critical > 0 ? C.danger : C.muted, display: 'flex', alignItems: 'center' }}
+      style={{ position: 'relative', padding: 6, minWidth: 44, minHeight: 44, background: 'none', border: 'none', cursor: 'pointer', color: critical > 0 ? C.danger : C.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       title="Alerts"
+      aria-label={count > 0 ? `Alerts, ${count} unread` : 'Alerts'}
     >
       <Bell size={16} />
       {count > 0 && (
@@ -282,8 +367,8 @@ function NavItem({ item, collapsed, onClick }) {
             display: 'block',
             fontFamily: 'Space Grotesk, sans-serif',
             fontWeight: 500,
-            fontSize: 11,
-            lineHeight: 1,
+            fontSize: 14,
+            lineHeight: 1.25,
             marginBottom: 2,
             color: textColor,
             whiteSpace: 'nowrap',

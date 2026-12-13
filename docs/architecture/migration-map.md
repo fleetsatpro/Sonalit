@@ -90,8 +90,7 @@ The data layer is the most significant change: the v3 single-schema Postgres is 
 | Executive | `<ExecutivePage>` | Aggregated ClickHouse KPIs |
 | Devices | `<DevicesPage>` | CFO + guardian device inventory |
 | Guardian | `<GuardianPage>` | Device admin policy management |
-| AIDecision | `<AIDecisionPage>` | ai-service inference results |
-| Copilot | `<CopilotPage>` | Streaming LLM chat; pgvector RAG |
+| Copilot | `<CopilotPage>` | Canonical AI workspace: dispatch, approvals, evidence and decision feedback; legacy AI routes redirect here |
 | Settings | `<SettingsPage>` | Tenant config, API keys, webhooks |
 
 ---

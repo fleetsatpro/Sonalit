@@ -8,11 +8,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 describe('Surveillance Camera Wall module contract', () => {
   test('is exposed as a first-class Surveillance child route', () => {
     const router = fs.readFileSync(path.resolve(__dirname, '../router.tsx'), 'utf8')
-    const rail = fs.readFileSync(path.resolve(__dirname, '../components/layout/Rail.tsx'), 'utf8')
+    const navigation = fs.readFileSync(path.resolve(__dirname, '../lib/navigation.ts'), 'utf8')
     expect(router).toContain("path:'/surveillance/camera-wall'")
     expect(router).toContain("import('./pages/SurveillanceCameraWall.js')")
-    expect(rail).toContain("path:'/surveillance/camera-wall'")
-    expect(rail).toContain("label:'Camera Wall'")
+    expect(navigation).toContain("{ path: '/surveillance/camera-wall', art: 'nav-camera', label: 'Camera Wall' }")
   })
 
   test('module page owns its camera catalog and standalone wall surface', () => {

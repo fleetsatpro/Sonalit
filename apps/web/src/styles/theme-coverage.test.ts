@@ -37,10 +37,18 @@ describe('Sonalit theme coverage layer', () => {
     }
   });
 
-  it('loads the coverage layer after feature styles and leaves intentional overlays alone', () => {
-    expect(mainTsx.indexOf(`import './styles/theme-coverage.css';`)).toBeGreaterThan(
-      mainTsx.indexOf(`import './styles/marketing.css';`),
-    );
+  it('loads the coverage layer after every feature stylesheet and leaves intentional overlays alone', () => {
+    const coverageImport = mainTsx.indexOf(`import './styles/theme-coverage.css';`);
+    for (const featureStyle of [
+      `import './styles/marketing-v6.css';`,
+      `import './styles/intelligence-centre-premium.css';`,
+      `import './styles/intelligence-centre-signature.css';`,
+      `import './styles/intelligence-centre-craft.css';`,
+      `import './styles/intelligence-centre-clarity.css';`,
+      `import './styles/sonalit-typography-motion.css';`,
+    ]) {
+      expect(coverageImport).toBeGreaterThan(mainTsx.indexOf(featureStyle));
+    }
     expect(themeSystemCss).not.toContain('[class*="bg-black/"]');
   });
 
@@ -64,5 +72,67 @@ describe('Sonalit theme coverage layer', () => {
     expect(coverageCss).not.toContain('[class~="bg-red-600"]');
     expect(coverageCss).not.toContain('[class~="bg-green-600"]');
     expect(coverageCss).not.toContain('[class~="bg-amber-600"]');
+  });
+
+  it('keeps active Intel Hub mobile labels readable and interactive targets accessible', () => {
+    expect(coverageCss).toContain('font-size: max(14px, .875rem) !important');
+    expect(coverageCss).toContain('min-height: 44px;');
+    expect(coverageCss).toContain('.icd-row aside');
+    expect(coverageCss).toContain('.ipd-card-actions button');
+    expect(coverageCss).toContain('.ics-register-tools label');
+    expect(coverageCss).toContain(':focus-visible');
+  });
+
+  it('exposes one semantic theme-token API over the six established runtime palettes', () => {
+    for (const token of [
+      '--son-theme-bg: var(--d-void)',
+      '--son-theme-surface: var(--d-carbon)',
+      '--son-theme-surface-2: var(--d-well)',
+      '--son-theme-border: var(--d-rim2)',
+      '--son-theme-text: var(--d-t1)',
+      '--son-theme-muted: var(--d-t2)',
+      '--son-theme-accent: var(--d-sig)',
+      '--son-theme-accent-2: var(--d-orange)',
+      '--son-theme-glow: var(--d-sglow)',
+    ]) {
+      expect(themeSystemCss).toContain(token);
+    }
+    for (const token of [
+      '--icw-void: var(--son-theme-bg)',
+      '--icw-surface: var(--son-theme-surface)',
+      '--icw-text: var(--son-theme-text)',
+      '--icw-cyan: var(--son-theme-accent)',
+      '--intel-crystal-critical: var(--son-theme-danger)',
+      '--intel-crystal-high: var(--son-theme-warning)',
+      '--intel-crystal-low: var(--son-theme-positive)',
+    ]) {
+      expect(coverageCss).toContain(token);
+    }
+    for (const token of [
+      '--m-void: var(--son-theme-bg)',
+      '--m-rim: var(--son-theme-border)',
+      '--m-chalk: var(--son-theme-text)',
+      '--m-crimson: var(--son-theme-danger)',
+      '--m-amber: var(--son-theme-warning)',
+      '--m-teal: var(--son-theme-positive)',
+      '--o-void: var(--son-theme-bg)',
+    ]) {
+      expect(coverageCss).toContain(token);
+    }
+
+
+    const previewPalette = {
+      obsidian: ['#030711', '#22e8ff'],
+      arctic: ['#f7fbff', '#1677ff'],
+      graphite: ['#0a0b0d', '#d1d5db'],
+      copper: ['#100b09', '#f5c48d'],
+      signal: ['#080c07', '#d9ff69'],
+      daylight: ['#f8faf8', '#0b8f72'],
+    } as const;
+
+    for (const theme of SONALIT_THEMES) {
+      expect(theme.chrome).toBe(previewPalette[theme.id][0]);
+      expect(theme.accent).toBe(previewPalette[theme.id][1]);
+    }
   });
 });
