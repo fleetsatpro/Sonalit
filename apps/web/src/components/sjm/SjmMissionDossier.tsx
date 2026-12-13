@@ -80,7 +80,7 @@ const EMPTY_RISK={
 const LOCATION_TYPES:ReadonlyArray<[string,string]>=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
 const DOSSIER_TABS=[
   {id:'mandate' as const,label:'Task order & brief',Icon:ClipboardList},
-  {id:'threat' as const,label:'Threat & locations',Icon:ShieldAlert},
+  {id:'threat' as const,label:'Risk & locations',Icon:ShieldAlert},
   {id:'readiness' as const,label:'Vehicle readiness',Icon:Truck},
   {id:'incidents' as const,label:'Incidents & SITREPs',Icon:AlertTriangle},
   {id:'daily-report' as const,label:'Daily Task Report',Icon:FileText},
@@ -152,7 +152,17 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const dataQ=useQuery<{data:DossierResponse}>({queryKey:['sjm-mission-dossier',journeyId],queryFn:async()=>(await api.get(base)).data,enabled:Boolean(journeyId),staleTime:10000});
   const record=dataQ.data?.data;
   useEffect(()=>{
-    if(record?.latest?.dossier)setDossier(record.latest.dossier);
+    if(record?.latest?.dossier){
+      const saved=record.latest.dossier;
+      setDossier({
+        ...EMPTY,...saved,
+        threat_assessment:{
+          ...EMPTY.threat_assessment,...(saved.threat_assessment||{}),
+          risk_register:Array.isArray(saved.threat_assessment?.risk_register)
+            ?saved.threat_assessment.risk_register:[{...EMPTY_RISK}],
+        },
+      });
+    }
     setInspectionVehicle(current=>current||record?.assigned_vehicles?.[0]?.id||'');
   },[record?.latest?.id,record?.assigned_vehicles?.length]);
   useEffect(()=>{setInspectionDate(localDateValue(plannedDepartureAt,timezone));},[plannedDepartureAt,timezone]);
@@ -292,7 +302,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <div className="sjm-dossier-textlist"><h4>Assessment sources and freshness</h4>{dossier.threat_assessment.sources.map((source,index)=><div key={index} className="sjm-dossier-source-row"><input className={inputClass} aria-label="Source label" value={source.label} placeholder="Source / report reference" onChange={e=>patchThreat('sources',dossier.threat_assessment.sources.map((s,i)=>i===index?{...s,label:e.target.value}:s))} disabled={!canManage||readOnly}/><input className={inputClass} aria-label="Source URL" value={source.url} placeholder="https://…" onChange={e=>patchThreat('sources',dossier.threat_assessment.sources.map((s,i)=>i===index?{...s,url:e.target.value}:s))} disabled={!canManage||readOnly}/><input type="datetime-local" className={inputClass} aria-label="Source observation time in mission timezone" value={localDateTimeInputInTimezone(source.observed_at,timezone)} onChange={e=>patchThreat('sources',dossier.threat_assessment.sources.map((s,i)=>i===index?{...s,observed_at:localDateTimeToIsoInTimezone(e.target.value,timezone)}:s))} disabled={!canManage||readOnly}/><button type="button" onClick={()=>patchThreat('sources',dossier.threat_assessment.sources.filter((_,i)=>i!==index))} disabled={!canManage||readOnly} aria-label="Remove source"><X size={13}/></button></div>)}<button type="button" className="sjm-dossier-add" onClick={()=>patchThreat('sources',[...dossier.threat_assessment.sources,{label:'',url:'',observed_at:''}])} disabled={!canManage||readOnly}><Plus size={13}/> Add source</button></div>
       </Section>
       <Section eyebrow="06 / RISK TREATMENT" title="Risk and control register" description="Record each material hazard, who is exposed, likelihood and impact, existing controls, further treatment, a named owner and the residual rating. Ratings are assessed by an authorised person under the applicable client policy; Sonalit does not calculate or infer risk scores." icon={<ShieldCheck size={17}/>}>
-        {dossier.threat_assessment.risk_register.map((risk,index)=><div className="sjm-dossier-repeat" key={risk.reference||index}>
+        {dossier.threat_assessment.risk_register.map((risk,index)=><div className="sjm-dossier-repeat" key={index}>
           <div className="sjm-dossier-repeat__head"><strong>{risk.reference||'Risk '+(index+1)}</strong><button type="button" aria-label={'Remove '+(risk.reference||'risk')} onClick={()=>patchThreat('risk_register',dossier.threat_assessment.risk_register.filter((_,i)=>i!==index))} disabled={!canManage||readOnly}><X size={14}/></button></div>
           <div className="sjm-dossier-grid">
             <Field label="Risk reference"><input className={inputClass} value={risk.reference} onChange={e=>patchRisk(index,'reference',e.target.value.toUpperCase())} disabled={!canManage||readOnly}/></Field>
@@ -343,7 +353,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
       {canManage&&!readOnly&&<footer className="sjm-dossier-actions"><button type="button" className="sjm-dossier-primary" disabled={saveDossier.isPending} onClick={()=>saveDossier.mutate()}>Save threat & location revision</button>{savedRevision&&<button type="button" className="sjm-dossier-approve" disabled={approveDossier.isPending} onClick={()=>approveDossier.mutate()}><ShieldCheck size={14}/> Approve revision R{savedRevision.revision}</button>}</footer>}
     </div>}
     {tab==='readiness'&&<div className="sjm-dossier-content">
-      <Section eyebrow="09 / VEHICLE DUTY OF CARE" title="Vehicle and equipment inspection" description="Each assigned vehicle must be checked for the local departure date. Every line requires an explicit PASS, HOLD or NOT APPLICABLE decision." icon={<Truck size={17}/>}>
+      <Section eyebrow="09 / VEHICLE DUTY OF CARE" title="Vehicle and equipment inspection" description="Each assigned vehicle must be checked for the local departure date. Mark every check PASS or HOLD; only the conditional stretcher and issued satellite-phone checks may be N/A, with a recorded reason." icon={<Truck size={17}/>}>
         <Field label="Assigned vehicle"><select className={inputClass} value={inspectionVehicle} onChange={e=>setInspectionVehicle(e.target.value)} disabled={!canOperate||readOnly}><option value="">Select assigned vehicle…</option>{record.assigned_vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{vehicle.registration} · {[vehicle.make,vehicle.model].filter(Boolean).join(' ')}</option>)}</select></Field>
         <Field label="Inspection date (mission local date)"><input type="date" className={inputClass} value={inspectionDate} onChange={e=>setInspectionDate(e.target.value)} disabled={!canOperate||readOnly}/></Field>
         <div className="sjm-dossier-inspection-summary"><span>Current inspection verdict</span><DossierStatus value={inspectionResult}/></div>
