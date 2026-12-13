@@ -311,6 +311,14 @@ function toCsv(report) {
   if(enabled.has('route_assessment')&&report.route_assessment)rows.push(['route_assessment',report.generated_at||'',report.route_assessment.routing_provider||'Route Safety','ANALYSED',{route_status:report.route_assessment.route_status,safety_gate:report.route_assessment.safety_gate,risk_score:report.route_assessment.overall_risk_score,summary:report.route_assessment.ai_summary,risk_factors:report.route_assessment.risk_factors}]);
   if(enabled.has('operational_events'))for(const e of report.events||[])rows.push(['event',e.created_at||'',e.event_type||'',e.source||'',{summary:e.summary,detail:e.detail}]);
   if(report.report_type==='pre_trip_brief')for(const x of report.pre_trip_readiness||[])rows.push(['readiness',report.generated_at||'',x.item||'',x.status||'',x.detail||'']);
+  if(report.report_type==='daily'&&report.daily_task_report) {
+    const dtr=report.daily_task_report;
+    rows.push(['daily_task_report',dtr.report_date||'',dtr.report_reference||'','APPROVED',{day_number:dtr.day_number,revision:dtr.revision,approved_at:dtr.approved_at}]);
+    rows.push(['daily_task_update',dtr.report_date||'','Actual activities','APPROVED',{narrative:dtr.task_update}]);
+    rows.push(['daily_task_issues',dtr.report_date||'','Issues and delays','APPROVED',{narrative:dtr.issues||'None recorded.'}]);
+    rows.push(['daily_task_future_intentions',dtr.report_date||'','Future intentions','APPROVED',{narrative:dtr.future_intentions}]);
+    rows.push(['daily_task_threat_posture',dtr.report_date||'','Threat posture commentary','APPROVED',{narrative:dtr.threat_posture||'No additional commentary recorded.'}]);
+  }
   if(report.report_type==='change_notice') {
     rows.push(['change_event_register',report.generated_at||'','Recorded change activity',report.summary?.change_events_truncated?'TRUNCATED':'COMPLETE',{total:report.summary?.change_event_count??0,included:report.summary?.change_event_count_included??(report.change_events||[]).length}]);
     for(const e of report.change_events||[])rows.push(['change_event',e.created_at||'',e.event_type||'',e.source||'',{summary:e.summary,detail:e.detail}]);
@@ -631,8 +639,21 @@ function reportFocusSections(report) {
     if(enabled.has('route_assessment'))lines.push('Route Safety gate: '+(s.safety_gate||'UNAVAILABLE'));
     if(report.mission_dossier?.future_intentions)lines.push('Future intentions: '+report.mission_dossier.future_intentions);
     lines.push('Open incidents: '+(s.open_incident_count??0));
+    if(report.daily_task_report) lines.push('Approved Daily Task Report: '+report.daily_task_report.report_reference+' · Day '+report.daily_task_report.day_number+' · Revision '+report.daily_task_report.revision);
     if(enabled.has('telemetry_snapshot'))lines.push('Live device-evidence status: '+(s.telemetry_status||'UNAVAILABLE'));
-    return [...(lines.length?[{title:'Daily movement summary',body:lines.join('\n')}]:[]),...travelSections];
+    const dailySections=lines.length?[{title:'Daily movement summary',body:lines.join('\\n')}]:[];
+    if(report.daily_task_report) {
+      const dtr=report.daily_task_report;
+      dailySections.push({title:'Daily Task Report — '+dtr.report_reference,body:[
+        'Report date: '+dtr.report_date,'Day number: '+dtr.day_number,'Revision: '+dtr.revision,
+        'Approval: '+dtr.status+' · '+(dtr.approved_at||'approval time unavailable'),
+        'Task update / actual activities:',dtr.task_update,
+        'Issues / delays / exceptions:',dtr.issues||'None recorded.',
+        'Future intentions:',dtr.future_intentions,
+        'Threat posture commentary:',dtr.threat_posture||'No additional commentary recorded.',
+      ].join('\\n')});
+    }
+    return [...dailySections,...travelSections];
   }
   if(type==='sitrep') {
     const lines=[],e=report.situation?.last_event||(report.events||[])[0];
