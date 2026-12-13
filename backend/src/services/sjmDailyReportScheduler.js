@@ -44,19 +44,26 @@ async function runForOrganisation(orgId,now) {
         'WHERE j.org_id=$1 AND j.client_id=$2 AND j.deleted_at IS NULL '+
 
         'AND (j.status IN (\'approved\',\'ready_to_depart\',\'in_progress\',\'paused\',\'exception\',\'arrival_pending_verification\') '+
-        'OR (j.status=\'closed\' AND j.closed_at IS NOT NULL AND (j.closed_at AT TIME ZONE $3)::date=$4::date)) '+
-        'AND (j.started_at IS NOT NULL OR j.planned_departure_at IS NULL OR (j.planned_departure_at AT TIME ZONE $3)::date <= $4::date) '+
+        'OR (j.status=\'closed\' AND j.closed_at IS NOT NULL)) '+
         'ORDER BY j.planned_departure_at ASC NULLS LAST,j.created_at ASC',
-        [orgId,profile.client_id,timezone,reportDate],
+        [orgId,profile.client_id],
       );
       for(const journey of journeys.rows) {
         const missionComms=journey.mission_dossier?.communications_plan||{};
         const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'18:00';
         const missionTimezone=journey.timezone||timezone;
         if(!shouldGenerateForToday(now,reportLocalTime,missionTimezone)){skipped++;continue;}
-        let reportDate;
-        try { reportDate=dateInTimezone(now,missionTimezone); }
-        catch (error) { logger.warn({org_id:orgId,journey_id:journey.id,error:error.message},'SJM daily report skipped: invalid mission timezone');continue; }
+        let reportDate,plannedDate,closedDate;
+        try {
+          reportDate=dateInTimezone(now,missionTimezone);
+          plannedDate=journey.planned_departure_at?dateInTimezone(journey.planned_departure_at,missionTimezone):null;
+          closedDate=journey.closed_at?dateInTimezone(journey.closed_at,missionTimezone):null;
+        } catch (error) {
+          logger.warn({org_id:orgId,journey_id:journey.id,error:error.message},'SJM daily report skipped: invalid mission timezone');
+          continue;
+        }
+        if(journey.status==='closed' && closedDate!==reportDate){skipped++;continue;}
+        if(!journey.started_at && plannedDate && plannedDate>reportDate){skipped++;continue;}
         const snapshot=await reportSnapshot(db,orgId,journey,'daily',reportDate);
         const inserted=await db(
           'INSERT INTO sjm_reports (org_id,journey_id,report_type,report_date,schema_version,data,generated_by,generation_source) '+
@@ -69,7 +76,7 @@ async function runForOrganisation(orgId,now) {
         await db(
           'INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) '+
           'VALUES ($1,$2,NULL,\'daily_report_generated\',$3,$4,\'system\')',
-          [orgId,journey.id,'Scheduled daily journey report generated',JSON.stringify({report_id:inserted.rows[0].id,report_date:reportDate,timezone,generation_source:'scheduled'})],
+          [orgId,journey.id,'Scheduled daily journey report generated',JSON.stringify({report_id:inserted.rows[0].id,report_date:reportDate,timezone:missionTimezone,report_local_time:reportLocalTime,generation_source:'scheduled'})],
         );
         generated++;
       }
