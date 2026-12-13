@@ -153,8 +153,11 @@ function validateDossier(input) {
   if(!Array.isArray(deliverables))missing.push('Valid deliverables (each needs a name and local due time)');
   if(!THREAT_LEVELS.has(threatAssessment.level)||!threatAssessment.assessed_at||!threatAssessment.review_due_at||!threatAssessment.summary)missing.push('Current travel threat assessment');
   if(threatAssessment.assessed_at&&threatAssessment.review_due_at&&Date.parse(threatAssessment.review_due_at)<=Date.parse(threatAssessment.assessed_at))missing.push('Threat assessment review date after the assessment date');
-  if(!Array.isArray(locations))missing.push('Valid key locations');
-  if(!Array.isArray(contacts))missing.push('Valid emergency contacts');
+  if(!Array.isArray(locations)||locations.length===0)missing.push('At least one valid key location');
+  if(!Array.isArray(contacts)||contacts.length===0)missing.push('At least one valid emergency or escalation contact');
+  if(threatAssessment.assessed_at&&Date.parse(threatAssessment.assessed_at)>Date.now()+5*60*1000)missing.push('Threat assessment timestamp cannot be in the future');
+  if(profile.client_point_of_contact_email&&!email(profile.client_point_of_contact_email))missing.push('Valid client point-of-contact email');
+  if(profile.client_point_of_contact_phone&&!phone(profile.client_point_of_contact_phone))missing.push('Valid client point-of-contact phone number');
   return {
     value:{task_order:taskOrder,mission_profile:missionProfile,threat_assessment:threatAssessment,
       key_locations:locations||[],emergency_contacts:contacts||[],communications_plan:comms,future_intentions:futureIntentions},
@@ -208,9 +211,11 @@ router.get('/',asyncHandler(async(req,res)=>{
     const current=await access(db,req);
     if(!current)return null;
     const org=req.user.org_id,journeyId=current.journey.id;
-    const [latest,approved,inspections,incidents,vehicles]=await Promise.all([
+    if(!manager(req.user)&&!operationalRole(current.roles))return null;
+    const [latest,approved,revisions,inspections,incidents,vehicles]=await Promise.all([
       db('SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 1',[org,journeyId]),
       db("SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,journeyId]),
+      db("SELECT id,revision,status,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 30",[org,journeyId]),
       db('SELECT i.id,i.vehicle_id,v.registration,i.inspection_date,i.result,i.checklist,i.notes,i.checked_by,i.checked_at,u.name AS checked_by_name FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id LEFT JOIN users u ON u.id=i.checked_by WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 40',[org,journeyId]),
       db('SELECT id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at,updated_at FROM sjm_operational_incidents WHERE org_id=$1 AND journey_id=$2 ORDER BY created_at DESC LIMIT 50',[org,journeyId]),
       db("SELECT v.id,v.registration,v.make,v.model,v.color,v.type FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.removed_at IS NULL ORDER BY a.sort_order,v.registration",[org,journeyId]),
@@ -220,7 +225,7 @@ router.get('/',asyncHandler(async(req,res)=>{
       'SELECT id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id,created_at FROM sjm_incident_updates WHERE org_id=$1 AND journey_id=$2 AND incident_id=ANY($3::uuid[]) ORDER BY created_at DESC LIMIT 150',
       [org,journeyId,incidentIds],
     ): {rows:[]};
-    return {data:{latest:latest.rows[0]||null,approved:approved.rows[0]||null,
+    return {data:{latest:latest.rows[0]||null,approved:approved.rows[0]||null,revisions:revisions.rows,
       vehicle_inspections:inspections.rows,incidents:incidents.rows.map(row=>({...row,updates:updates.rows.filter(update=>update.incident_id===row.id)})),
       assigned_vehicles:vehicles.rows,mission_dossier_required:current.journey.mission_dossier_required===true,
       duty_roles:current.roles}};
@@ -239,7 +244,7 @@ router.post('/',managerOnly,asyncHandler(async(req,res)=>{
     if(!current||!manager(req.user))return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
     const next=await db('SELECT COALESCE(MAX(revision),0)+1 AS revision FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2',[org,current.journey.id]);
-    await db("UPDATE sjm_mission_dossier_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED'",[org,current.journey.id]);
+    await db("UPDATE sjm_mission_dossier_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND status IN ('APPROVED','DRAFT')",[org,current.journey.id]);
     const saved=await db(
       "INSERT INTO sjm_mission_dossier_revisions (org_id,journey_id,revision,status,dossier,created_by) VALUES ($1,$2,$3,'DRAFT',$4,$5) RETURNING id,revision,status,dossier,created_at",
       [org,current.journey.id,next.rows[0].revision,JSON.stringify(validated.value),req.user.id],
@@ -265,6 +270,8 @@ router.post('/revisions/:revisionId/approve',managerOnly,asyncHandler(async(req,
     const selected=await db("SELECT id,revision,status,dossier FROM sjm_mission_dossier_revisions WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE",[revisionId,org,current.journey.id]);
     const record=selected.rows[0];
     if(!record||record.status!=='DRAFT')return {error:'draft_not_found'};
+    const newest=await db('SELECT MAX(revision)::int AS revision FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2',[org,current.journey.id]);
+    if(Number(newest.rows[0]?.revision)!==Number(record.revision))return {error:'draft_not_latest'};
     const validated=validateDossier(record.dossier);
     const missing=[...validated.missing];
     if(validated.value.threat_assessment.review_due_at&&Date.parse(validated.value.threat_assessment.review_due_at)<=Date.now())missing.push('Threat assessment must be reviewed before its stated review date.');
@@ -279,6 +286,7 @@ router.post('/revisions/:revisionId/approve',managerOnly,asyncHandler(async(req,
   if(!outcome||outcome.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
   if(outcome.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey cannot approve a mission dossier.',409);
   if(outcome.error==='draft_not_found')return res.status(404).json({error:'draft_not_found'});
+  if(outcome.error==='draft_not_latest')return inputError(res,'draft_not_latest','Only the newest saved dossier revision can be approved.',409);
   if(outcome.error==='dossier_not_ready')return res.status(409).json({error:'dossier_not_ready',missing:outcome.missing});
   res.setHeader('Cache-Control','no-store');
   res.json({data:outcome.data});
@@ -323,7 +331,7 @@ router.post('/incidents',asyncHandler(async(req,res)=>{
     const current=await access(db,req,'FOR UPDATE');
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
-    if(!current.roles.length&&!manager(req.user))return {error:'duty_role_required'};
+    if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
     const ref='SJM-INC-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+crypto.randomBytes(2).toString('hex').toUpperCase();
     const incident=await db(
       "INSERT INTO sjm_operational_incidents (org_id,journey_id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_by) VALUES ($1,$2,$3,$4,$5,'OPEN',$6,$7,$8,$9) RETURNING id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at",
@@ -354,7 +362,7 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
     const current=await access(db,req,'FOR UPDATE');
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
-    if(!current.roles.length&&!manager(req.user))return {error:'duty_role_required'};
+    if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
     const selected=await db('SELECT id,status FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',[req.params.incidentId,req.user.org_id,current.journey.id]);
     const incident=selected.rows[0];
     if(!incident)return {error:'incident_not_found'};
