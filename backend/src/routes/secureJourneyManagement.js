@@ -32,7 +32,7 @@ const TERMINAL_STATUSES = ['closed','cancelled','aborted'];
 const STOP_TYPES = ['checkpoint','rest','refuelling','border','meeting','overnight','destination','other'];
 const SERVICE_TYPES=['airport_arrival','airport_departure','meet_and_greet','close_protection','security_escort','executive_transfer','other'];
 const FLIGHT_STATUSES=['unknown','scheduled','delayed','landed','departed','cancelled','diverted'];
-const DUTY_ROLES=['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher'];
+const DUTY_ROLES=['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher'];
 const MOBILITY_MANAGER_ROLES=new Set(['admin','dispatcher']);
 const REPORT_TYPES = ['itinerary','pre_trip_brief','daily','sitrep','change_notice','closeout','final'];
 const REPORT_TITLES = {itinerary:'Journey Itinerary',pre_trip_brief:'Pre-Trip Operational Brief',daily:'Daily Travel Report',sitrep:'Situation Report (SITREP)',change_notice:'Journey Change Notice',closeout:'Journey Closeout Report',final:'Final Journey Report',management_summary:'Secure Journey Management — Portfolio Summary'};
@@ -139,12 +139,12 @@ function eventVisibleToDuty(e,user,dutyRoles){
 function journeyForDutyViewer(journey,events,user,dutyRoles){
  const roles=new Set(Array.isArray(dutyRoles)?dutyRoles:[]),manager=isMobilityManager(user),visible={...journey};
  if(!manager){
-  const canSeePrincipal=['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher'].some(role=>roles.has(role));
-  const canSeeFlight=['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher'].some(role=>roles.has(role));
-  const canSeeMeetInstructions=['meet_greet','cpo','dispatcher'].some(role=>roles.has(role));
+  const canSeePrincipal=['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher'].some(role=>roles.has(role));
+  const canSeeFlight=['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher'].some(role=>roles.has(role));
+  const canSeeMeetInstructions=['meet_greet','cpo','business_assurance_officer','dispatcher'].some(role=>roles.has(role));
   if(!canSeePrincipal)visible.principal_reference=null;
   if(!canSeeFlight){for(const key of ['airport_code','terminal','airline','flight_number','flight_scheduled_at','flight_status','flight_status_source','flight_status_observed_at','flight_status_note'])visible[key]=null;}
-  else if(!roles.has('meet_greet')&&!roles.has('cpo')&&!roles.has('dispatcher'))visible.flight_status_note=null;
+  else if(!roles.has('meet_greet')&&!roles.has('cpo')&&!roles.has('business_assurance_officer')&&!roles.has('dispatcher'))visible.flight_status_note=null;
   if(!canSeeMeetInstructions)visible.meet_greet_instructions=null;
  }
  return {...visible,events:(events||[]).filter(e=>eventVisibleToDuty(e,user,dutyRoles))};
@@ -1320,7 +1320,7 @@ router.patch('/journeys/:id/flight-status',asyncHandler(async(req,res)=>{
   if(TERMINAL_STATUSES.includes(locked.status))return {error:'journey_terminal'};
   if(!locked.flight_number)return {error:'flight_reference_required'};
   const roles=await activeDutyRoles(db,org,j.id,req.user.id);
-  if(!isMobilityManager(req.user)&&!roles.some(r=>['cpo','meet_greet','dispatcher'].includes(r)))return {error:'journey_not_found'};
+  if(!isMobilityManager(req.user)&&!roles.some(r=>['cpo','meet_greet','business_assurance_officer','dispatcher'].includes(r)))return {error:'journey_not_found'};
   const up=await db("UPDATE sjm_journeys SET flight_status=$1,flight_status_source='operator_entered',flight_status_observed_at=NOW(),flight_status_note=$2,updated_by=$3,updated_at=NOW() WHERE id=$4 AND org_id=$5 AND deleted_at IS NULL AND status NOT IN ('closed','cancelled','aborted') RETURNING id,flight_status,flight_status_source,flight_status_observed_at",[flight,clean||null,req.user.id,j.id,org]);
   if(!up.rows.length)return {error:'journey_terminal'};
   await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'flight_status_operator_update',$4,$5,'operator')",[org,j.id,req.user.id,'Flight status entered by field operator',JSON.stringify({previous_status:locked.flight_status||'unknown',flight_status:flight,evidence_class:'OPERATOR_ENTERED_UNVERIFIED',classification:'INTERNAL_OPERATIONS',note:clean||null,source:'operator_entered'})]);
