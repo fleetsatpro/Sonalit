@@ -1,6 +1,6 @@
 'use strict';
 
-const { __test: { validateDossier, validateInspection, validateDailyTaskReport, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -191,6 +191,70 @@ describe('SJM mission dossier validation',()=>{
   });
 });
 
+
+describe('SJM incident command and acknowledgement validation',()=>{
+  const at='2026-12-13T12:00:00Z';
+
+  test('accepts a notification event with a recipient reference, channel and timestamp',()=>{
+    const result=validateIncidentCommandEvent({
+      event_type:'NOTIFICATION_SENT',recipient_role:'SOC',recipient_reference:'SOC duty desk',
+      contact_method:'PHONE',occurred_at:at,note:'SOC informed of the incident and current situation.',
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.value.event_type).toBe('NOTIFICATION_SENT');
+    expect(result.value.recipient_role).toBe('SOC');
+  });
+
+  test('requires an acknowledgement to reference a valid prior notification identifier',()=>{
+    expect(validateIncidentCommandEvent({
+      event_type:'ACKNOWLEDGEMENT_RECEIVED',related_event_id:'not-a-uuid',occurred_at:at,note:'Acknowledgement received.',
+    }).error).toBe('invalid_incident_command_event');
+    expect(validateIncidentCommandEvent({
+      event_type:'ACKNOWLEDGEMENT_RECEIVED',related_event_id:'b2b2b2b2-b2b2-42b2-82b2-b2b2b2b2b2b2',occurred_at:at,note:'SOC confirmed receipt and assumed coordination.',
+    }).value.related_event_id).toBe('b2b2b2b2-b2b2-42b2-82b2-b2b2b2b2b2b2');
+  });
+
+  test('requires an identifiable decision owner and meaningful decision record',()=>{
+    expect(validateIncidentCommandEvent({
+      event_type:'DECISION_RECORDED',decision_owner_role:'UNKNOWN',decision_owner_reference:'Team Lead',
+      decision_summary:'Move to a safe location.',occurred_at:at,note:'Decision recorded.',
+    }).error).toBe('invalid_incident_command_event');
+    expect(validateIncidentCommandEvent({
+      event_type:'DECISION_RECORDED',decision_owner_role:'TEAM_LEADER',decision_owner_reference:'Team Lead A',
+      decision_summary:'Recovery decision approved and communicated to SOC.',occurred_at:at,note:'Decision and rationale recorded.',
+    }).value.decision_owner_role).toBe('TEAM_LEADER');
+  });
+
+  test('requires a destination reference for medical evacuation events',()=>{
+    expect(validateIncidentCommandEvent({
+      event_type:'MEDICAL_DESTINATION_CONFIRMED',destination_type:'AIRSTRIP',destination_reference:'',
+      occurred_at:at,note:'Suitable evacuation point selected.',
+    }).error).toBe('invalid_incident_command_event');
+    expect(validateIncidentCommandEvent({
+      event_type:'MEDICAL_DESTINATION_CONFIRMED',destination_type:'MEDICAL_FACILITY',
+      destination_reference:'Verified primary provider',occurred_at:at,note:'Nearest suitable receiving facility confirmed with SOC Manager.',
+    }).value.destination_type).toBe('MEDICAL_FACILITY');
+    expect(validateIncidentCommandEvent({
+      event_type:'EVACUATION_ACTIVATED',destination_type:'AIR_AMBULANCE',
+      destination_reference:'Regional air ambulance provider',occurred_at:at,note:'Air ambulance coordination activated.',
+    }).value.event_type).toBe('EVACUATION_ACTIVATED');
+  });
+
+  test('rejects missing time, short note and invalid contact method',()=>{
+    expect(validateIncidentCommandEvent({
+      event_type:'NOTIFICATION_SENT',recipient_role:'SOC',recipient_reference:'SOC desk',
+      contact_method:'FAX',occurred_at:at,note:'Notification sent.',
+    }).error).toBe('invalid_incident_command_event');
+    expect(validateIncidentCommandEvent({
+      event_type:'NOTIFICATION_SENT',recipient_role:'SOC',recipient_reference:'SOC desk',
+      contact_method:'PHONE',occurred_at:'',note:'Notification sent.',
+    }).error).toBe('invalid_incident_command_event');
+    expect(validateIncidentCommandEvent({
+      event_type:'NOTIFICATION_SENT',recipient_role:'SOC',recipient_reference:'SOC desk',
+      contact_method:'PHONE',occurred_at:at,note:'No.',
+    }).error).toBe('invalid_incident_command_event');
+  });
+});
 
 describe('SJM Business Assurance Officer field duties',()=>{
   const { dutyEventAllowed, validateFieldEventInput } = require('../src/services/sjmFieldEvents');
