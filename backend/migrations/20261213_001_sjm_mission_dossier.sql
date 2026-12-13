@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS public.sjm_daily_report_revisions (
   revision INTEGER NOT NULL CHECK (revision > 0),
   day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 999),
   report_reference TEXT NOT NULL CHECK (length(trim(report_reference)) BETWEEN 3 AND 160),
+  activity_log JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(activity_log)='array'),
   task_update TEXT NOT NULL CHECK (length(trim(task_update)) BETWEEN 10 AND 5000),
   issues TEXT CHECK (issues IS NULL OR length(issues)<=3000),
   future_intentions TEXT NOT NULL CHECK (length(trim(future_intentions)) BETWEEN 10 AND 3000),
@@ -215,7 +216,8 @@ BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.org_id IS DISTINCT FROM OLD.org_id
      OR NEW.journey_id IS DISTINCT FROM OLD.journey_id OR NEW.report_date IS DISTINCT FROM OLD.report_date
      OR NEW.revision IS DISTINCT FROM OLD.revision OR NEW.day_number IS DISTINCT FROM OLD.day_number
-     OR NEW.report_reference IS DISTINCT FROM OLD.report_reference OR NEW.task_update IS DISTINCT FROM OLD.task_update
+     OR NEW.report_reference IS DISTINCT FROM OLD.report_reference OR NEW.activity_log IS DISTINCT FROM OLD.activity_log
+     OR NEW.task_update IS DISTINCT FROM OLD.task_update
      OR NEW.issues IS DISTINCT FROM OLD.issues OR NEW.future_intentions IS DISTINCT FROM OLD.future_intentions
      OR NEW.threat_posture IS DISTINCT FROM OLD.threat_posture OR NEW.author_id IS DISTINCT FROM OLD.author_id
      OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
