@@ -358,6 +358,7 @@ export function useLiveFleet() {
     dashVehiclesQ.dataUpdatedAt || 0,
     dashConvoysQ.dataUpdatedAt || 0,
   ) || null
+  const gpsLastSyncAt = gpsQ.dataUpdatedAt || null
 
   const gpsError = gpsQ.error instanceof Error ? gpsQ.error : gpsQ.error ? new Error('Primary GPS position feed unavailable') : null
   const auxiliaryError = dashVehiclesQ.error || dashConvoysQ.error
@@ -369,6 +370,7 @@ export function useLiveFleet() {
     counts,
     refresh,
     lastSyncAt,
+    gpsLastSyncAt,
     gpsError,
     auxiliaryError,
     isInitialLoading,

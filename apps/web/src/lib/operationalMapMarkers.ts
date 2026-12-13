@@ -5,6 +5,8 @@ export type OperationalMarkerState =
   | 'at_port' | 'staged';
 
 export interface OperationalMarkerOptions {
+  /** Optional renderer profile for focused map surfaces; omitted keeps the shared default. */
+  profile?: 'gps';
   kind: OperationalMarkerKind;
   identity: string;
   state: string;
@@ -57,7 +59,7 @@ function injectStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    .sml-device-marker{--sml-accent:#32d6a0;--sml-marker-size:36px;--sml-marker-label-left:45px;position:relative;display:grid;place-items:center;width:42px;height:42px;min-height:42px;max-width:42px;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:#f4f7fb;appearance:none;cursor:pointer;isolation:isolate;outline:none;-webkit-tap-highlight-color:transparent;transition:background .16s ease;white-space:normal}
+    .sml-device-marker{--sml-accent:#32d6a0;--sml-marker-size:36px;--sml-marker-label-left:45px;position:relative;display:grid;place-items:center;width:42px;height:42px;min-height:42px;max-width:42px;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:#f4f7fb;appearance:none;cursor:pointer;isolation:isolate;outline:none;-webkit-tap-highlight-color:transparent;transition:background .16s ease,opacity .16s ease;white-space:normal}
     .sml-device-marker:hover,.sml-device-marker:focus-visible,.sml-device-marker[data-selected="true"]{z-index:90}
     .sml-device-marker:focus-visible{outline:2px solid var(--sml-accent);outline-offset:3px}
     .sml-device-marker__accuracy{position:absolute;z-index:0;left:50%;top:50%;width:var(--sml-accuracy-diameter,0px);height:var(--sml-accuracy-diameter,0px);box-sizing:border-box;border:1px solid color-mix(in srgb,var(--sml-accent) 78%,white 22%);border-radius:50%;background:color-mix(in srgb,var(--sml-accent) 9%,transparent);box-shadow:0 0 0 1px rgba(3,10,18,.2);transform:translate(-50%,-50%);pointer-events:none;display:none}
@@ -66,9 +68,29 @@ function injectStyles(): void {
     .sml-device-marker[data-density="overview"] .sml-device-marker__icon-shell,.sml-device-marker[data-density="regional"] .sml-device-marker__icon-shell{border:1.5px solid rgba(245,250,255,.9);border-radius:50%;background:var(--sml-accent);box-shadow:0 0 0 2px rgba(4,10,18,.8),0 0 9px color-mix(in srgb,var(--sml-accent) 50%,transparent)}
     .sml-device-marker[data-density="overview"] .sml-device-marker__icon-shell:before,.sml-device-marker[data-density="regional"] .sml-device-marker__icon-shell:before{display:none}
     .sml-device-marker[data-density="overview"] .sml-device-marker__icon,.sml-device-marker[data-density="regional"] .sml-device-marker__icon,.sml-device-marker[data-density="overview"] .sml-device-marker__bearing,.sml-device-marker[data-density="regional"] .sml-device-marker__bearing{display:none}
+    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell{border:2px solid #f8fcff;border-radius:10px;background:linear-gradient(145deg,#193247,#06111d);box-shadow:0 0 0 3px rgba(2,8,16,.96),0 0 0 5px color-mix(in srgb,var(--sml-accent) 72%,transparent),0 6px 16px rgba(0,0,0,.72)}
+    .sml-device-marker[data-profile="gps"][data-density="overview"] .sml-device-marker__icon-shell{display:grid;border:2px solid #f8fcff;border-radius:9px;background:linear-gradient(145deg,#193247,#06111d);box-shadow:0 0 0 3px rgba(2,8,16,.96),0 0 0 5px color-mix(in srgb,var(--sml-accent) 72%,transparent),0 5px 13px rgba(0,0,0,.72)}
+    .sml-device-marker[data-profile="gps"][data-density="overview"] .sml-device-marker__icon{display:block;width:68%;height:68%}
+    .sml-device-marker[data-profile="gps"] .sml-device-marker__label{backdrop-filter:none}
+    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon{display:block;width:72%;height:72%}
+    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__bearing:not([hidden]){display:block;top:-5px;border-left-width:3px;border-right-width:3px;border-bottom-width:6px}
+    .sml-device-marker[data-density="regional"] .sml-device-marker__icon{width:68%;height:68%}
+    .sml-device-marker[data-density="regional"] .sml-device-marker__bearing{top:-5px;width:0;height:0;border-left-width:3px;border-right-width:3px;border-bottom-width:6px}
     .sml-device-marker[data-density="overview"]:not([data-state="sos"]):not([data-state="alert"]) .sml-device-marker__ring{display:none}
     .sml-device-marker[data-density="overview"] .sml-device-marker__label,.sml-device-marker[data-density="regional"] .sml-device-marker__label{opacity:0;visibility:hidden;transform:translateY(-50%) translateX(-4px)}
     .sml-device-marker[data-density="overview"]:hover .sml-device-marker__label,.sml-device-marker[data-density="overview"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-density="regional"]:hover .sml-device-marker__label,.sml-device-marker[data-density="regional"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
+
+    .sml-device-marker[data-profile="gps"] .sml-device-marker__label{opacity:0;visibility:hidden;transform:translateY(-50%) translateX(-4px)}
+    .sml-device-marker[data-profile="gps"]{width:50px;height:50px}
+    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell{border-radius:9px;box-shadow:0 3px 9px rgba(0,0,0,.55),0 0 0 2px rgba(7,17,29,.88)}
+    .sml-device-marker[data-profile="gps"][data-density="full"] .sml-device-marker__icon-shell{border:2px solid #f8fcff;border-radius:11px;box-shadow:0 0 0 3px rgba(2,8,16,.96),0 0 0 5px color-mix(in srgb,var(--sml-accent) 72%,transparent),0 8px 20px rgba(0,0,0,.76),inset 0 1px 0 rgba(255,255,255,.17)}
+    .sml-device-marker[data-profile="gps"] .sml-device-marker__ring{animation:none!important}
+    .sml-device-marker[data-profile="gps"][data-state="sos"] .sml-device-marker__ring,.sml-device-marker[data-profile="gps"][data-state="alert"] .sml-device-marker__ring{animation:none!important;opacity:.9}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{padding:6px 9px;border-radius:7px;border-color:rgba(157,190,218,.3);background:rgba(7,17,29,.96);box-shadow:0 5px 14px rgba(0,0,0,.42)}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:10px}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:8px}
+
+    .sml-device-marker[data-profile="gps"]:hover .sml-device-marker__label,.sml-device-marker[data-profile="gps"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-profile="gps"][data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
     .sml-device-marker[data-selected="true"] .sml-device-marker__icon-shell{box-shadow:0 0 0 3px rgba(255,255,255,.22),0 0 0 5px color-mix(in srgb,var(--sml-accent) 45%,transparent),0 0 18px color-mix(in srgb,var(--sml-accent) 44%,transparent)}
     .sml-device-marker__icon-shell:before{content:"";position:absolute;inset:3px;border:1px solid color-mix(in srgb,var(--sml-accent) 24%,transparent);border-radius:7px}
     .sml-device-marker__icon{position:relative;z-index:2;width:58%;height:58%;display:block;fill:#edf4fa;filter:drop-shadow(0 1px 2px rgba(0,0,0,.52))}
@@ -76,6 +98,7 @@ function injectStyles(): void {
     .sml-device-marker__bearing[hidden]{display:none}
     .sml-device-marker__ring{position:absolute;inset:-4px;border:1px solid color-mix(in srgb,var(--sml-accent) 72%,transparent);border-radius:14px;opacity:0;pointer-events:none}
     .sml-device-marker[data-state="moving"] .sml-device-marker__ring,.sml-device-marker[data-state="online"] .sml-device-marker__ring{animation:sml-device-pulse 2.8s cubic-bezier(.16,1,.3,1) infinite}
+    .sml-device-marker[data-profile="gps"][data-state="moving"] .sml-device-marker__ring,.sml-device-marker[data-profile="gps"][data-state="online"] .sml-device-marker__ring{inset:-3px;opacity:.24;animation:none}
     .sml-device-marker[data-state="sos"] .sml-device-marker__ring,.sml-device-marker[data-state="alert"] .sml-device-marker__ring{inset:-5px;border-width:2px;opacity:.7;animation:sml-device-alert .85s ease-in-out infinite}
     .sml-device-marker[data-state="offline"] .sml-device-marker__icon-shell,.sml-device-marker[data-state="stale"] .sml-device-marker__icon-shell,.sml-device-marker[data-state="unavailable"] .sml-device-marker__icon-shell{filter:saturate(.45);box-shadow:0 2px 5px rgba(0,0,0,.38);border-style:dashed}
     .sml-device-marker__label{position:absolute;z-index:4;left:var(--sml-marker-label-left);top:50%;display:flex;min-width:0;max-width:min(150px,46vw);flex-direction:column;gap:2px;padding:5px 8px 5px 9px;border:1px solid color-mix(in srgb,var(--sml-accent) 44%,rgba(255,255,255,.12));border-radius:8px;background:linear-gradient(135deg,rgba(7,15,25,.97),rgba(3,8,15,.97));box-shadow:0 4px 12px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(10px);text-align:left;pointer-events:none;opacity:1;visibility:visible;transform:translateY(-50%);transition:opacity .14s ease,transform .14s ease}
@@ -130,10 +153,12 @@ export function updateOperationalDeviceMarker(button: HTMLButtonElement, options
   const freshness = options.freshness ? operationalMarkerState(options.freshness).key : status.key;
   const heading = options.heading == null ? Number.NaN : Number(options.heading);
   button.dataset.kind = options.kind;
+  button.dataset.profile = options.profile ?? 'default';
   button.dataset.state = status.key;
   button.dataset.freshness = freshness;
   button.dataset.headingAvailable = Number.isFinite(heading) ? 'true' : 'false';
   button.dataset.selected = options.selected ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(Number(options.zoom)) && Number(options.zoom) >= 13.4 ? 'true' : 'false';
   button.dataset.accuracyMeters = Number.isFinite(Number(options.accuracyMeters)) && Number(options.accuracyMeters) >= 0 ? String(Number(options.accuracyMeters)) : '';
   button.dataset.latitude = Number.isFinite(Number(options.latitude)) ? String(Number(options.latitude)) : '';
   button.style.setProperty('--sml-accent', status.color);
@@ -153,9 +178,14 @@ export function setOperationalMarkerDensity(button: HTMLButtonElement, zoom: num
   const density = zoom < 7.2 ? 'overview' : zoom < 11.2 ? 'regional' : 'full';
   button.dataset.density = density;
   button.dataset.selected = selected ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(zoom) && zoom >= 13.4 ? 'true' : 'false';
   // At continent/country scale, show a true point, not a miniature vehicle
   // illustration whose screen footprint can imply a false location.
-  const markerSize = density === 'overview' ? (selected ? 9 : 7) : density === 'regional' ? (selected ? 13 : 10) : (selected ? 30 : 27);
+  const markerSize = density === 'overview'
+    ? button.dataset.profile === 'gps' ? (selected ? 26 : 20) : (selected ? 9 : 7)
+    : density === 'regional'
+      ? button.dataset.profile === 'gps' ? (selected ? 34 : 29) : (selected ? 13 : 10)
+      : button.dataset.profile === 'gps' ? (selected ? 44 : 38) : (selected ? 30 : 27);
   button.style.setProperty('--sml-marker-size', markerSize + 'px');
   button.style.setProperty('--sml-marker-label-left', (21 + markerSize / 2 + 6) + 'px');
   button.style.setProperty('--sml-bearing-origin', (markerSize / 2 + 7) + 'px');

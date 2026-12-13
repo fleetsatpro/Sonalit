@@ -13,6 +13,7 @@ import {
   bboxFromMap, useTrafficIncidents, useTrafficStatus,
 } from '../../../lib/trafficLayer.js'
 import type { LiveVehicle } from '../types/fleet.js'
+import { selectDetailedGpsMarkerCandidates } from '../utils/fleetViewportModel.js'
 import '../../../styles/spatial-command.css'
 
 installOpticalReconMapLibreProtocol()
@@ -23,6 +24,7 @@ import { fetchOpticalRecon, installOpticalReconMapLibreProtocol, reconStyle, typ
 
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
     sat: {
       type: 'raster',
@@ -36,16 +38,26 @@ const SATELLITE_STYLE: maplibregl.StyleSpecification = {
       tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
       maxzoom: 19,
+      attribution: '© Esri Reference Overlay',
+    },
+    transport: {
+      type: 'raster',
+      tiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© Esri, HERE, Garmin, OpenStreetMap contributors',
     },
   },
   layers: [
     { id: 'sat-layer', type: 'raster', source: 'sat' },
+    { id: 'transport-layer', type: 'raster', source: 'transport', paint: { 'raster-opacity': 0.92 } },
     { id: 'ref-layer', type: 'raster', source: 'ref' },
   ],
 }
 
 const EARTH_OBSERVATION_STYLE: maplibregl.StyleSpecification = {
   version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
     earth: {
       type: 'raster',
@@ -132,6 +144,60 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
   const dLng = (lng2 - lng1) * Math.PI / 180
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2
   return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+function hasUsableVehiclePosition(vehicle: LiveVehicle): boolean {
+  return vehicle.lat != null && vehicle.lng != null &&
+    Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng) &&
+    vehicle.lat >= -90 && vehicle.lat <= 90 &&
+    vehicle.lng >= -180 && vehicle.lng <= 180
+}
+
+export interface FleetMapSettings {
+  mapMode: 'dark' | 'satellite' | 'earth' | 'latest'
+  trafficOn: boolean
+  worldSpatialOn: boolean
+}
+
+export interface FleetMapViewportSnapshot {
+  vehicleIds: string[]
+  zoom: number
+  center: [number, number]
+  bounds: [[number, number], [number, number]]
+}
+
+function getFleetMapViewportSnapshot(map: maplibregl.Map, vehicles: LiveVehicle[]): FleetMapViewportSnapshot {
+  const bounds = map.getBounds()
+  const center = map.getCenter()
+  return {
+    vehicleIds: vehicles.filter(vehicle =>
+      hasUsableVehiclePosition(vehicle) && bounds.contains([vehicle.lng!, vehicle.lat!])
+    ).map(vehicle => vehicle.id),
+    zoom: map.getZoom(),
+    center: [center.lng, center.lat],
+    bounds: [[bounds.getWest(), bounds.getSouth()], [bounds.getEast(), bounds.getNorth()]],
+  }
+}
+
+function fitFleetMapToVehicles(map: maplibregl.Map, vehicles: LiveVehicle[], duration = 650): boolean {
+  const positioned = vehicles.filter(hasUsableVehiclePosition)
+  if (!positioned.length) return false
+  if (positioned.length === 1) {
+    const unit = positioned[0]!
+    map.flyTo({ center: [unit.lng!, unit.lat!], zoom: Math.max(10, map.getZoom()), duration })
+    return true
+  }
+  const longitudes = positioned.map(vehicle => vehicle.lng!)
+  const latitudes = positioned.map(vehicle => vehicle.lat!)
+  const west = Math.min(...longitudes), east = Math.max(...longitudes)
+  const south = Math.min(...latitudes), north = Math.max(...latitudes)
+  const longitudePad = east - west < 0.001 ? 0.001 : 0
+  const latitudePad = north - south < 0.001 ? 0.001 : 0
+  map.fitBounds(
+    [[west - longitudePad, south - latitudePad], [east + longitudePad, north + latitudePad]],
+    { padding: { top: 110, right: 110, bottom: 150, left: 110 }, maxZoom: 8.5, duration },
+  )
+  return true
 }
 
 function spatialRadiusFromMap(map: maplibregl.Map): number {
@@ -361,6 +427,7 @@ function markerOptions(v: LiveVehicle, selected: boolean, zoom: number) {
     ? 'GPS ACCURACY ±' + Math.round(v.accuracy_m) + ' M'
     : 'GPS ACCURACY NOT REPORTED';
   return {
+    profile: 'gps' as const,
     kind: isOfficer ? 'guardian' as const : 'vehicle' as const,
     identity,
     state,
@@ -373,6 +440,80 @@ function markerOptions(v: LiveVehicle, selected: boolean, zoom: number) {
     title: [identity, state.toUpperCase(), activity, 'GPS FIX ' + gpsAge + ' AGO', accuracySummary, isOfficer && heartbeatOnline ? 'HEARTBEAT ONLINE' : '', healthSummary, v.location_desc].filter(Boolean).join(' · '),
   };
 }
+function createGpsMapGlyphImage(kind: 'vehicle' | 'guardian' | 'tracker'): ImageData {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('GPS map glyph canvas is unavailable');
+
+  context.fillStyle = '#f7fbff';
+  if (kind === 'vehicle') {
+    context.beginPath();
+    context.moveTo(22, 6);
+    context.lineTo(42, 6);
+    context.quadraticCurveTo(48, 6, 49, 13);
+    context.lineTo(53, 43);
+    context.quadraticCurveTo(54, 50, 47, 52);
+    context.lineTo(17, 52);
+    context.quadraticCurveTo(10, 50, 11, 43);
+    context.lineTo(15, 13);
+    context.quadraticCurveTo(16, 6, 22, 6);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#102235';
+    context.beginPath();
+    context.moveTo(21, 13);
+    context.lineTo(43, 13);
+    context.lineTo(46, 25);
+    context.lineTo(18, 25);
+    context.closePath();
+    context.fill();
+    context.fillRect(18, 37, 28, 8);
+    context.fillStyle = '#f7fbff';
+    context.fillRect(17, 17, 4, 10);
+    context.fillRect(43, 17, 4, 10);
+    context.fillRect(17, 36, 4, 9);
+    context.fillRect(43, 36, 4, 9);
+  } else if (kind === 'guardian') {
+    context.beginPath();
+    context.arc(32, 18, 10, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(12, 55);
+    context.quadraticCurveTo(13, 36, 25, 34);
+    context.lineTo(39, 34);
+    context.quadraticCurveTo(51, 36, 52, 55);
+    context.closePath();
+    context.fill();
+  } else {
+    context.beginPath();
+    context.moveTo(32, 5);
+    context.bezierCurveTo(17, 5, 10, 16, 10, 28);
+    context.bezierCurveTo(10, 42, 32, 59, 32, 59);
+    context.bezierCurveTo(32, 59, 54, 42, 54, 28);
+    context.bezierCurveTo(54, 16, 47, 5, 32, 5);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#102235';
+    context.beginPath();
+    context.arc(32, 27, 8, 0, Math.PI * 2);
+    context.fill();
+  }
+  return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+function ensureGpsMapGlyphs(map: maplibregl.Map): void {
+  const glyphs = [
+    ['gps-device-vehicle', 'vehicle'],
+    ['gps-device-guardian', 'guardian'],
+    ['gps-device-tracker', 'tracker'],
+  ] as const;
+  for (const [id, kind] of glyphs) {
+    if (!map.hasImage(id)) map.addImage(id, createGpsMapGlyphImage(kind), { pixelRatio: 2 });
+  }
+}
+
 interface Props {
   vehicles: LiveVehicle[];
   selectedId: string | null;
@@ -384,6 +525,12 @@ interface Props {
   onWeatherSelect?: (entity: SpatialWorldEntity) => void;
   onNaturalEventSelect?: (entity: SpatialWorldEntity) => void;
   onViewportChange?: (viewport: { latitude: number; longitude: number; radiusM: number; bbox?: [number, number, number, number] }) => void;
+  onVisibleVehiclesChange?: (snapshot: FleetMapViewportSnapshot) => void;
+  fitToFleetRevision?: number;
+  cameraRequest?: { center: [number, number]; zoom: number; revision: number } | null;
+  focusBoundsRequest?: { bounds: [[number, number], [number, number]]; revision: number } | null;
+  mapSettingsRequest?: { settings: FleetMapSettings; revision: number } | null;
+  onMapSettingsChange?: (settings: FleetMapSettings) => void;
 }
 
 export default function FleetMap({
@@ -397,6 +544,12 @@ export default function FleetMap({
   onWeatherSelect,
   onNaturalEventSelect,
   onViewportChange,
+  onVisibleVehiclesChange,
+  fitToFleetRevision = 0,
+  cameraRequest = null,
+  focusBoundsRequest = null,
+  mapSettingsRequest = null,
+  onMapSettingsChange,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -406,6 +559,8 @@ export default function FleetMap({
   const onWeatherSelectRef = useRef(onWeatherSelect)
   const onNaturalEventSelectRef = useRef(onNaturalEventSelect)
   const onViewportChangeRef = useRef(onViewportChange)
+  const onVisibleVehiclesChangeRef = useRef(onVisibleVehiclesChange)
+  const onMapSettingsChangeRef = useRef(onMapSettingsChange)
   const onSelectRef = useRef(onSelect)
   const vehiclesRef = useRef(vehicles)
   const selectedIdRef = useRef(selectedId)
@@ -415,15 +570,22 @@ export default function FleetMap({
   onWeatherSelectRef.current = onWeatherSelect
   onNaturalEventSelectRef.current = onNaturalEventSelect
   onViewportChangeRef.current = onViewportChange
+  onVisibleVehiclesChangeRef.current = onVisibleVehiclesChange
+  onMapSettingsChangeRef.current = onMapSettingsChange
   const coordsRef = useRef<HTMLSpanElement>(null)
   const coordsModeRef = useRef<HTMLSpanElement>(null)
-  const animRef = useRef(0)
+  const [viewportRevision, setViewportRevision] = useState(0)
+  const initialFitDoneRef = useRef(false)
+  const lastCameraRevisionRef = useRef(0)
+  const lastFocusBoundsRevisionRef = useRef(0)
+  const lastMapSettingsRevisionRef = useRef(0)
   const [mapReady, setMapReady] = useState(false)
+  const [mapIdle, setMapIdle] = useState(false)
   const [mapMode, setMapMode] = useState<'dark' | 'satellite' | 'earth' | 'latest'>('dark')
   const [trafficOn, setTrafficOn] = useState(false)
   const [reconLoading, setReconLoading] = useState(false)
   const appliedReconKeyRef = useRef('')
-  const [worldSpatialOn, setWorldSpatialOn] = useState(true)
+  const [worldSpatialOn, setWorldSpatialOn] = useState(false)
   const [bbox, setBbox] = useState<string | null>(null)
   const [worldViewport, setWorldViewport] = useState<{ latitude: number; longitude: number; radiusM: number } | null>(null)
 
@@ -478,12 +640,31 @@ export default function FleetMap({
   // init map
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
-    const m = new maplibregl.Map({ container: containerRef.current, style: STREET_STYLE, center: [35.5, 1.2], zoom: 5, attributionControl: false, pixelRatio: spatialPixelRatio(), maxCanvasSize: [8192, 8192], canvasContextAttributes: spatialCanvasContextAttributes, transformRequest: trafficTransformRequest })
+    let savedView: { center: [number, number]; zoom: number } | null = null
+    try {
+      const raw = window.localStorage.getItem('sonalit:gps-map-view:v1')
+      if (raw) {
+        const parsed = JSON.parse(raw) as { center?: unknown; zoom?: unknown }
+        if (Array.isArray(parsed.center) && parsed.center.length === 2 &&
+          Number.isFinite(parsed.center[0]) && Number.isFinite(parsed.center[1]) &&
+          Number(parsed.center[0]) >= -180 && Number(parsed.center[0]) <= 180 &&
+          Number(parsed.center[1]) >= -90 && Number(parsed.center[1]) <= 90 &&
+          Number.isFinite(parsed.zoom)) {
+          savedView = { center: [Number(parsed.center[0]), Number(parsed.center[1])], zoom: Number(parsed.zoom) }
+        }
+      }
+    } catch { /* local storage can be unavailable; use the fleet fit */ }
+    if (savedView) initialFitDoneRef.current = true
+    const m = new maplibregl.Map({ container: containerRef.current, style: STREET_STYLE, center: savedView?.center ?? [37, -1.5], zoom: savedView?.zoom ?? 4.2, attributionControl: false, pixelRatio: spatialPixelRatio(), maxCanvasSize: [8192, 8192], canvasContextAttributes: spatialCanvasContextAttributes, transformRequest: trafficTransformRequest })
     bindDenseMapLabels(m);
     m.on('style.load', () => {
       setMapReady(true)
+      setMapIdle(false)
       syncWorldViewport()
     })
+    m.on('movestart', () => setMapIdle(false))
+    m.on('resize', () => setMapIdle(false))
+    m.on('idle', () => setMapIdle(true))
     const updateCoordinateReadout = (lat: number, lng: number, source: 'POINTER' | 'MAP CENTRE') => {
       if (!coordsRef.current) return
       coordsRef.current.textContent = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`
@@ -511,11 +692,72 @@ export default function FleetMap({
     }
     m.on('moveend', () => {
       setBbox(bboxFromMap(m))
+      setViewportRevision(revision => revision + 1)
+      onVisibleVehiclesChangeRef.current?.(getFleetMapViewportSnapshot(m, vehiclesRef.current))
+      const centre = m.getCenter()
+      try {
+        window.localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({
+          center: [centre.lng, centre.lat],
+          zoom: m.getZoom(),
+        }))
+      } catch { /* camera persistence is best-effort */ }
       syncWorldViewport()
     })
     mapRef.current = m
     return () => { m.remove(); mapRef.current = null; setMapReady(false) }
   }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || initialFitDoneRef.current) return
+    if (!fitFleetMapToVehicles(map, vehicles)) return
+    initialFitDoneRef.current = true
+  }, [mapReady, vehicles])
+
+  const lastFitRevisionRef = useRef(0)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || fitToFleetRevision === 0 ||
+      fitToFleetRevision === lastFitRevisionRef.current) return
+    if (fitFleetMapToVehicles(map, vehicles)) lastFitRevisionRef.current = fitToFleetRevision
+  }, [fitToFleetRevision, mapReady, vehicles])
+
+  // A restored saved camera does not necessarily emit moveend on load.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    onVisibleVehiclesChangeRef.current?.(getFleetMapViewportSnapshot(map, vehicles))
+  }, [mapReady, vehicles])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !cameraRequest ||
+      cameraRequest.revision === 0 || cameraRequest.revision === lastCameraRevisionRef.current) return
+    lastCameraRevisionRef.current = cameraRequest.revision
+    map.easeTo({
+      center: cameraRequest.center,
+      zoom: cameraRequest.zoom,
+      duration: 520,
+    })
+  }, [cameraRequest, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !focusBoundsRequest ||
+      focusBoundsRequest.revision === 0 ||
+      focusBoundsRequest.revision === lastFocusBoundsRevisionRef.current) return
+    const [[west, south], [east, north]] = focusBoundsRequest.bounds
+    if (![west, south, east, north].every(Number.isFinite) ||
+      west < -180 || east > 180 || south < -90 || north > 90 || west > east || south > north) return
+    lastFocusBoundsRevisionRef.current = focusBoundsRequest.revision
+    // Fit the whole cell: centring at a fixed zoom can hide the very GPS fixes
+    // represented by the region card, leaving MAP AREA empty after the click.
+    map.fitBounds([[west, south], [east, north]], {
+      padding: { top: 72, right: 64, bottom: 96, left: 64 },
+      maxZoom: 9.0,
+      duration: 520,
+    })
+  }, [focusBoundsRequest, mapReady])
 
   const reconCentre = worldViewport
     ? { latitude: worldViewport.latitude, longitude: worldViewport.longitude }
@@ -566,6 +808,41 @@ export default function FleetMap({
     setMapMode('latest')
     map.setStyle(reconStyle(opticalRecon.render))
   }
+
+  useEffect(() => {
+    onMapSettingsChangeRef.current?.({ mapMode, trafficOn, worldSpatialOn })
+  }, [mapMode, trafficOn, worldSpatialOn])
+
+  useEffect(() => {
+    const map = mapRef.current
+    const request = mapSettingsRequest
+    if (!map || !mapReady || !request || request.revision === 0 ||
+      request.revision === lastMapSettingsRevisionRef.current) return
+    lastMapSettingsRevisionRef.current = request.revision
+    setTrafficOn(request.settings.trafficOn)
+    setWorldSpatialOn(request.settings.worldSpatialOn)
+    if (request.settings.mapMode === mapMode) {
+      if (request.settings.mapMode === 'latest' && opticalRecon?.render) activateLatestImagery()
+      return
+    }
+    appliedReconKeyRef.current = ''
+    setMapMode(request.settings.mapMode)
+    if (request.settings.mapMode === 'latest') {
+      if (opticalRecon?.render) {
+        setReconLoading(false)
+        setMapReady(false)
+        map.setStyle(reconStyle(opticalRecon.render))
+      } else {
+        // Keep the current map ready while the on-demand imagery query resolves.
+        setReconLoading(true)
+      }
+      return
+    }
+    setMapReady(false)
+    map.setStyle(request.settings.mapMode === 'dark'
+      ? STREET_STYLE
+      : request.settings.mapMode === 'satellite' ? SATELLITE_STYLE : EARTH_OBSERVATION_STYLE)
+  }, [mapSettingsRequest, mapReady, mapMode, opticalRecon])
 
   useEffect(() => {
     if (mapMode !== 'latest' || !opticalRecon?.render || !mapRef.current) return
@@ -652,28 +929,8 @@ export default function FleetMap({
     })
   }, [mapReady, geofences, corridorSignalOverlay])
 
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) return
-    let frame = 0
-    let last = 0
-    const animate = (time: number) => {
-      if (time - last >= 84) {
-        last = time
-        const pulse = (Math.sin(time / 620) + 1) / 2
-        try {
-          if (map.getLayer('gf-signal-glow')) map.setPaintProperty('gf-signal-glow', 'line-opacity', 0.2 + pulse * 0.2)
-          if (map.getLayer('gf-signal-points-glow')) {
-            map.setPaintProperty('gf-signal-points-glow', 'circle-radius', 8 + pulse * 4)
-            map.setPaintProperty('gf-signal-points-glow', 'circle-opacity', 0.12 + pulse * 0.18)
-          }
-        } catch { /* style reload can remove layers mid-frame */ }
-      }
-      frame = requestAnimationFrame(animate)
-    }
-    frame = requestAnimationFrame(animate)
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  // Corridor and signal overlays are deliberately static. They carry operational
+  // geometry and do not need a perpetual animation frame to remain legible.
 
   // traffic overlay — added once per style load (satellite toggle wipes and
   // re-triggers mapReady, same as the geofence/risk-zone overlays above)
@@ -851,18 +1108,8 @@ export default function FleetMap({
     map.setLayoutProperty('spatial-world-labels', 'visibility', worldSpatialOn ? 'visible' : 'none')
   }, [mapReady, worldSpatialOn])
 
-  // pulse animation on high-risk zones
-  useEffect(() => {
-    const map = mapRef.current; if (!map || !mapReady) return
-    let t = 0
-    const loop = () => {
-      const p = 0.08 + 0.18 * (0.5 + 0.5 * Math.sin(t)); t += 0.04
-      try { if (map.getLayer('rz-glow')) map.setPaintProperty('rz-glow', 'fill-opacity', p) } catch (_) {}
-      animRef.current = requestAnimationFrame(loop)
-    }
-    animRef.current = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(animRef.current)
-  }, [mapReady])
+  // Risk zones retain a fixed, readable severity treatment. No RAF-driven
+  // opacity changes are scheduled while the map is idle.
 
   // Sourced animated model-grid samples. This is a bounded point overlay, not a fabricated radar footprint.
   useEffect(() => {
@@ -950,16 +1197,21 @@ export default function FleetMap({
     const clusterLayer = 'lf-operational-device-clusters'
     const clusterCountLayer = 'lf-operational-device-cluster-count'
     const pointLayer = 'lf-operational-device-points'
+    const glyphLayer = 'lf-operational-device-glyphs'
+    const labelLayer = 'lf-operational-device-labels'
+    ensureGpsMapGlyphs(map)
 
     if (!map.getSource(sourceId)) {
       map.addSource(sourceId, {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
         cluster: true,
-        clusterRadius: 30,
-        clusterMaxZoom: 7,
+        clusterRadius: 40,
+        clusterMaxZoom: 8,
         clusterProperties: {
           sos_count: ['+', ['case', ['==', ['get', 'state'], 'sos'], 1, 0]],
+          guardian_count: ['+', ['case', ['==', ['get', 'kind'], 'guardian'], 1, 0]],
+          vehicle_count: ['+', ['case', ['==', ['get', 'kind'], 'vehicle'], 1, 0]],
         },
       } as maplibregl.GeoJSONSourceSpecification)
 
@@ -969,8 +1221,13 @@ export default function FleetMap({
         source: sourceId,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': ['case', ['>', ['get', 'sos_count'], 0], '#f0445d', '#11b9bd'],
-          'circle-radius': ['step', ['get', 'point_count'], 10, 3, 12, 8, 15, 20, 19],
+          'circle-color': ['case',
+            ['>', ['get', 'sos_count'], 0], '#f0445d',
+            ['all', ['>', ['get', 'vehicle_count'], 0], ['>', ['get', 'guardian_count'], 0]], '#9a91d2',
+            ['>', ['get', 'guardian_count'], 0], '#38b99a',
+            '#d4a05f',
+          ],
+          'circle-radius': ['step', ['get', 'point_count'], 11, 3, 13, 8, 16, 20, 20],
           'circle-stroke-color': '#07111e',
           'circle-stroke-width': 2,
           'circle-opacity': 0.94,
@@ -1009,25 +1266,76 @@ export default function FleetMap({
             'idle', '#e0b85b',
             '#8ea0b7',
           ],
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.2, 7, 4],
-          'circle-stroke-color': '#07111e',
-          'circle-stroke-width': 1.5,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3.4, 5, 5.4, 8, 7.8, 11, 9],
+          'circle-stroke-color': '#f7fbff',
+          'circle-stroke-width': 2.2,
           'circle-opacity': 0.98,
+        },
+      })
+      map.addLayer({
+        id: glyphLayer,
+        type: 'symbol',
+        source: sourceId,
+        filter: ['!', ['has', 'point_count']],
+        layout: {
+          'icon-image': ['match', ['get', 'kind'], 'guardian', 'gps-device-guardian', 'tracker', 'gps-device-tracker', 'gps-device-vehicle'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 0, 0.5, 6, 0.62, 9, 0.72, 12, 0.8],
+          'icon-anchor': 'center',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.88, 8, 1],
+        },
+      })
+      map.addLayer({
+        id: labelLayer,
+        type: 'symbol',
+        source: sourceId,
+        minzoom: 8.25,
+        filter: ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'label'], '']],
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 8.25, 9, 12, 11, 15, 12],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          'text-radial-offset': 0.78,
+          'text-justify': 'auto',
+          'text-max-width': 9,
+          'text-padding': 7,
+          'text-optional': true,
+          'symbol-sort-key': ['case', ['==', ['get', 'state'], 'sos'], 0, ['==', ['get', 'state'], 'moving'], 1, 2],
+        },
+        paint: {
+          'text-color': '#f5f9ff',
+          'text-halo-color': 'rgba(4, 11, 20, 0.98)',
+          'text-halo-width': 1.5,
+          'text-halo-blur': 0.25,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 8.25, 0.25, 8.8, 1],
         },
       })
     }
 
     const deviceSource = map.getSource(sourceId) as maplibregl.GeoJSONSource
     const syncOverviewMode = () => {
-      const overview = map.getZoom() <= 8.2
-      const visibility = overview ? 'visible' : 'none'
-      for (const layer of [clusterLayer, clusterCountLayer, pointLayer]) {
-        if (map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== visibility) {
-          map.setLayoutProperty(layer, 'visibility', visibility)
+      const zoom = map.getZoom()
+      const overview = zoom <= 8.0
+      const clusterVisibility = overview ? 'visible' : 'none'
+      for (const layer of [clusterLayer, clusterCountLayer]) {
+        if (map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== clusterVisibility) {
+          map.setLayoutProperty(layer, 'visibility', clusterVisibility)
         }
       }
+      // Keep vector points active at close zoom so the complete visible fleet
+      // remains represented even when rich DOM markers are intentionally capped.
+      if (map.getLayer(pointLayer) && map.getLayoutProperty(pointLayer, 'visibility') !== 'visible') {
+        map.setLayoutProperty(pointLayer, 'visibility', 'visible')
+      }
+      const markerOpacity = '1'
       for (const marker of markersRef.current.values()) {
-        marker.getElement().style.display = overview ? 'none' : ''
+        const element = marker.getElement() as HTMLElement
+        element.style.display = zoom <= 8.0 ? 'none' : ''
+        element.style.opacity = markerOpacity
       }
     }
     const onClusterClick = (event: maplibregl.MapLayerMouseEvent) => {
@@ -1048,16 +1356,12 @@ export default function FleetMap({
     }
     map.on('click', clusterLayer, onClusterClick)
     map.on('click', pointLayer, onPointClick)
-    map.on('zoom', syncOverviewMode)
     map.on('zoomend', syncOverviewMode)
-    map.on('moveend', syncOverviewMode)
     syncOverviewMode()
     return () => {
       map.off('click', clusterLayer, onClusterClick)
       map.off('click', pointLayer, onPointClick)
-      map.off('zoom', syncOverviewMode)
       map.off('zoomend', syncOverviewMode)
-      map.off('moveend', syncOverviewMode)
     }
   }, [mapReady])
 
@@ -1075,6 +1379,8 @@ export default function FleetMap({
         geometry: { type: 'Point', coordinates: [item.lng!, item.lat!] },
         properties: {
           device_id: item.id,
+          kind: item.kind,
+          label: String(item.kind === 'guardian' ? item.officer_name ?? item.registration ?? '' : item.registration ?? '').trim().slice(0, 28),
           state: item.panic_active || item.status === 'sos'
             ? 'sos'
             : item.kind === 'guardian' &&
@@ -1087,14 +1393,23 @@ export default function FleetMap({
                   : item.status,
         },
       }))
-    source.setData({ type: 'FeatureCollection', features })
+    const frame = requestAnimationFrame(() => {
+      source.setData({ type: 'FeatureCollection', features })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [mapReady, vehicles])
 
   // sync vehicle markers
   useEffect(() => {
     const map = mapRef.current; if (!map) return
-    const positioned = vehicles.filter(v => v.lat != null && v.lng != null)
-    const ids = new Set(positioned.map(v => v.id))
+    const zoom = map.getZoom()
+    const bounds = map.getBounds()
+    const positioned = zoom > 8.0 ? vehicles.filter(v => v.lat != null && v.lng != null &&
+      Number.isFinite(v.lat) && Number.isFinite(v.lng) &&
+      v.lat >= -90 && v.lat <= 90 && v.lng >= -180 && v.lng <= 180 &&
+      bounds.contains([v.lng, v.lat])) : []
+    const detailedMarkers = selectDetailedGpsMarkerCandidates(positioned, selectedId, 72)
+    const ids = new Set(detailedMarkers.map(v => v.id))
     for (const [id, marker] of markersRef.current) {
       if (!ids.has(id)) { marker.remove(); markersRef.current.delete(id) }
     }
@@ -1103,21 +1418,36 @@ export default function FleetMap({
     // row, and if it renders on top the operator sees (and taps) OFFLINE while
     // the online marker hides underneath.
     const zFor = (s: string) => (s === 'sos' ? '40' : s === 'move' ? '30' : s === 'offline' ? '10' : '20')
-    const zoom = map.getZoom()
-    for (const v of positioned) {
+    for (const v of detailedMarkers) {
       const selected = v.id === selectedId
       const options = markerOptions(v, selected, zoom)
+      const markerPriority = v.panic_active || v.status === 'sos' ? 'sos' : v.status
       const existing = markersRef.current.get(v.id)
+      const signature = [
+        options.profile ?? 'default', options.kind, options.identity, options.state, options.detail ?? '',
+        options.heading ?? '', options.accuracyMeters ?? '', options.latitude ?? '',
+        options.selected ? 'selected' : 'unselected', options.title,
+      ].join('\u001f')
+      const opacity = '1'
       if (existing) {
-        existing.setLngLat([v.lng!, v.lat!])
+        const currentPosition = existing.getLngLat()
+        if (currentPosition.lng !== v.lng || currentPosition.lat !== v.lat) {
+          existing.setLngLat([v.lng!, v.lat!])
+        }
         const el = existing.getElement() as HTMLButtonElement
-        updateOperationalDeviceMarker(el, options)
-        el.style.display = map.getZoom() <= 8.2 ? 'none' : ''
-        el.style.zIndex = zFor(v.status)
+        if (el.dataset.renderSignature !== signature) {
+          updateOperationalDeviceMarker(el, options)
+          el.dataset.renderSignature = signature
+        }
+        el.style.display = zoom <= 8.0 ? 'none' : ''
+        el.style.opacity = opacity
+        el.style.zIndex = zFor(markerPriority)
       } else {
         const el = createOperationalDeviceMarker(options)
-        el.style.display = map.getZoom() <= 8.2 ? 'none' : ''
-        el.style.zIndex = zFor(v.status)
+        el.dataset.renderSignature = signature
+        el.style.display = zoom <= 8.0 ? 'none' : ''
+        el.style.opacity = opacity
+        el.style.zIndex = zFor(markerPriority)
         el.addEventListener('click', event => {
           event.stopPropagation()
           const current = vehiclesRef.current.find(item => item.id === v.id)
@@ -1127,7 +1457,7 @@ export default function FleetMap({
         markersRef.current.set(v.id, marker)
       }
     }
-  }, [vehicles, selectedId])
+  }, [vehicles, selectedId, mapReady, viewportRevision])
 
   useEffect(() => {
     const map = mapRef.current
@@ -1137,26 +1467,37 @@ export default function FleetMap({
         setOperationalMarkerDensity(marker.getElement() as HTMLButtonElement, map.getZoom(), id === selectedIdRef.current)
       }
     }
-    map.on('zoom', refreshDensity)
+    map.on('zoomend', refreshDensity)
     refreshDensity()
-    return () => { map.off('zoom', refreshDensity) }
+    return () => { map.off('zoomend', refreshDensity) }
   }, [mapReady])
 
-  // fly to selected (one-shot, when selection changes)
+  // Fly to a selected unit once the map style is ready; selection can happen
+  // from the manifest before MapLibre has completed its first style load.
   useEffect(() => {
-    const map = mapRef.current; if (!map || !selectedId) return
+    const map = mapRef.current
+    if (!map || !mapReady || !selectedId) return
     const v = vehicles.find(x => x.id === selectedId)
-    if (v?.lat != null) map.flyTo({ center: [v.lng!, v.lat!], zoom: Math.max(map.getZoom(), 9), duration: 700 })
+    if (v?.lat == null || v.lng == null || !Number.isFinite(v.lat) || !Number.isFinite(v.lng) ||
+      v.lat < -90 || v.lat > 90 || v.lng < -180 || v.lng > 180) return
+    map.flyTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 9), duration: 700 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId])
+  }, [selectedId, mapReady])
 
-  // follow mode ("Track" action) — keep the camera glued to the tracked
-  // vehicle/device as new positions stream in, until the operator toggles off.
+  // Follow only when the tracked unit itself has materially moved. Other
+  // devices updating must not repeatedly animate the user's map camera.
+  const lastTrackedPositionRef = useRef<{ id: string; lat: number; lng: number } | null>(null)
   useEffect(() => {
-    const map = mapRef.current; if (!map || !trackedId) return
+    const map = mapRef.current
+    if (!trackedId) { lastTrackedPositionRef.current = null; return }
+    if (!map || !mapReady) return
     const v = vehicles.find(x => x.id === trackedId)
-    if (v?.lat != null) map.easeTo({ center: [v.lng!, v.lat!], zoom: Math.max(map.getZoom(), 12), duration: 600 })
-  }, [trackedId, vehicles])
+    if (v?.lat == null || v.lng == null || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return
+    const previous = lastTrackedPositionRef.current
+    if (previous?.id === v.id && distanceMeters(previous.lat, previous.lng, v.lat, v.lng) < 8) return
+    lastTrackedPositionRef.current = { id: v.id, lat: v.lat, lng: v.lng }
+    map.easeTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 12), duration: 260 })
+  }, [trackedId, vehicles, mapReady])
 
   // keyframes
   useEffect(() => {
@@ -1235,7 +1576,9 @@ export default function FleetMap({
   const riskCount = riskZones?.length ?? 0
 
   return (
-    <div className="spatial-map-surface" data-spatial-surface="fleet-2d" style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+    <div className="spatial-map-surface" data-spatial-surface="fleet-2d"
+      data-map-ready={mapReady ? 'true' : 'false'} data-map-idle={mapIdle ? 'true' : 'false'}
+      style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
       <div ref={containerRef} style={{ width: '100%', height: '100%', background: '#05070d' }} />
 
       <div className="fleet-map-control-dock" role="group" aria-label="Map controls">
@@ -1274,11 +1617,11 @@ export default function FleetMap({
             className="fleet-map-control"
             data-active={mapMode !== 'dark' && mapMode !== 'latest'}
             onClick={cycleMapMode}
-            title="Cycle between vector, satellite and Earth-observation basemaps"
-            aria-label={`Change basemap. Current: ${mapMode === 'dark' ? 'Vector' : mapMode === 'satellite' ? 'Satellite' : mapMode === 'earth' ? 'Earth observation' : 'Latest imagery'}`}
+            title="Cycle between Streetwise, labelled hybrid satellite and Earth-observation basemaps"
+            aria-label={`Change basemap. Current: ${mapMode === 'dark' ? 'Streetwise' : mapMode === 'satellite' ? 'Hybrid satellite' : mapMode === 'earth' ? 'Earth observation' : 'Latest imagery'}`}
           >
             <Layers3 size={16} aria-hidden="true" />
-            <span className="fleet-map-control__copy"><strong>Basemap</strong><small>{mapMode === 'dark' ? 'Vector' : mapMode === 'satellite' ? 'Satellite' : mapMode === 'earth' ? 'Earth view' : 'Latest'}</small></span>
+            <span className="fleet-map-control__copy"><strong>Basemap</strong><small>{mapMode === 'dark' ? 'Streetwise' : mapMode === 'satellite' ? 'Hybrid' : mapMode === 'earth' ? 'Earth view' : 'Latest'}</small></span>
           </button>
           <button
             type="button"
@@ -1306,7 +1649,10 @@ export default function FleetMap({
               type="button"
               className="fleet-map-control fleet-map-control--fit"
               onClick={() => {
-                const positioned = vehicles.filter(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)))
+                const positioned = vehicles.filter(v => v.lat != null && v.lng != null &&
+                  Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) &&
+                  Number(v.lat) >= -90 && Number(v.lat) <= 90 &&
+                  Number(v.lng) >= -180 && Number(v.lng) <= 180)
                 const mapInstance = mapRef.current
                 if (!positioned.length || !mapInstance) return
                 if (positioned.length === 1) {
@@ -1315,12 +1661,20 @@ export default function FleetMap({
                 }
                 const longitudes = positioned.map(v => Number(v.lng))
                 const latitudes = positioned.map(v => Number(v.lat))
+                const west = Math.min(...longitudes)
+                const east = Math.max(...longitudes)
+                const south = Math.min(...latitudes)
+                const north = Math.max(...latitudes)
+                // Coincident or near-identical fixes need a non-zero extent;
+                // otherwise a multi-device fit can create invalid bounds.
+                const longitudePad = east - west < 0.001 ? 0.001 : 0
+                const latitudePad = north - south < 0.001 ? 0.001 : 0
                 mapInstance.fitBounds(
-                  [[Math.min(...longitudes), Math.min(...latitudes)], [Math.max(...longitudes), Math.max(...latitudes)]],
+                  [[west - longitudePad, south - latitudePad], [east + longitudePad, north + latitudePad]],
                   { padding: { top: 90, right: 90, bottom: 110, left: 90 }, maxZoom: 8, duration: 750 },
                 )
               }}
-              disabled={!vehicles.some(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)))}
+              disabled={!vehicles.some(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) && Number(v.lat) >= -90 && Number(v.lat) <= 90 && Number(v.lng) >= -180 && Number(v.lng) <= 180)}
               title="Fit all positioned operational devices"
             >
               <Focus size={15} aria-hidden="true" />

@@ -243,9 +243,10 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
 
   return (
-    <div style={{
-      position: 'absolute', right: 14, top: 14, zIndex: 800,
-      width: 276, background: 'rgba(8,11,20,.97)',
+    <div className="gps-detail-card" style={{
+      position: 'absolute', right: 18, top: 18, zIndex: 800,
+      width: 'min(372px, calc(100% - 36px))', maxHeight: 'calc(100% - 36px)', overflowY: 'auto',
+      background: 'rgba(9,20,34,.97)',
       border: `1px solid ${isSos ? 'rgba(239,68,68,.4)' : 'rgba(255,255,255,.11)'}`,
       borderRadius: 12,
       boxShadow: isSos ? '0 24px 64px rgba(0,0,0,.85),0 0 24px rgba(239,68,68,.12)' : '0 24px 64px rgba(0,0,0,.85)',

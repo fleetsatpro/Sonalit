@@ -1,166 +1,417 @@
-import { useState, useMemo, useEffect } from 'react'
-import { AlertTriangle, RefreshCw, Activity } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Activity, AlertTriangle, Bookmark, List, LocateFixed, Map, MapPin, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
+import '../features/live-fleet/styles/gps-command.css'
 import { useLiveFleet } from '../features/live-fleet/hooks/useLiveFleet.js'
 import StatusStrip from '../features/live-fleet/components/StatusStrip.js'
 import VehiclePanel from '../features/live-fleet/components/VehiclePanel.js'
-import FleetMap from '../features/live-fleet/components/FleetMap.js'
+import FleetMap, { type FleetMapSettings, type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
 import DetailCard from '../features/live-fleet/components/DetailCard.js'
 import type { LiveVehicle, LiveStatus } from '../features/live-fleet/types/fleet.js'
+import { buildRegionalFleetSummaries } from '../features/live-fleet/utils/fleetViewportModel.js'
+import type { FleetRegionSummary } from '../features/live-fleet/utils/fleetViewportModel.js'
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024)
   useEffect(() => {
-    const fn = () => setMobile(window.innerWidth < 1024)
-    window.addEventListener('resize', fn)
-    return () => window.removeEventListener('resize', fn)
+    const query = window.matchMedia('(max-width: 1023px)')
+    const update = () => setMobile(query.matches)
+    update()
+    query.addEventListener?.('change', update)
+    return () => query.removeEventListener?.('change', update)
   }, [])
   return mobile
 }
 
+function validPosition(vehicle: LiveVehicle): boolean {
+  return vehicle.lat != null && vehicle.lng != null &&
+    Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng) &&
+    vehicle.lat >= -90 && vehicle.lat <= 90 &&
+    vehicle.lng >= -180 && vehicle.lng <= 180
+}
+
+const DEFAULT_GPS_MAP_SETTINGS: FleetMapSettings = {
+  mapMode: 'dark',
+  trafficOn: false,
+  worldSpatialOn: false,
+}
+
+type SavedGpsWorkspace = {
+  id: string
+  name: string
+  center: [number, number]
+  zoom: number
+  search: string
+  statusFilter: 'all' | LiveStatus
+  syncListToMap: boolean
+  mapSettings?: FleetMapSettings
+  savedAt: string
+}
+
+const SAVED_GPS_WORKSPACES_KEY = 'sonalit:gps-workspaces:v1'
+
+function readSavedGpsWorkspaces(): SavedGpsWorkspace[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(SAVED_GPS_WORKSPACES_KEY)
+    if (!raw) return []
+    const value: unknown = JSON.parse(raw)
+    if (!Array.isArray(value)) return []
+    return value.filter((entry): entry is SavedGpsWorkspace => {
+      if (!entry || typeof entry !== 'object') return false
+      const item = entry as Partial<SavedGpsWorkspace>
+      return typeof item.id === 'string' && typeof item.name === 'string' &&
+        Array.isArray(item.center) && item.center.length === 2 &&
+        Number.isFinite(item.center[0]) && Number.isFinite(item.center[1]) &&
+        Number(item.center[0]) >= -180 && Number(item.center[0]) <= 180 &&
+        Number(item.center[1]) >= -90 && Number(item.center[1]) <= 90 &&
+        typeof item.zoom === 'number' && Number.isFinite(item.zoom) &&
+        typeof item.search === 'string' &&
+        typeof item.statusFilter === 'string' &&
+        (item.statusFilter === 'all' || ['move', 'idle', 'stop', 'offline', 'sos'].includes(item.statusFilter)) &&
+        typeof item.syncListToMap === 'boolean' &&
+        (item.mapSettings === undefined || (
+          !!item.mapSettings && typeof item.mapSettings === 'object' &&
+          ['dark', 'satellite', 'earth', 'latest'].includes(item.mapSettings.mapMode) &&
+          typeof item.mapSettings.trafficOn === 'boolean' &&
+          typeof item.mapSettings.worldSpatialOn === 'boolean'
+        )) &&
+        typeof item.savedAt === 'string'
+    }).slice(0, 20)
+  } catch {
+    return []
+  }
+}
+
 export default function GPS() {
-  const { groups, counts, refresh, lastSyncAt, gpsError, auxiliaryError, isInitialLoading, isDegraded } = useLiveFleet()
+  const {
+    groups, counts, refresh, gpsLastSyncAt, gpsError, auxiliaryError,
+    isInitialLoading, isDegraded,
+  } = useLiveFleet()
   const isMobile = useIsMobile()
-
-  const [selected, setSelected]         = useState<LiveVehicle | null>(null)
-  const [trackedId, setTrackedId]       = useState<string | null>(null)
-  const [panelOpen, setPanelOpen]       = useState(true)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [trackedId, setTrackedId] = useState<string | null>(null)
+  const [panelOpen, setPanelOpen] = useState(true)
   const [statusFilter, setStatusFilter] = useState<'all' | LiveStatus>('all')
-  const [mobileTab, setMobileTab]       = useState<'map' | 'list'>('map')
+  const [search, setSearch] = useState('')
+  const [mobileTab, setMobileTab] = useState<'map' | 'list'>('map')
+  const [syncListToMap, setSyncListToMap] = useState(true)
+  const [mapVisibleIds, setMapVisibleIds] = useState<string[] | null>(null)
+  const [fitToFleetRevision, setFitToFleetRevision] = useState(0)
+  const [mapViewport, setMapViewport] = useState<FleetMapViewportSnapshot | null>(null)
+  const [mapSettings, setMapSettings] = useState<FleetMapSettings>(DEFAULT_GPS_MAP_SETTINGS)
+  const [mapSettingsRequest, setMapSettingsRequest] = useState<{ settings: FleetMapSettings; revision: number } | null>(null)
+  const [cameraRequest, setCameraRequest] = useState<{ center: [number, number]; zoom: number; revision: number } | null>(null)
+  const [focusBoundsRequest, setFocusBoundsRequest] = useState<{ bounds: [[number, number], [number, number]]; revision: number } | null>(null)
+  const [savedWorkspaces, setSavedWorkspaces] = useState<SavedGpsWorkspace[]>(readSavedGpsWorkspaces)
+  const [workspaceDraft, setWorkspaceDraft] = useState('')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
+  const handleVisibleVehiclesChange = useCallback((snapshot: FleetMapViewportSnapshot) => {
+    setMapViewport(current => {
+      if (current && current.zoom === snapshot.zoom &&
+        current.center[0] === snapshot.center[0] && current.center[1] === snapshot.center[1] &&
+        current.vehicleIds.length === snapshot.vehicleIds.length &&
+        current.vehicleIds.every((id, index) => id === snapshot.vehicleIds[index])) return current
+      return snapshot
+    })
+    setMapVisibleIds(current => {
+      const ids = snapshot.vehicleIds
+      if (current && current.length === ids.length && current.every((id, index) => id === ids[index])) return current
+      return ids
+    })
+  }, [])
 
-  // flatten all vehicles for the map (all, regardless of filter)
-  const allVehicles = useMemo(() => groups.flatMap(g => g.vehicles), [groups])
+  const handleMapSettingsChange = useCallback((settings: FleetMapSettings) => {
+    setMapSettings(current =>
+      current.mapMode === settings.mapMode &&
+      current.trafficOn === settings.trafficOn &&
+      current.worldSpatialOn === settings.worldSpatialOn
+        ? current
+        : settings
+    )
+  }, [])
 
-  // filtered groups for the panel
-  const filteredGroups = useMemo(() => {
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SAVED_GPS_WORKSPACES_KEY, JSON.stringify(savedWorkspaces))
+    } catch {
+      // Saved workspaces are a convenience; storage can be blocked or full.
+    }
+  }, [savedWorkspaces])
+
+  const saveWorkspace = useCallback(() => {
+    const name = workspaceDraft.trim()
+    if (!name || !mapViewport) return
+    const workspace: SavedGpsWorkspace = {
+      id: 'gps-' + Date.now().toString(36),
+      name: name.slice(0, 48),
+      center: mapViewport.center,
+      zoom: mapViewport.zoom,
+      search,
+      statusFilter,
+      syncListToMap,
+      mapSettings,
+      savedAt: new Date().toISOString(),
+    }
+    setSavedWorkspaces(current => [workspace, ...current.filter(item => item.name.toLowerCase() !== workspace.name.toLowerCase())].slice(0, 20))
+    setSelectedWorkspaceId(workspace.id)
+    setWorkspaceDraft('')
+  }, [workspaceDraft, mapViewport, search, statusFilter, syncListToMap, mapSettings])
+
+  const loadWorkspace = useCallback(() => {
+    const workspace = savedWorkspaces.find(item => item.id === selectedWorkspaceId)
+    if (!workspace) return
+    setSearch(workspace.search)
+    setStatusFilter(workspace.statusFilter)
+    setSyncListToMap(workspace.syncListToMap)
+    const restoredMapSettings = workspace.mapSettings ?? DEFAULT_GPS_MAP_SETTINGS
+    setMapSettings(restoredMapSettings)
+    setMapSettingsRequest(current => ({
+      settings: restoredMapSettings,
+      revision: (current?.revision ?? 0) + 1,
+    }))
+    setCameraRequest(current => ({
+      center: workspace.center,
+      zoom: workspace.zoom,
+      revision: (current?.revision ?? 0) + 1,
+    }))
+  }, [savedWorkspaces, selectedWorkspaceId])
+
+  const deleteWorkspace = useCallback(() => {
+    if (!selectedWorkspaceId) return
+    setSavedWorkspaces(current => current.filter(item => item.id !== selectedWorkspaceId))
+    setSelectedWorkspaceId('')
+  }, [selectedWorkspaceId])
+
+  const handleZoomToRegion = useCallback((bounds: FleetRegionSummary['bounds']) => {
+    setFocusBoundsRequest(current => ({ bounds, revision: (current?.revision ?? 0) + 1 }))
+  }, [])
+  const handleFitFleet = useCallback(() => {
+    setStatusFilter('all')
+    setSearch('')
+    setFitToFleetRevision(revision => revision + 1)
+  }, [])
+
+  const allVehicles = useMemo(() => groups.flatMap(group => group.vehicles), [groups])
+  const selected = useMemo(
+    () => selectedId ? allVehicles.find(vehicle => vehicle.id === selectedId) ?? null : null,
+    [allVehicles, selectedId],
+  )
+  const statusGroups = useMemo(() => {
     if (statusFilter === 'all') return groups
     return groups
-      .map(g => ({ ...g, vehicles: g.vehicles.filter(v => v.status === statusFilter) }))
-      .filter(g => g.vehicles.length > 0)
+      .map(group => ({ ...group, vehicles: group.vehicles.filter(vehicle => vehicle.status === statusFilter) }))
+      .filter(group => group.vehicles.length > 0)
   }, [groups, statusFilter])
 
-  const handleSelect = (v: LiveVehicle) => {
-    setSelected(prev => prev?.id === v.id ? null : v)
-  }
+  // Search and status are a single operational query shared by the manifest and map.
+  const filteredGroups = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return statusGroups
+    return statusGroups
+      .map(group => ({
+        ...group,
+        vehicles: group.vehicles.filter(vehicle => [
+          vehicle.registration, vehicle.officer_name ?? '', vehicle.convoy_name ?? '', group.name,
+        ].some(value => value.toLowerCase().includes(query))),
+      }))
+      .filter(group => group.vehicles.length > 0)
+  }, [statusGroups, search])
+  const filteredVehicles = useMemo(() => filteredGroups.flatMap(group => group.vehicles), [filteredGroups])
+  const mapVisibleIdSet = useMemo(() => mapVisibleIds ? new Set(mapVisibleIds) : null, [mapVisibleIds])
+  const manifestGroups = useMemo(() => {
+    if (!syncListToMap || !mapVisibleIdSet) return filteredGroups
+    return filteredGroups
+      .map(group => ({ ...group, vehicles: group.vehicles.filter(vehicle => mapVisibleIdSet.has(vehicle.id)) }))
+      .filter(group => group.vehicles.length > 0)
+  }, [filteredGroups, syncListToMap, mapVisibleIdSet])
+  const mapAreaUnitCount = useMemo(() => mapVisibleIds === null
+    ? filteredVehicles.length
+    : filteredVehicles.reduce((count, vehicle) => count + (mapVisibleIdSet?.has(vehicle.id) ? 1 : 0), 0),
+  [mapVisibleIds, mapVisibleIdSet, filteredVehicles])
+  const regionalSummaries = useMemo(() => {
+    if (!syncListToMap || !mapVisibleIdSet || !mapViewport || mapViewport.zoom > 7.0) return null
+    const inMapArea = filteredVehicles.filter(vehicle => mapVisibleIdSet.has(vehicle.id))
+    return buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)
+  }, [syncListToMap, mapVisibleIdSet, mapViewport, filteredVehicles])
 
-  const syncLabel = lastSyncAt ? new Date(lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' EAT' : 'NOT YET SYNCED'
-  const issueText = gpsError ? 'Primary position feed is unavailable. Existing telemetry is retained until the next successful sync.' : 'One or more supporting fleet feeds are degraded; GPS remains authoritative.'
+  const positionedCount = useMemo(
+    () => allVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
+    [allVehicles],
+  )
+  const noFixCount = allVehicles.length - positionedCount
+  const visiblePositionedCount = useMemo(
+    () => filteredVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
+    [filteredVehicles],
+  )
+  const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount
+
+  useEffect(() => {
+    const filteredIds = new Set(filteredVehicles.map(vehicle => vehicle.id))
+    if (selectedId && !filteredIds.has(selectedId)) setSelectedId(null)
+    if (trackedId && !filteredIds.has(trackedId)) setTrackedId(null)
+  }, [filteredVehicles, selectedId, trackedId])
+
+  const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
+  const gpsSyncAgeSeconds = gpsLastSyncAt
+    ? Math.max(0, Math.floor((Date.now() - gpsLastSyncAt) / 1000))
+    : null
+  const gpsSyncStale = gpsSyncAgeSeconds !== null && gpsSyncAgeSeconds > 45
+  const syncLabel = gpsLastSyncAt
+    ? new Date(gpsLastSyncAt).toLocaleTimeString('en-GB', {
+      timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }) + ' EAT'
+    : 'Awaiting first sync'
+  const feedState = gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
+  const feedLabel = gpsError
+    ? 'GPS FEED DEGRADED'
+    : gpsSyncStale
+      ? 'GPS SNAPSHOT STALE'
+      : isDegraded || auxiliaryError
+        ? 'GPS ACTIVE · SUPPORTING FEED DEGRADED'
+        : feedState === 'waiting' ? 'AWAITING FIRST GPS SYNC' : 'GPS SYNC HEALTHY'
+  const issueText = gpsError
+    ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
+    : gpsSyncStale
+      ? 'No successful GPS poll has completed within 45 seconds. Last confirmed positions remain visible with their individual fix ages.'
+      : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
+  const metrics = [
+    { label: 'FLEET UNITS', value: counts.all, note: counts.officers + ' field officers', tone: 'neutral' },
+    { label: 'MOVING', value: counts.move, note: 'Reported in motion', tone: 'positive' },
+    { label: 'STATIONARY', value: counts.idle + counts.stop, note: 'Idle or stopped', tone: 'amber' },
+    { label: 'ACTIVE SOS', value: counts.sos, note: counts.sos > 0 ? 'Requires attention' : 'No active emergency', tone: 'critical' },
+  ]
 
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column',
-      height: '100%',
-      background: 'var(--d-void)', color: 'var(--d-t1)',
-      fontFamily: "'Barlow', Inter, system-ui, sans-serif",
-      overflow: 'hidden',
-    }}>
-      {/* ── Header ── */}
-      <div style={{
-        height: 44, flexShrink: 0,
-        display: 'flex', alignItems: 'center',
-        background: 'var(--d-carbon)',
-        borderBottom: '1px solid rgba(255,255,255,.08)',
-        position: 'relative', zIndex: 1000, gap: 0,
-      }}>
-        {/* logo block */}
-        <div style={{ width: 52, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: '1px solid var(--d-rim2)', flexShrink: 0 }}>
-          <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 15, fontWeight: 700, color: 'var(--d-orange)', letterSpacing: '.2em' }}>S</span>
-        </div>
-        {/* page id */}
-        <div style={{ padding: '0 16px', borderRight: '1px solid var(--d-rim2)', height: '100%', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--d-orange)" strokeWidth="2"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5" fill="var(--d-orange)" stroke="none"/></svg>
-          <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 15, fontWeight: 600, letterSpacing: '.06em' }}>LIVE FLEET</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, fontWeight: 600, letterSpacing: '.12em', color: 'var(--d-sig)', background: 'color-mix(in srgb, var(--d-sig) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--d-sig) 18%, transparent)', borderRadius: 3, padding: '2px 8px' }}>
-            <div style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--d-sig)', animation: 'lf-ldot 1.8s ease-in-out infinite' }} />
-            LIVE
+    <section className="gps-console" aria-label="Sonalit live fleet tracking">
+      <header className="gps-console__header">
+        <div className="gps-console__identity">
+          <div className="gps-console__mark" aria-hidden="true"><MapPin size={20} strokeWidth={1.9} /></div>
+          <div className="gps-console__heading-copy">
+            <span className="gps-console__eyebrow">SONALIT <i /> FIELD OPERATIONS</span>
+            <h1 className="gps-console__title">Fleet command</h1>
+            <p className="gps-console__subtitle">Live position picture across vehicles and Guardian field units</p>
           </div>
         </div>
-
-        {/* SOS alert indicator */}
-        {counts.sos > 0 && (
-          <div style={{ marginLeft: 12, display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', background: 'color-mix(in srgb, var(--d-fire) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--d-fire) 35%, transparent)', borderRadius: 4, animation: 'lf-sos-pulse 2s ease-in-out infinite' }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--d-fire)" strokeWidth="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 12, fontWeight: 700, letterSpacing: '.1em', color: 'var(--d-fire)' }}>{counts.sos} SOS ACTIVE</span>
+        <div className="gps-console__actions">
+          <div className="gps-console__feed" data-state={feedState} role="status" aria-live="polite">
+            <span className="gps-console__feed-dot" aria-hidden="true" />
+            <span className="gps-console__feed-copy"><b>{feedLabel}</b><small>LAST GPS SYNC <strong>{syncLabel}</strong></small></span>
           </div>
-        )}
-
-        {/* Field officers online indicator */}
-        {counts.officers > 0 && (
-          <div style={{ marginLeft: 12, display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', background: 'rgba(232,168,48,.08)', border: '1px solid rgba(232,168,48,.3)', borderRadius: 4 }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--d-orange)" strokeWidth="2"><circle cx="12" cy="7.5" r="4.2"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
-            <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 12, fontWeight: 700, letterSpacing: '.1em', color: 'var(--d-orange)' }}>{counts.officers} OFFICER{counts.officers === 1 ? '' : 'S'} ONLINE</span>
+          {counts.sos > 0 && (
+            <div className="gps-console__alert-count" role="status" aria-label={counts.sos + ' active SOS alerts'}>
+              <ShieldAlert size={15} aria-hidden="true" /><strong>{counts.sos}</strong><span>ACTIVE SOS</span>
+            </div>
+          )}
+          <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}
+            disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
+            <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'SYNCING' : 'REFRESH'}</span>
+          </button>
+          <button type="button" className="gps-console__fit" onClick={handleFitFleet}
+            aria-label="Clear filters and show the whole fleet" title="Clear search and status filters, then fit the entire fleet on the map">
+            <LocateFixed size={14} aria-hidden="true" /><span>FIT FLEET</span>
+          </button>
+          <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
+            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}><Map size={14} aria-hidden="true" /> MAP</button>
+            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}><List size={14} aria-hidden="true" /> UNITS</button>
           </div>
-        )}
-
-        {/* mobile tab toggle */}
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2, padding: '0 12px' }}>
-          {(['map', 'list'] as const).map(t => (
-            <button key={t} onClick={() => setMobileTab(t)} style={{ padding: '4px 12px', borderRadius: 5, background: mobileTab === t ? 'color-mix(in srgb, var(--d-t1) 7%, transparent)' : 'none', border: 'none', color: mobileTab === t ? 'var(--d-t1)' : 'var(--d-t2)', cursor: 'pointer', fontFamily: "'Barlow Condensed', sans-serif", fontSize: 12, fontWeight: 500, letterSpacing: '.04em', textTransform: 'capitalize' }}>
-              {t === 'list' ? `List (${counts.all})` : 'Map'}
-            </button>
-          ))}
         </div>
-      </div>
-
-      {/* ── Status strip ── */}
-      {isDegraded && (
-        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', background: gpsError ? 'rgba(239,68,68,.08)' : 'rgba(245,158,11,.06)', borderBottom: '1px solid rgba(255,255,255,.07)' }}>
-          {gpsError ? <AlertTriangle size={13} color="#f87171" /> : <Activity size={13} color="#fbbf24" />}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ font: '700 9px/1.2 IBM Plex Mono, monospace', letterSpacing: '.08em', color: gpsError ? '#fca5a5' : '#fcd34d' }}>{gpsError ? 'GPS TELEMETRY DEGRADED' : 'SUPPORTING FEEDS DEGRADED'}</div>
-            <div style={{ marginTop: 2, font: '9px/1.3 IBM Plex Mono, monospace', color: '#77818a' }}>{issueText}</div>
-          </div>
-          <span style={{ font: '700 8px IBM Plex Mono, monospace', color: '#66717a', whiteSpace: 'nowrap' }}>LAST {syncLabel}</span>
-          <button type="button" onClick={() => { void refresh() }} style={{ height: 28, padding: '0 9px', display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,.035)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 5, color: '#c5cdd3', cursor: 'pointer', font: '700 8px IBM Plex Mono, monospace', letterSpacing: '.07em' }}>
-            <RefreshCw size={12} /> RETRY
+      </header>
+      <div className="gps-console__workspace-bar" role="group" aria-label="Saved operational workspaces" data-expanded={workspaceOpen}>
+        <button type="button" className="gps-console__workspace-intro"
+          aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen(open => !open)}
+          title={workspaceOpen ? 'Hide saved operational workspaces' : 'Show saved operational workspaces'}>
+          <Bookmark size={15} aria-hidden="true" />
+          <span><strong>WORKSPACES</strong><small>Saved views · this browser</small></span>
+          <b className="gps-console__workspace-count">{savedWorkspaces.length}</b>
+          <span className="gps-console__workspace-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div className="gps-console__workspace-controls">
+          <input value={workspaceDraft} maxLength={48} onChange={event => setWorkspaceDraft(event.target.value)}
+            aria-label="Workspace name" placeholder="Name this map, filters and scope" />
+          <button type="button" className="gps-console__workspace-save" onClick={saveWorkspace}
+            disabled={!mapViewport || !workspaceDraft.trim()} title="Save current map position, zoom, search, status filter and map-area scope">
+            <Bookmark size={13} aria-hidden="true" /> SAVE VIEW
+          </button>
+          <select value={selectedWorkspaceId} onChange={event => setSelectedWorkspaceId(event.target.value)}
+            aria-label="Choose a saved workspace">
+            <option value="">Saved workspaces ({savedWorkspaces.length})</option>
+            {savedWorkspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+          </select>
+          <button type="button" className="gps-console__workspace-load" onClick={loadWorkspace}
+            disabled={!selectedWorkspaceId} title="Restore the saved map, zoom and filters">LOAD</button>
+          <button type="button" className="gps-console__workspace-delete" onClick={deleteWorkspace}
+            disabled={!selectedWorkspaceId} aria-label="Delete selected saved workspace" title="Delete selected workspace">
+            <Trash2 size={13} aria-hidden="true" />
           </button>
         </div>
-      )}
-            <StatusStrip counts={counts} active={statusFilter} onFilter={f => setStatusFilter(f as any)} />
-
-      {/* ── Main content ── */}
-      {isInitialLoading && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', background: 'rgba(7,10,14,.72)', backdropFilter: 'blur(5px)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid rgba(255,255,255,.1)', borderRadius: 7, background: 'rgba(12,17,22,.94)', font: '700 9px IBM Plex Mono, monospace', letterSpacing: '.08em', color: '#98a4ad' }}>
-            <RefreshCw size={13} style={{ animation: 'lf-ldot 1s linear infinite' }} /> ACQUIRING LIVE GPS
+      </div>
+      <section className="gps-console__metrics" aria-label="Fleet status summary">
+        {metrics.map(metric => (
+          <div className="gps-console__metric" data-tone={metric.tone} key={metric.label}>
+            <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small>
+          </div>
+        ))}
+        <div className="gps-console__coverage">
+          <span className="gps-console__coverage-mark" aria-hidden="true"><Activity size={15} /></span>
+          <div><b>{positionedCount} <i>/</i> {allVehicles.length}</b><span>WITH VALID COORDINATES</span></div>
+          <div className="gps-console__coverage-track" aria-hidden="true">
+            <span style={{ width: (allVehicles.length ? positionedCount / allVehicles.length * 100 : 0) + '%' }} />
+          </div>
+          {noFixCount > 0 && <small>{noFixCount} without fix</small>}
+        </div>
+      </section>
+      {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
+        <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
+          {gpsError ? <AlertTriangle size={16} aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
+          <div className="gps-console__degraded-copy">
+            <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : gpsSyncStale ? 'GPS SNAPSHOT OLDER THAN 45 SECONDS' : 'SUPPORTING SERVICE DEGRADED'}</b><span>{issueText}</span>
           </div>
         </div>
       )}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', position: 'relative' }}>
-
-        {/* left panel: always visible on desktop; on mobile only when list tab */}
-        <div style={{ display: (!isMobile || mobileTab === 'list') ? 'flex' : 'none', overflow: 'hidden', flexShrink: 0, ...(isMobile ? { width: '100%' } : {}) }}>
-          <VehiclePanel
-            groups={filteredGroups}
-            selectedId={selected?.id ?? null}
+      <div className="gps-console__status-wrap"><StatusStrip counts={counts} active={statusFilter} onFilter={setStatusFilter} /></div>
+      <div className="gps-console__body">
+        <aside className="gps-console__sidebar" data-mobile-visible={isMobile && mobileTab === 'list' ? 'true' : 'false'} aria-label="Fleet units">
+          <VehiclePanel groups={manifestGroups} selectedId={selectedId}
             collapsed={isMobile ? false : !panelOpen}
-            onToggleCollapse={() => setPanelOpen(o => !o)}
-            onSelect={v => { handleSelect(v); if (isMobile) setMobileTab('map') }}
-          />
-        </div>
-
-        {/* map: always visible on desktop; on mobile only when map tab */}
-        <div style={{ flex: 1, position: 'relative', display: (!isMobile || mobileTab === 'map') ? 'flex' : 'none', minWidth: 0 }}>
-          <FleetMap
-            vehicles={allVehicles}
-            selectedId={selected?.id ?? null}
-            onSelect={handleSelect}
-            trackedId={trackedId}
-          />
-          {/* detail card — desktop only (inside map area) */}
-          <DetailCard
-            vehicle={selected}
-            onClose={() => setSelected(null)}
-            trackedId={trackedId}
-            onToggleTrack={v => setTrackedId(prev => (prev === v.id ? null : v.id))}
-          />
-        </div>
-
+            onToggleCollapse={() => setPanelOpen(open => !open)}
+            onSelect={vehicle => { handleSelect(vehicle); if (isMobile) setMobileTab('map') }}
+            search={search} onSearchChange={setSearch}
+            syncToMap={syncListToMap} mapVisibleCount={mapAreaUnitCount}
+            onToggleSyncToMap={() => setSyncListToMap(enabled => !enabled)}
+            regionalSummaries={regionalSummaries} onZoomToRegion={handleZoomToRegion} />
+        </aside>
+        <main className="gps-console__map-region" aria-label="Live operational map">
+          <div className="gps-console__map">
+            <FleetMap vehicles={filteredVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId}
+              onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision}
+              cameraRequest={cameraRequest} focusBoundsRequest={focusBoundsRequest}
+              mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange} />
+            <div className="gps-console__map-meta" aria-label="Map position coverage">
+              <div className="gps-console__map-meta-copy">
+                <span className="gps-console__map-meta-title">LIVE POSITION MAP</span>
+                <span className="gps-console__map-meta-sub">Manifest and map filters are synchronised</span>
+              </div>
+              <span className="gps-console__map-meta-divider" aria-hidden="true" />
+              <div className="gps-console__map-meta-stat"><b>{visiblePositionedCount}</b><span>ON MAP</span></div>
+              <span className="gps-console__map-meta-divider" aria-hidden="true" />
+              <div className="gps-console__map-meta-stat"><b>{visibleNoFixCount}</b><span>NO FIX</span></div>
+            </div>
+            {visibleNoFixCount > 0 && (
+              <div className="gps-console__empty-state">
+                {visibleNoFixCount} {visibleNoFixCount === 1 ? 'UNIT HAS' : 'UNITS HAVE'} NO VALID COORDINATE · NOT PLACED ON MAP
+              </div>
+            )}
+            <DetailCard vehicle={selected} onClose={() => setSelectedId(null)} trackedId={trackedId}
+              onToggleTrack={vehicle => setTrackedId(current => current === vehicle.id ? null : vehicle.id)} />
+          </div>
+        </main>
+        {isInitialLoading && (
+          <div className="gps-console__loading">
+            <div className="gps-console__loading-chip"><RefreshCw size={14} aria-hidden="true" /> LOADING CONFIRMED GPS POSITIONS</div>
+          </div>
+        )}
       </div>
-
-      <style>{`
-        @keyframes lf-ldot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(2)}}
-        @keyframes lf-sos-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}50%{box-shadow:0 0 12px 2px rgba(239,68,68,.2)}}
-      `}</style>
-    </div>
+    </section>
   )
 }
