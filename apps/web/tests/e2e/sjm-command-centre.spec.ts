@@ -1602,6 +1602,8 @@ test.describe('SJM command-centre responsive smoke', () => {
     await expect(page.getByTestId('sjm-mission-dossier')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Mission dossier' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Daily Task Report' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Traveller' }).click();
+    await expect(page.getByRole('heading', { name: 'Traveller register' })).toBeVisible();
     await page.getByRole('button', { name: 'Register traveller' }).click();
     await expect(page.getByRole('heading', { name: 'Identity details' })).toBeVisible();
     await page.getByLabel('Traveller reference *').fill('TRV-E2E-01');
