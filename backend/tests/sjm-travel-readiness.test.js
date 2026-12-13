@@ -16,7 +16,7 @@ const journey = overrides => ({
 const principal = { id: '30000000-0000-4000-8000-000000000001', traveller_type: 'principal' };
 
 describe('SJM server-side travel readiness', () => {
-  test('requires exactly one principal traveller at approval', () => {
+  test('requires at least one principal and accepts a shared party with multiple principals', () => {
     const missing = evaluateTravelReadiness({ journey: journey({}), travellers: [], flights: [], days: [], documents: [] }, 'approval');
     expect(missing.ready).toBe(false);
     expect(missing.blockers.map(item => item.code)).toContain('principal_traveller_missing');
@@ -24,8 +24,54 @@ describe('SJM server-side travel readiness', () => {
     const valid = evaluateTravelReadiness({ journey: journey({}), travellers: [principal], flights: [], days: [], documents: [] }, 'approval');
     expect(valid.ready).toBe(true);
 
-    const ambiguous = evaluateTravelReadiness({ journey: journey({}), travellers: [principal, { id: 'x', traveller_type: 'principal' }], flights: [], days: [], documents: [] }, 'approval');
-    expect(ambiguous.blockers.map(item => item.code)).toContain('principal_traveller_ambiguous');
+    const sharedParty = evaluateTravelReadiness({
+      journey: journey({}),
+      travellers: [principal, { id: '30000000-0000-4000-8000-000000000002', traveller_type: 'principal' }, { id: '30000000-0000-4000-8000-000000000003', traveller_type: 'accompanying' }],
+      flights: [], days: [], documents: [],
+    }, 'approval');
+    expect(sharedParty.ready).toBe(true);
+    expect(sharedParty.blockers.map(item => item.code)).not.toContain('principal_traveller_ambiguous');
+    expect(sharedParty.counts.principal_traveller_count).toBe(2);
+  });
+
+  test('requires approved task dossier, current threat review and emergency references for new journeys', () => {
+    const requiredJourney = journey({ mission_dossier_required: true });
+    const missing = evaluateTravelReadiness({ journey: requiredJourney, travellers: [principal], flights: [], days: [], documents: [] }, 'approval');
+    expect(missing.blockers.map(item => item.code)).toContain('mission_dossier_not_approved');
+
+    const validDossier = {
+      status: 'APPROVED',
+      dossier: {
+        threat_assessment: { level: 'MODERATE', assessed_at: new Date().toISOString(), review_due_at: new Date(Date.now()+86400000).toISOString(), summary: 'Assessment recorded with source review.' },
+        key_locations: [{ kind: 'hospital', name: 'Medical facility', address: 'Verified address' }],
+        emergency_contacts: [{ role: 'Operations desk', name: 'Duty contact', phone: '+254700000000' }],
+      },
+    };
+    const ready = evaluateTravelReadiness({ journey: requiredJourney, travellers: [principal], flights: [], days: [], documents: [], missionDossier: validDossier }, 'approval');
+    expect(ready.blockers.map(item => item.code)).not.toContain('mission_dossier_not_approved');
+    expect(ready.blockers.map(item => item.code)).not.toContain('mission_threat_assessment_expired');
+  });
+
+  test('blocks road departure until every assigned vehicle has a passing date-matched inspection', () => {
+    const requiredJourney = journey({
+      mission_dossier_required: true, transport_mode: 'road',
+      planned_departure_at: '2026-11-01T08:00:00.000Z',
+      planned_arrival_at: '2026-11-01T12:00:00.000Z',
+    });
+    const dossier = {
+      status: 'APPROVED',
+      dossier: {
+        threat_assessment: { level: 'LOW', assessed_at: new Date().toISOString(), review_due_at: new Date(Date.now()+86400000).toISOString(), summary: 'Current assessment.' },
+        key_locations: [{ kind: 'office', name: 'Destination', address: 'Verified address' }],
+        emergency_contacts: [{ role: 'Desk', name: 'Duty contact', phone: '+254700000000' }],
+      },
+    };
+    const common = { journey: requiredJourney, travellers: [principal], flights: [], days: [{ journey_date: '2026-11-01', activity_count: 1, unassigned_activity_count: 0 }], documents: [], missionDossier: dossier };
+    const held = evaluateTravelReadiness({ ...common, assignedVehicles: [{ vehicle_id: 'vehicle-1', inspection_result: 'HOLD' }] }, 'departure');
+    expect(held.blockers.map(item => item.code)).toContain('vehicle_predeparture_inspection_incomplete');
+    const passed = evaluateTravelReadiness({ ...common, assignedVehicles: [{ vehicle_id: 'vehicle-1', inspection_result: 'PASS' }] }, 'departure');
+    expect(passed.blockers.map(item => item.code)).not.toContain('vehicle_predeparture_inspection_incomplete');
+    expect(passed.blockers.map(item => item.code)).not.toContain('mission_vehicle_not_assigned');
   });
 
   test('warns about identity details missing from the traveller register without blocking early intake', () => {
