@@ -7,6 +7,7 @@ const { asyncHandler } = require('../middleware/error');
 const router = express.Router({ mergeParams: true });
 const MANAGERS = new Set(['admin','dispatcher']);
 const DUTY_ROLES = new Set(['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher']);
+const VEHICLE_INSPECTION_ROLES = new Set(['driver','backup_driver','cpo','dispatcher']);
 const THREAT_LEVELS = new Set(['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL']);
 const LOCATION_TYPES = new Set(['airport','lodging','office','hospital','police','fire','embassy','assembly_point','other']);
 const INCIDENT_TYPES = new Set(['vehicle_breakdown','road_traffic_collision','medical_assistance','security_concern','communications_failure','flight_disruption','other']);
@@ -32,7 +33,7 @@ function localDate(value) {
   return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
 }
 function validDateTime(value) {
-  return typeof value==='string' && /(?:Z|[+-](?:0\\d|1\\d|2[0-3]):[0-5]\\d)$/i.test(value) && Number.isFinite(Date.parse(value));
+  return typeof value==='string' && /(?:Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/i.test(value) && Number.isFinite(Date.parse(value));
 }
 function email(value) {
   return !value || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length<=254);
@@ -302,7 +303,7 @@ router.post('/vehicle-inspections',asyncHandler(async(req,res)=>{
     const current=await access(db,req,'FOR UPDATE');
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
-    if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
+    if(!current.roles.some(role=>VEHICLE_INSPECTION_ROLES.has(role))&&!manager(req.user))return {error:'vehicle_inspection_role_required'};
     const assignment=await db(
       "SELECT 1 FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.vehicle_id=$3 AND a.removed_at IS NULL AND v.deleted_at IS NULL LIMIT 1",
       [req.user.org_id,current.journey.id,req.body.vehicle_id],
@@ -319,7 +320,7 @@ router.post('/vehicle-inspections',asyncHandler(async(req,res)=>{
   if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
   if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey is read-only.',409);
   if(outcome?.error==='vehicle_not_assigned')return inputError(res,'vehicle_not_assigned','The vehicle must be actively assigned to this journey.',422);
-  if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  if(outcome?.error==='vehicle_inspection_role_required')return res.status(403).json({error:'vehicle_inspection_role_required'});
   res.status(201).json({data:outcome.data});
 }));
 
@@ -334,7 +335,7 @@ router.post('/incidents',asyncHandler(async(req,res)=>{
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
     if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
-    const ref='SJM-INC-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+crypto.randomBytes(2).toString('hex').toUpperCase();
+    const ref='SJM-INC-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+crypto.randomBytes(4).toString('hex').toUpperCase();
     const incident=await db(
       "INSERT INTO sjm_operational_incidents (org_id,journey_id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_by) VALUES ($1,$2,$3,$4,$5,'OPEN',$6,$7,$8,$9) RETURNING id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at",
       [req.user.org_id,current.journey.id,ref,type,severity,title,occurredAt,clean(req.body?.location_label,240)||null,req.user.id],
