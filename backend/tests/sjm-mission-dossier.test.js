@@ -165,3 +165,26 @@ describe('SJM mission dossier validation',()=>{
     })).toBeNull();
   });
 });
+
+
+describe('SJM Business Assurance Officer field duties',()=>{
+  const { dutyEventAllowed, validateFieldEventInput } = require('../src/services/sjmFieldEvents');
+
+  test('permits assigned BAO coordination and reporting events only',()=>{
+    expect(dutyEventAllowed(['business_assurance_officer'],'in_country_security_briefing_completed')).toBe(true);
+    expect(dutyEventAllowed(['business_assurance_officer'],'entry_formalities_update')).toBe(true);
+    expect(dutyEventAllowed(['business_assurance_officer'],'itinerary_update_submitted')).toBe(true);
+    expect(dutyEventAllowed(['business_assurance_officer'],'client_coordination_update')).toBe(true);
+    expect(dutyEventAllowed(['business_assurance_officer'],'safety_check_in')).toBe(true);
+    expect(dutyEventAllowed(['business_assurance_officer'],'driver_at_pickup')).toBe(false);
+    expect(dutyEventAllowed(['business_assurance_officer'],'principal_on_board')).toBe(false);
+    expect(dutyEventAllowed(['business_assurance_officer'],'escort_started')).toBe(false);
+  });
+
+  test('requires a factual note for BAO coordination updates',()=>{
+    for(const eventType of ['in_country_security_briefing_completed','entry_formalities_update','itinerary_update_submitted','client_coordination_update']) {
+      expect(validateFieldEventInput(eventType,'').ok).toBe(false);
+      expect(validateFieldEventInput(eventType,'Completed; recipient and reference recorded.').ok).toBe(true);
+    }
+  });
+});
