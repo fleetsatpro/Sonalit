@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateDossier, validateInspection, validateDailyTaskReport, VEHICLE_CHECKS } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, VEHICLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
