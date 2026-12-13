@@ -147,7 +147,7 @@ test.describe('GPS page — rendering', () => {
   });
 
 
-  test('mobile command surface keeps actions separate and gives the map priority', async ({ page }) => {
+  test('mobile command surface keeps actions separate and gives the map priority', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => {
       localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
@@ -226,7 +226,7 @@ test.describe('GPS page — rendering', () => {
     await expect(workspaceSelect.locator('option')).toHaveCount(2);
     await expect(workspaceSelect).toHaveValue(/gps-/);
     await page.getByRole('button', { name: 'LOAD' }).click();
-    await expect(page.getByRole('button', { name: /Change basemap\. Current: Satellite/ })).toBeVisible({ timeout: 12000 });
+    await expect(page.getByRole('button', { name: /Change basemap\. Current: Hybrid satellite/ })).toBeVisible({ timeout: 12000 });
     await expect(worldSignals).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('button', { name: 'Delete selected saved workspace' }).click();
