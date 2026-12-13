@@ -237,14 +237,43 @@ function findProgrammeScheduleConflicts(activities = []) {
   }
   return conflictCount;
 }
-function evaluateTravelReadiness({ journey, travellers = [], flights = [], days = [], documents = [], activities = [] }, phase = 'departure') {
+const THREAT_LEVELS = new Set(['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL']);
+
+function evaluateTravelReadiness({ journey, travellers = [], flights = [], days = [], documents = [], activities = [], missionDossier = null, assignedVehicles = [] }, phase = 'departure') {
   const blockers = [];
   const warnings = [];
   const principals = travellers.filter(person => person.traveller_type === 'principal');
   if (principals.length === 0) {
-    blockers.push({ code: 'principal_traveller_missing', message: 'Register one principal traveller before route approval or departure release.' });
-  } else if (principals.length > 1) {
-    blockers.push({ code: 'principal_traveller_ambiguous', message: 'Exactly one principal traveller must be designated for this journey.' });
+    blockers.push({ code: 'principal_traveller_missing', message: 'Register at least one principal traveller before route approval or departure release.' });
+  }
+
+  if (journey.mission_dossier_required === true && ['approval', 'departure'].includes(phase)) {
+    const dossier = missionDossier && missionDossier.status === 'APPROVED' ? missionDossier.dossier : null;
+    if (!dossier) {
+      blockers.push({ code: 'mission_dossier_not_approved', message: 'This task requires a current, manager-approved mission dossier before approval or departure release.' });
+    } else {
+      const threat = dossier.threat_assessment || {};
+      const locations = Array.isArray(dossier.key_locations) ? dossier.key_locations : [];
+      const contacts = Array.isArray(dossier.emergency_contacts) ? dossier.emergency_contacts : [];
+      if (!THREAT_LEVELS.has(String(threat.level || '').toUpperCase()) || !threat.assessed_at || !threat.review_due_at || !threat.summary || Date.parse(threat.review_due_at) <= Date.now()) {
+        blockers.push({ code: 'mission_threat_assessment_expired', message: 'The approved mission dossier has no current, complete threat assessment. Review and approve a new dossier revision.' });
+      }
+      if (locations.length === 0) blockers.push({ code: 'mission_key_locations_missing', message: 'Register and verify the mission key locations before approval or departure.' });
+      if (contacts.length === 0) blockers.push({ code: 'mission_emergency_contacts_missing', message: 'Register at least one verified emergency or escalation contact before approval or departure.' });
+    }
+  }
+  if (journey.mission_dossier_required === true && phase === 'departure' && journey.transport_mode === 'road') {
+    const vehicles = Array.isArray(assignedVehicles) ? assignedVehicles : [];
+    if (vehicles.length === 0) {
+      blockers.push({ code: 'mission_vehicle_not_assigned', message: 'Assign an organisation vehicle to this road mission before departure release.' });
+    } else {
+      const missing = vehicles.filter(vehicle => vehicle.inspection_result !== 'PASS');
+      if (missing.length > 0) blockers.push({
+        code: 'vehicle_predeparture_inspection_incomplete',
+        message: 'Every assigned vehicle needs a passing, date-matched pre-departure inspection. HOLD or missing checks prevent release.',
+        vehicle_count: missing.length,
+      });
+    }
   }
 
   const airportService = AIRPORT_SERVICES.has(String(journey.service_type || ''));
@@ -410,6 +439,21 @@ async function loadTravelReadiness(db, journey, phase = 'departure') {
     'SELECT id,traveller_type,nationality,date_of_birth FROM sjm_travellers WHERE org_id=$1 AND journey_id=$2 AND deleted_at IS NULL',
     [org, id],
   );
+  const missionDossierResult = journey.mission_dossier_required === true
+    ? await db("SELECT id,revision,status,dossier,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1", [org, id])
+    : { rows: [] };
+  const departureDate = localDate(journey.planned_departure_at, journey.timezone);
+  const vehicleResult = journey.mission_dossier_required === true && phase === 'departure'
+    ? await db(
+      "SELECT v.id AS vehicle_id,v.registration,latest.result AS inspection_result,latest.inspection_date::text AS inspection_date,latest.checked_at " +
+      "FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id AND v.deleted_at IS NULL " +
+      "LEFT JOIN LATERAL (SELECT result,inspection_date,checked_at FROM sjm_vehicle_inspections i " +
+      "WHERE i.org_id=a.org_id AND i.journey_id=a.journey_id AND i.vehicle_id=a.vehicle_id AND i.inspection_date=$3::date " +
+      "ORDER BY i.checked_at DESC,i.id DESC LIMIT 1) latest ON true " +
+      "WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.removed_at IS NULL ORDER BY a.sort_order,v.registration",
+      [org, id, departureDate],
+    )
+    : { rows: [] };
   const flightResult = await db(
     'SELECT id,traveller_id,status,departure_airport,departure_at,arrival_airport,arrival_at FROM sjm_flight_segments WHERE org_id=$1 AND journey_id=$2 AND deleted_at IS NULL',
     [org, id],
@@ -455,6 +499,8 @@ async function loadTravelReadiness(db, journey, phase = 'departure') {
     days,
     documents: documentResult.rows,
     activities: assignmentResult.rows,
+    missionDossier: missionDossierResult.rows[0] || null,
+    assignedVehicles: vehicleResult.rows,
   }, phase);
 }
 
