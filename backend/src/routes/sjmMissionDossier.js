@@ -47,6 +47,11 @@ function clean(value, max=500) {
 function manager(user) {
   return !!user && MANAGERS.has(String(user.role||'').toLowerCase());
 }
+function missionDossierRevisionForViewer(user,latest,approved) {
+  // A pending draft is for managers to review. Field teams operate from the
+  // approved mission brief until a replacement revision is formally approved.
+  return manager(user) ? (latest || approved || null) : (approved || null);
+}
 function localDate(value) {
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const parsed=new Date(value+'T00:00:00.000Z');
@@ -442,7 +447,10 @@ router.get('/',asyncHandler(async(req,res)=>{
       'SELECT id,incident_id,event_type,recipient_role,recipient_reference,contact_method,related_event_id,decision_owner_role,decision_owner_reference,decision_summary,destination_type,destination_reference,occurred_at,note,recorded_by,created_at FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=ANY($3::uuid[]) ORDER BY occurred_at DESC,created_at DESC LIMIT 250',
       [org,journeyId,incidentIds],
     ): {rows:[]};
-    return {data:{latest:latest.rows[0]||null,approved:approved.rows[0]||null,revisions:revisions.rows,
+    return {data:{
+      latest:missionDossierRevisionForViewer(req.user,latest.rows[0]||null,approved.rows[0]||null),
+      approved:approved.rows[0]||null,
+      revisions:manager(req.user)?revisions.rows:revisions.rows.filter(row=>row.approved_at!==null),
       vehicle_inspections:inspections.rows,incidents:incidents.rows.map(row=>({...row,updates:updates.rows.filter(update=>update.incident_id===row.id),command_events:commandEvents.rows.filter(item=>item.incident_id===row.id)})),
       assigned_vehicles:vehicles.rows,daily_report_revisions:dailyReports.rows,mission_dossier_required:current.journey.mission_dossier_required===true,
       duty_roles:current.roles}};
@@ -815,4 +823,4 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
 }));
 
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,eventTimeNotFuture,eventTimeAtOrAfter,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,eventTimeNotFuture,eventTimeAtOrAfter,missionDossierRevisionForViewer,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
