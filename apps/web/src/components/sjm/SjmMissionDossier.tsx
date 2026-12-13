@@ -29,7 +29,7 @@ type Dossier = {
   future_intentions:string;
 };
 type Vehicle = {id:string;registration:string;make?:string|null;model?:string|null;color?:string|null};
-type Inspection = {id:string;vehicle_id:string;registration:string;inspection_date:string;result:string;checklist:Record<string,string>;checked_at:string;notes?:string|null};
+type Inspection = {id:string;vehicle_id:string;registration:string;inspection_date:string;result:string;checklist:Record<string,string>;not_applicable_reasons?:Record<string,string>;checked_at:string;notes?:string|null};
 type IncidentUpdate = {id:string;update_type:string;narrative:string;current_situation?:string|null;actions_recorded?:string|null;assistance_required?:string|null;next_update_at?:string|null;status_after_update:string;created_at:string};
 type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[]};
 type DailyReportActivity = {event_time:string;location:string;details:string;remarks:string};
@@ -52,6 +52,7 @@ const CHECKS = [
   ['tracking_device','Tracking / personal safety device'],['maps_navigation','Maps, GPS and navigation'],
   ['food_water','Food and water reserve'],['roadside_safety','Roadside safety equipment'],
 ] as const;
+const OPTIONAL_NA_CHECKS = new Set<string>(['stretcher_if_required','satellite_communications']);
 const THREAT_LEVELS:ThreatLevel[]=['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL'];
 const LOCATION_TYPES:ReadonlyArray<[string,string]>=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
 const DOSSIER_TABS=[
@@ -118,6 +119,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const [inspectionDate,setInspectionDate]=useState(()=>localDateValue(plannedDepartureAt,timezone));
   const [inspectionVehicle,setInspectionVehicle]=useState('');
   const [inspectionChecklist,setInspectionChecklist]=useState<Record<string,string>>(()=>Object.fromEntries(CHECKS.map(([key])=>[key,'HOLD'])));
+  const [inspectionNotApplicableReasons,setInspectionNotApplicableReasons]=useState<Record<string,string>>({});
   const [inspectionNotes,setInspectionNotes]=useState('');
   const [incidentDraft,setIncidentDraft]=useState({incident_type:'security_concern',severity:'MODERATE',title:'',occurred_at:localDateTimeInputInTimezone(new Date().toISOString(),timezone),location_label:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:''});
   const [updateTarget,setUpdateTarget]=useState('');
@@ -134,7 +136,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const latest=record?.latest||null;
   const approved=record?.approved||null;
   const savedRevision=latest?.status==='DRAFT'?latest:null;
-  const inspectionResult=useMemo(()=>CHECKS.every(([key])=>['PASS','NOT_APPLICABLE'].includes(inspectionChecklist[key]))?'PASS':'HOLD',[inspectionChecklist]);
+  const inspectionResult=useMemo(()=>CHECKS.every(([key])=>inspectionChecklist[key]==='PASS'||(OPTIONAL_NA_CHECKS.has(key)&&inspectionChecklist[key]==='NOT_APPLICABLE'&&Boolean(inspectionNotApplicableReasons[key]?.trim())))?'PASS':'HOLD',[inspectionChecklist,inspectionNotApplicableReasons]);
+  const invalidInspectionNa=CHECKS.some(([key])=>inspectionChecklist[key]==='NOT_APPLICABLE'&&(!OPTIONAL_NA_CHECKS.has(key)||!inspectionNotApplicableReasons[key]?.trim()));
   const saveDossier=useMutation({
     mutationFn:async()=>(await api.post(base,{dossier})).data,
     onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
@@ -144,8 +147,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
   });
   const saveInspection=useMutation({
-    mutationFn:async()=>(await api.post(base+'/vehicle-inspections',{vehicle_id:inspectionVehicle,inspection_date:inspectionDate,checklist:inspectionChecklist,notes:inspectionNotes})).data,
-    onSuccess:async()=>{setInspectionNotes('');setInspectionChecklist(Object.fromEntries(CHECKS.map(([key])=>[key,'HOLD'])));await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
+    mutationFn:async()=>(await api.post(base+'/vehicle-inspections',{vehicle_id:inspectionVehicle,inspection_date:inspectionDate,checklist:inspectionChecklist,not_applicable_reasons:inspectionNotApplicableReasons,notes:inspectionNotes})).data,
+    onSuccess:async()=>{setInspectionNotes('');setInspectionChecklist(Object.fromEntries(CHECKS.map(([key])=>[key,'HOLD'])));setInspectionNotApplicableReasons({});await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
   });
   const openIncident=useMutation({
     mutationFn:async()=>{
@@ -296,12 +299,12 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <Field label="Assigned vehicle"><select className={inputClass} value={inspectionVehicle} onChange={e=>setInspectionVehicle(e.target.value)} disabled={!canOperate||readOnly}><option value="">Select assigned vehicle…</option>{record.assigned_vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{vehicle.registration} · {[vehicle.make,vehicle.model].filter(Boolean).join(' ')}</option>)}</select></Field>
         <Field label="Inspection date (mission local date)"><input type="date" className={inputClass} value={inspectionDate} onChange={e=>setInspectionDate(e.target.value)} disabled={!canOperate||readOnly}/></Field>
         <div className="sjm-dossier-inspection-summary"><span>Current inspection verdict</span><DossierStatus value={inspectionResult}/></div>
-        <div className="sjm-dossier-checklist">{CHECKS.map(([key,label])=><div key={key}><span>{label}</span><select aria-label={label+' result'} className={inputClass} value={inspectionChecklist[key]} onChange={e=>setInspectionChecklist(prev=>({...prev,[key]:e.target.value}))} disabled={!canOperate||readOnly}><option value="PASS">PASS</option><option value="HOLD">HOLD / NOT READY</option><option value="NOT_APPLICABLE">NOT APPLICABLE</option></select></div>)}</div>
+        <div className="sjm-dossier-checklist">{CHECKS.map(([key,label])=><div key={key}><span>{label}</span><div className="sjm-dossier-check-control"><select aria-label={label+' result'} className={inputClass} value={inspectionChecklist[key]} onChange={e=>{setInspectionChecklist(prev=>({...prev,[key]:e.target.value}));if(e.target.value!=='NOT_APPLICABLE')setInspectionNotApplicableReasons(prev=>({...prev,[key]:''}));}} disabled={!canOperate||readOnly}><option value="PASS">PASS</option><option value="HOLD">HOLD / NOT READY</option>{OPTIONAL_NA_CHECKS.has(key)&&<option value="NOT_APPLICABLE">NOT APPLICABLE</option>}</select>{inspectionChecklist[key]==='NOT_APPLICABLE'&&<input className={inputClass} aria-label={label+' reason for not applicable'} maxLength={400} value={inspectionNotApplicableReasons[key]||''} onChange={e=>setInspectionNotApplicableReasons(prev=>({...prev,[key]:e.target.value}))} placeholder="Reason required" disabled={!canOperate||readOnly}/>}</div></div>)}</div>
         <Field label="Inspection notes / defects" wide><textarea className={inputClass} rows={3} value={inspectionNotes} onChange={e=>setInspectionNotes(e.target.value)} disabled={!canOperate||readOnly}/></Field>
-        <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!inspectionVehicle||saveInspection.isPending} onClick={()=>saveInspection.mutate()}>{saveInspection.isPending?'Recording inspection…':'Record immutable inspection'}</button>
+        <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!inspectionVehicle||invalidInspectionNa||saveInspection.isPending} onClick={()=>saveInspection.mutate()}>{saveInspection.isPending?'Recording inspection…':'Record immutable inspection'}</button>
       </Section>
       <Section eyebrow="08 / RECORDED CHECKS" title="Inspection history" description="Historical checks remain visible. A newer check does not rewrite a previous inspection." icon={<FileCheck2 size={17}/>}>
-        {visibleInspections.length===0?<p className="sjm-dossier-empty">No vehicle inspections have been recorded.</p>:<div className="sjm-dossier-ledger">{visibleInspections.map(item=><article key={item.id}><div><strong>{item.registration}</strong><small>{item.inspection_date} · {formatMissionDateTime(item.checked_at,timezone)}</small></div><DossierStatus value={item.result}/><p>{item.notes||'No additional inspection note.'}</p><div className="sjm-dossier-checklist-mini">{CHECKS.map(([key,label])=><span key={key}>{label}: <b>{item.checklist[key]}</b></span>)}</div></article>)}</div>}
+        {visibleInspections.length===0?<p className="sjm-dossier-empty">No vehicle inspections have been recorded.</p>:<div className="sjm-dossier-ledger">{visibleInspections.map(item=><article key={item.id}><div><strong>{item.registration}</strong><small>{item.inspection_date} · {formatMissionDateTime(item.checked_at,timezone)}</small></div><DossierStatus value={item.result}/><p>{item.notes||'No additional inspection note.'}</p><div className="sjm-dossier-checklist-mini">{CHECKS.map(([key,label])=><span key={key}>{label}: <b>{item.checklist[key]}</b>{item.checklist[key]==='NOT_APPLICABLE'&&item.not_applicable_reasons?.[key]?' — '+item.not_applicable_reasons[key]:''}</span>)}</div></article>)}</div>}
       </Section>
     </div>}
     {tab==='incidents'&&<div className="sjm-dossier-content">
