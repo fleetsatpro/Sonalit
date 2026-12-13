@@ -1,6 +1,6 @@
 'use strict';
 
-const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -212,6 +212,18 @@ describe('SJM incident command and acknowledgement validation',()=>{
     expect(validateIncidentCommandEvent({
       event_type:'ACKNOWLEDGEMENT_RECEIVED',related_event_id:'b2b2b2b2-b2b2-42b2-82b2-b2b2b2b2b2b2',occurred_at:at,note:'SOC confirmed receipt and assumed coordination.',
     }).value.related_event_id).toBe('b2b2b2b2-b2b2-42b2-82b2-b2b2b2b2b2b2');
+  });
+
+  test('requires a successful SOC notification before a vehicle-breakdown Team Leader decision',()=>{
+    const events=[
+      {event_type:'NOTIFICATION_SENT',recipient_role:'SOC',occurred_at:'2026-12-13T11:55:00Z'},
+      {event_type:'CONTACT_UNREACHABLE',recipient_role:'SOC',occurred_at:'2026-12-13T11:57:00Z'},
+      {event_type:'NOTIFICATION_SENT',recipient_role:'CLIENT_SECURITY_POC',occurred_at:'2026-12-13T11:58:00Z'},
+    ];
+    expect(hasPriorSocNotification(events,'2026-12-13T12:00:00Z')).toBe(true);
+    expect(hasPriorSocNotification(events,'2026-12-13T11:54:00Z')).toBe(false);
+    expect(hasPriorSocNotification(events.slice(1),'2026-12-13T12:00:00Z')).toBe(false);
+    expect(hasPriorSocNotification(events,'not-a-time')).toBe(false);
   });
 
   test('requires an identifiable decision owner and meaningful decision record',()=>{
