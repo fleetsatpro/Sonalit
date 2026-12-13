@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateDossier, validateInspection, VEHICLE_CHECKS } = require('../src/routes/sjmMissionDossier');
+const { validateDossier, validateInspection, validateDailyTaskReport, VEHICLE_CHECKS } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -56,6 +56,34 @@ describe('SJM mission dossier validation',()=>{
       'At least one emergency contact with a verification timestamp',
       'At least one dated threat-assessment source',
     ]));
+  });
+
+  test('validates a DTR with a chronological time-and-location diary',()=>{
+    const result=validateDailyTaskReport({
+      report_date:'2026-12-13',day_number:2,
+      task_update:'Actual movements and client meetings were completed as recorded.',
+      issues:'Traffic delay at the second movement; no further exception.',
+      future_intentions:'Continue the confirmed programme after the morning briefing.',
+      threat_posture:'No material change to the approved threat assessment.',
+      activity_log:[
+        {event_time:'08:15',location:'Hotel',details:'Vehicle and communications checks completed.',remarks:'Driver confirmed readiness.'},
+        {event_time:'09:30',location:'Conference venue',details:'Principal party arrived and attended the scheduled session.',remarks:''},
+      ],
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.value.activity_log).toHaveLength(2);
+    expect(result.value.activity_log[0].event_time).toBe('08:15');
+
+    const outOfOrder=validateDailyTaskReport({
+      report_date:'2026-12-13',day_number:2,
+      task_update:'Actual movement activities were completed and verified.',
+      future_intentions:'Continue the movement programme tomorrow morning.',
+      activity_log:[
+        {event_time:'10:00',location:'Hotel',details:'First activity recorded.'},
+        {event_time:'08:00',location:'Airport',details:'Earlier activity recorded second.'},
+      ],
+    });
+    expect(outOfOrder.error).toBe('daily_report_diary_not_chronological');
   });
 
   test('requires explicit disposition for every vehicle and equipment check',()=>{
