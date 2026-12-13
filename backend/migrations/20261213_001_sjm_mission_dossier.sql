@@ -31,6 +31,51 @@ CREATE INDEX IF NOT EXISTS idx_sjm_mission_dossier_latest
 CREATE INDEX IF NOT EXISTS idx_sjm_mission_dossier_approved
   ON public.sjm_mission_dossier_revisions(org_id,journey_id,approved_at DESC)
   WHERE status='APPROVED';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_mission_dossier_one_draft
+  ON public.sjm_mission_dossier_revisions(org_id,journey_id)
+  WHERE status='DRAFT';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_mission_dossier_one_approved
+  ON public.sjm_mission_dossier_revisions(org_id,journey_id)
+  WHERE status='APPROVED';
+
+CREATE OR REPLACE FUNCTION public.sjm_mission_dossier_revision_guard()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+BEGIN
+  IF TG_OP='DELETE' THEN
+    RAISE EXCEPTION 'SJM mission dossier revisions are retained as an immutable audit history';
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.org_id IS DISTINCT FROM OLD.org_id
+     OR NEW.journey_id IS DISTINCT FROM OLD.journey_id
+     OR NEW.revision IS DISTINCT FROM OLD.revision
+     OR NEW.dossier IS DISTINCT FROM OLD.dossier
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'SJM mission dossier content and revision identity are immutable';
+  END IF;
+  IF OLD.status='DRAFT' AND NEW.status='APPROVED' THEN
+    IF NEW.approved_by IS NULL OR NEW.approved_at IS NULL THEN
+      RAISE EXCEPTION 'Approving an SJM dossier requires an approving user and timestamp';
+    END IF;
+  ELSIF OLD.status='DRAFT' AND NEW.status='SUPERSEDED' THEN
+    IF NEW.approved_by IS NOT NULL OR NEW.approved_at IS NOT NULL THEN
+      RAISE EXCEPTION 'A superseded draft cannot acquire approval metadata';
+    END IF;
+  ELSIF OLD.status='APPROVED' AND NEW.status='SUPERSEDED' THEN
+    IF NEW.approved_by IS DISTINCT FROM OLD.approved_by
+       OR NEW.approved_at IS DISTINCT FROM OLD.approved_at THEN
+      RAISE EXCEPTION 'Superseding an approved dossier must preserve its approval record';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Invalid SJM mission dossier revision state transition: % -> %',OLD.status,NEW.status;
+  END IF;
+  RETURN NEW;
+END
+$function$;
+DROP TRIGGER IF EXISTS trg_sjm_mission_dossier_revision_guard ON public.sjm_mission_dossier_revisions;
+CREATE TRIGGER trg_sjm_mission_dossier_revision_guard
+BEFORE UPDATE OR DELETE ON public.sjm_mission_dossier_revisions
+FOR EACH ROW EXECUTE FUNCTION public.sjm_mission_dossier_revision_guard();
 
 CREATE TABLE IF NOT EXISTS public.sjm_vehicle_inspections (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
