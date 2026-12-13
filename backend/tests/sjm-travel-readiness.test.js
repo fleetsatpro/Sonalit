@@ -42,9 +42,9 @@ describe('SJM server-side travel readiness', () => {
     const validDossier = {
       status: 'APPROVED',
       dossier: {
-        threat_assessment: { level: 'MODERATE', assessed_at: new Date().toISOString(), review_due_at: new Date(Date.now()+86400000).toISOString(), summary: 'Assessment recorded with source review.' },
-        key_locations: [{ kind: 'hospital', name: 'Medical facility', address: 'Verified address' }],
-        emergency_contacts: [{ role: 'Operations desk', name: 'Duty contact', phone: '+254700000000' }],
+        threat_assessment: { level: 'MODERATE', assessed_at: new Date().toISOString(), review_due_at: new Date(Date.now()+86400000).toISOString(), summary: 'Assessment recorded with source review.', sources: [{ label: 'Dated source', observed_at: new Date().toISOString() }] },
+        key_locations: [{ kind: 'hospital', name: 'Medical facility', address: 'Verified address', verification_source: 'Direct verification', verified_at: new Date().toISOString() }],
+        emergency_contacts: [{ role: 'Operations desk', name: 'Duty contact', phone: '+254700000000', verified_at: new Date().toISOString() }],
       },
     };
     const ready = evaluateTravelReadiness({ journey: requiredJourney, travellers: [principal], flights: [], days: [], documents: [], missionDossier: validDossier }, 'approval');
@@ -61,9 +61,9 @@ describe('SJM server-side travel readiness', () => {
     const dossier = {
       status: 'APPROVED',
       dossier: {
-        threat_assessment: { level: 'LOW', assessed_at: new Date().toISOString(), review_due_at: new Date(Date.now()+86400000).toISOString(), summary: 'Current assessment.' },
-        key_locations: [{ kind: 'office', name: 'Destination', address: 'Verified address' }],
-        emergency_contacts: [{ role: 'Desk', name: 'Duty contact', phone: '+254700000000' }],
+        threat_assessment: { level: 'LOW', assessed_at: new Date().toISOString(), review_due_at: new Date(Date.now()+86400000).toISOString(), summary: 'Current assessment.', sources: [{ label: 'Dated source', observed_at: new Date().toISOString() }] },
+        key_locations: [{ kind: 'office', name: 'Destination', address: 'Verified address', verification_source: 'Direct verification', verified_at: new Date().toISOString() }],
+        emergency_contacts: [{ role: 'Desk', name: 'Duty contact', phone: '+254700000000', verified_at: new Date().toISOString() }],
       },
     };
     const common = { journey: requiredJourney, travellers: [principal], flights: [], days: [{ journey_date: '2026-11-01', activity_count: 1, unassigned_activity_count: 0 }], documents: [], missionDossier: dossier };
