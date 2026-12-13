@@ -186,6 +186,37 @@ function validateInspection(body) {
   const result=VEHICLE_CHECKS.every(key=>['PASS','NOT_APPLICABLE'].includes(checklist[key]))?'PASS':'HOLD';
   return {inspection_date:body.inspection_date,checklist,result,notes:notes||null};
 }
+
+function validateDailyTaskReport(body) {
+  if(!body||typeof body!=='object'||Array.isArray(body))return {error:'invalid_report_body'};
+  const reportDate=clean(body.report_date,10);
+  const dayNumber=Number(body.day_number);
+  const taskUpdate=clean(body.task_update,5000);
+  const issues=clean(body.issues,3000);
+  const futureIntentions=clean(body.future_intentions,3000);
+  const threatPosture=clean(body.threat_posture,2500);
+  const activityLog=list(body.activity_log==null?[]:body.activity_log,60,item=>{
+    if(!item||typeof item!=='object')return null;
+    const eventTime=clean(item.event_time,5);
+    const location=clean(item.location,180);
+    const details=clean(item.details,2000);
+    const remarks=clean(item.remarks,1000);
+    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(eventTime)||!location||details.length<5)return null;
+    return {event_time:eventTime,location,details,remarks:remarks||null};
+  });
+  if(!localDate(reportDate)||!Number.isInteger(dayNumber)||dayNumber<1||dayNumber>999||
+     taskUpdate.length<10||futureIntentions.length<10||!Array.isArray(activityLog)) {
+    return {error:'invalid_daily_task_report'};
+  }
+  if(activityLog.some((entry,index)=>index>0&&entry.event_time<activityLog[index-1].event_time)) {
+    return {error:'daily_report_diary_not_chronological'};
+  }
+  return {value:{
+    report_date:reportDate,day_number:dayNumber,task_update:taskUpdate,
+    issues:issues||null,future_intentions:futureIntentions,
+    threat_posture:threatPosture||null,activity_log:activityLog,
+  }};
+}
 async function access(db,req,lock='FOR SHARE') {
   const journey=await db(
     'SELECT id,org_id,reference,status,timezone,mission_dossier_required,planned_departure_at,planned_arrival_at FROM sjm_journeys WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL '+lock,
@@ -308,14 +339,12 @@ router.post('/revisions/:revisionId/approve',managerOnly,asyncHandler(async(req,
 }));
 
 router.post('/daily-reports',asyncHandler(async(req,res)=>{
-  const reportDate=clean(req.body?.report_date,10);
-  const dayNumber=Number(req.body?.day_number);
-  const taskUpdate=clean(req.body?.task_update,5000);
-  const issues=clean(req.body?.issues,3000);
-  const futureIntentions=clean(req.body?.future_intentions,3000);
-  const threatPosture=clean(req.body?.threat_posture,2500);
-  if(!localDate(reportDate)||!Number.isInteger(dayNumber)||dayNumber<1||dayNumber>999||taskUpdate.length<10||futureIntentions.length<10)
-    return inputError(res,'invalid_daily_task_report','Provide a valid mission-local report date, day number, task update and future intentions.');
+  const validated=validateDailyTaskReport(req.body);
+  if(validated.error==='daily_report_diary_not_chronological')
+    return inputError(res,'daily_report_diary_not_chronological','Diary entries must be in ascending mission-local time order.',422);
+  if(!validated.value)
+    return inputError(res,'invalid_daily_task_report','Provide a valid mission-local report date, day number, task update, future intentions and valid diary entries.',400);
+  const {report_date:reportDate,day_number:dayNumber,task_update:taskUpdate,issues,future_intentions:futureIntentions,threat_posture:threatPosture,activity_log:activityLog}=validated.value;
   const org=req.user.org_id;
   const outcome=await req.dbTx(async client=>{
     const db=(sql,params)=>client.query(sql,params);
@@ -344,8 +373,8 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
     const reportReference='SJM-DTR-'+referenceBase+'-'+reportDate.replaceAll('-','')+'-R'+revision;
     await db("UPDATE sjm_daily_report_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status='DRAFT'",[org,current.journey.id,reportDate]);
     const saved=await db(
-      "INSERT INTO sjm_daily_report_revisions (org_id,journey_id,report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,author_id) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,'DRAFT',$11) RETURNING id,report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,created_at",
-      [org,current.journey.id,reportDate,revision,dayNumber,reportReference,taskUpdate,issues||null,futureIntentions,threatPosture||null,req.user.id],
+      "INSERT INTO sjm_daily_report_revisions (org_id,journey_id,report_date,revision,day_number,report_reference,activity_log,task_update,issues,future_intentions,threat_posture,status,author_id) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,'DRAFT',$12) RETURNING id,report_date::text AS report_date,revision,day_number,report_reference,activity_log,task_update,issues,future_intentions,threat_posture,status,created_at",
+      [org,current.journey.id,reportDate,revision,dayNumber,reportReference,JSON.stringify(activityLog),taskUpdate,issues||null,futureIntentions,threatPosture||null,req.user.id],
     );
     await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'daily_task_report_draft_created',$4,$5,'operator')",
       [org,current.journey.id,req.user.id,'Daily Task Report '+reportReference+' submitted as draft',JSON.stringify({report_date:reportDate,revision,day_number:dayNumber,classification:'INTERNAL_OPERATIONS'})]);
@@ -487,4 +516,4 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
 }));
 
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,VEHICLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,VEHICLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
