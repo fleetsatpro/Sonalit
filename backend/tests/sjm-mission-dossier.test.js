@@ -66,7 +66,7 @@ describe('SJM mission dossier validation',()=>{
       'At least one valid key location with source and verification timestamp',
       'At least one emergency contact with a verification timestamp',
       'At least one dated threat-assessment source',
-      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+      'A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment',
     ]));
   });
 
@@ -78,15 +78,15 @@ describe('SJM mission dossier validation',()=>{
 
     const noRisks=validDossier({threat_assessment:{...valid.threat_assessment,risk_register:[]}});
     expect(validateDossier(noRisks).missing).toContain(
-      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+      'A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment',
     );
     const wrongEvidence=validDossier({threat_assessment:{...valid.threat_assessment,risk_register:[{...valid.threat_assessment.risk_register[0],evidence_reference:'Unlisted source'}]}});
     expect(validateDossier(wrongEvidence).missing).toContain(
-      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+      'A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment',
     );
     const missingOwner=validDossier({threat_assessment:{...valid.threat_assessment,risk_register:[{...valid.threat_assessment.risk_register[0],control_owner:''}]}});
     expect(validateDossier(missingOwner).missing).toContain(
-      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+      'A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment',
     );
   });
 
