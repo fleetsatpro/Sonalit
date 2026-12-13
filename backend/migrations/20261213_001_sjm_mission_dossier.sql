@@ -89,6 +89,44 @@ CREATE TABLE IF NOT EXISTS public.sjm_vehicle_inspections (
   notes TEXT CHECK (notes IS NULL OR length(notes)<=2000),
   checked_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
   checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT sjm_vehicle_inspection_na_reasons_valid CHECK (
+    (not_applicable_reasons - 'stretcher_if_required' - 'satellite_communications' = '{}'::jsonb)
+    AND checklist->>'fuel' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'engine_oil' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'coolant' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'brake_fluid' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'electricals' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'tyres' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'spare_tyre_pressure' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'spare_wheel' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'jack_wheel_brace' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'seatbelts' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'vehicle_documents' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'fire_extinguisher' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'first_aid_kit' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'warning_triangles' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'high_visibility_vests' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'towing_equipment' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'communications' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'phone_charger' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'network_coverage' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'tracking_device' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'maps_navigation' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'food_water' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND checklist->>'roadside_safety' IS DISTINCT FROM 'NOT_APPLICABLE'
+    AND (checklist->>'stretcher_if_required' IS DISTINCT FROM 'NOT_APPLICABLE' OR not_applicable_reasons ? 'stretcher_if_required')
+    AND (checklist->>'satellite_communications' IS DISTINCT FROM 'NOT_APPLICABLE' OR not_applicable_reasons ? 'satellite_communications')
+    AND ((not_applicable_reasons ? 'stretcher_if_required') IS FALSE OR (
+      checklist->>'stretcher_if_required'='NOT_APPLICABLE'
+      AND jsonb_typeof(not_applicable_reasons->'stretcher_if_required')='string'
+      AND COALESCE(length(trim(not_applicable_reasons->>'stretcher_if_required')),0) BETWEEN 5 AND 400
+    ))
+    AND ((not_applicable_reasons ? 'satellite_communications') IS FALSE OR (
+      checklist->>'satellite_communications'='NOT_APPLICABLE'
+      AND jsonb_typeof(not_applicable_reasons->'satellite_communications')='string'
+      AND COALESCE(length(trim(not_applicable_reasons->>'satellite_communications')),0) BETWEEN 5 AND 400
+    ))
+  ),
   FOREIGN KEY (org_id,journey_id)
     REFERENCES public.sjm_journeys(org_id,id) ON DELETE RESTRICT
 );
