@@ -500,6 +500,13 @@ describe('SJM validation and evidence boundaries', () => {
         residual_level:'MODERATE',treatment_status:'IN_PROGRESS',evidence_reference:'Country risk update',
         review_trigger:'Review before departure.',
       }]},
+      medical_evacuation_plan:{
+        primary_provider:{name:'Primary Provider',location:'Verified primary facility',phone:'+254700000010',email:'primary@example.test',verification_source:'Direct provider confirmation',verified_at:'2026-12-13T07:30:00Z',coverage_notes:'Emergency response availability confirmed.'},
+        alternative_provider:{name:'Alternative Provider',location:'Verified alternative facility',phone:'+254700000011',email:'alternate@example.test',verification_source:'Direct provider confirmation',verified_at:'2026-12-13T07:31:00Z',coverage_notes:'Alternative receiving facility confirmed.'},
+        air_ambulance_provider:{name:'Air Ambulance Service',location:'Regional dispatch base',phone:'+254700000012',email:'air@example.test',verification_source:'Operations desk confirmation',verified_at:'2026-12-13T07:32:00Z',coverage_notes:'Activation process confirmed.'},
+        nearest_evacuation_point:{name:'Nearest Suitable Medical Facility',kind:'MEDICAL_FACILITY',location:'Verified facility address',phone:'+254700000010',verification_source:'Direct facility verification',verified_at:'2026-12-13T07:33:00Z'},
+        response_notes:'Notify the SOC Manager, confirm the nearest suitable destination and maintain regular SITREPs.',
+      },
     };
     const brief=reportDossierView('pre_trip_brief',dossier,{revision:3,approved_at:'2026-12-13T08:30:00Z'});
     expect(brief.distribution_classification).toBe('INTERNAL_OPERATIONS');
@@ -515,6 +522,12 @@ describe('SJM validation and evidence boundaries', () => {
     const riskSection=sections.find(section=>section.title==='Evidence-linked risk and treatment register');
     expect(riskSection.body).toContain('RISK-01');
     expect(riskSection.body).toContain('Control owner: Duty manager');
+    const medicalSection=sections.find(section=>section.title==='Medical and evacuation arrangements');
+    expect(medicalSection.body).toContain('Primary Provider');
+    expect(medicalSection.body).toContain('Alternative Provider');
+    expect(medicalSection.body).toContain('Air Ambulance Service');
+    expect(medicalSection.body).toContain('Nearest Suitable Medical Facility');
+    expect(medicalSection.body).toContain('Traveller diagnoses, medication and medical history are not included');
     const csv=toCsv({
       report_type:'pre_trip_brief',
       generated_at:'2026-12-13T08:30:00Z',
@@ -526,6 +539,30 @@ describe('SJM validation and evidence boundaries', () => {
     expect(csv).toContain('mission_dossier_handling');
     expect(csv).toContain('risk_treatment');
     expect(csv).toContain('RISK-01');
+    expect(csv).toContain('medical_evacuation_provider');
+    expect(csv).toContain('Primary Provider');
+    expect(csv).toContain('medical_evacuation_destination');
+  });
+
+  test('includes notification, acknowledgement and evacuation command events in internal SITREP CSV',()=>{
+    const csv=toCsv({
+      report_type:'sitrep',
+      incidents:[{
+        incident_ref:'SJM-INC-001',incident_type:'medical_assistance',severity:'HIGH',status:'MONITORING',
+        title:'Medical assistance coordination',occurred_at:'2026-12-13T08:00:00Z',
+        updates:[],
+        command_events:[
+          {event_type:'NOTIFICATION_SENT',occurred_at:'2026-12-13T08:01:00Z',recipient_role:'SOC_MANAGER',recipient_reference:'Duty manager desk',contact_method:'PHONE',note:'SOC Manager notified.'},
+          {event_type:'ACKNOWLEDGEMENT_RECEIVED',occurred_at:'2026-12-13T08:02:00Z',recipient_role:'SOC_MANAGER',recipient_reference:'Duty manager desk',contact_method:'PHONE',note:'SOC Manager acknowledged.'},
+          {event_type:'MEDICAL_DESTINATION_CONFIRMED',occurred_at:'2026-12-13T08:05:00Z',destination_type:'MEDICAL_FACILITY',destination_reference:'Verified primary provider',note:'Receiving facility confirmed.'},
+          {event_type:'EVACUATION_ACTIVATED',occurred_at:'2026-12-13T08:07:00Z',destination_type:'AIR_AMBULANCE',destination_reference:'Regional air ambulance',note:'Air ambulance coordination activated.'},
+        ],
+      }],
+    });
+    expect(csv).toContain('incident_command_event');
+    expect(csv).toContain('SOC_MANAGER');
+    expect(csv).toContain('MEDICAL_DESTINATION_CONFIRMED');
+    expect(csv).toContain('EVACUATION_ACTIVATED');
   });
 
   test('supports distinct report types and a separate portfolio summary', () => {
