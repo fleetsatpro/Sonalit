@@ -26,6 +26,9 @@ test('Orbit exposes Secure Journey Management in the Protective Mobility module 
   await page.goto('/home', { waitUntil: 'domcontentloaded' });
 
   await expect(page.getByText('Protective Mobility', { exact: true })).toBeVisible({ timeout: 15000 });
+  const workspace = page.getByRole('button', { name: /Protective Mobility workspace, 2 applications/ });
+  await expect(workspace).toBeVisible();
+  await workspace.click();
   const sjm = page.getByRole('link', { name: /Secure Journey Management/ });
   const fieldOperations = page.getByRole('link', { name: /Field Operations/ });
   await expect(sjm).toBeVisible();

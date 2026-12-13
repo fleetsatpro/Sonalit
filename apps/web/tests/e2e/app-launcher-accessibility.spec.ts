@@ -34,8 +34,8 @@ test.describe('Orbit application launcher accessibility', () => {
     await expect(opener).toBeVisible();
     await opener.click();
 
-    const dialog = page.getByRole('dialog', { name: 'Choose a workspace' });
-    await expect(dialog).toBeVisible();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAccessibleName('Choose a workspace');
     await expect(dialog.getByText('Intelligence Centre', { exact: true })).toHaveCount(0);
 
     const groupButtons = dialog.locator('.sonalit-app-launcher__group');
@@ -50,6 +50,7 @@ test.describe('Orbit application launcher accessibility', () => {
     );
     expect(selectedGroup).not.toBe('');
     await page.keyboard.press('Enter');
+    await expect(dialog).toHaveAccessibleName(selectedGroup);
     await expect(dialog.getByRole('heading', { name: selectedGroup, exact: true })).toBeVisible();
 
     await page.keyboard.press('Escape');
