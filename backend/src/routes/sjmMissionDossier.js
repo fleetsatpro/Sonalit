@@ -32,7 +32,7 @@ function localDate(value) {
   return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
 }
 function validDateTime(value) {
-  return typeof value==='string' && Number.isFinite(Date.parse(value));
+  return typeof value==='string' && /(?:Z|[+-](?:0\\d|1\\d|2[0-3]):[0-5]\\d)$/i.test(value) && Number.isFinite(Date.parse(value));
 }
 function email(value) {
   return !value || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length<=254);
@@ -68,14 +68,14 @@ function validateDossier(input) {
   const sources=list(threat.sources,20,item=>{
     if(!item||typeof item!=='object')return null;
     const label=clean(item.label,160),url=clean(item.url,500),observed_at=clean(item.observed_at,40);
-    if(!label)return null;
+    if(!label||!validDateTime(observed_at))return null;
     if(url && !/^https:\/\//i.test(url))return null;
-    return {label,url:url||null,observed_at:validDateTime(observed_at)?new Date(observed_at).toISOString():null};
+    return {label,url:url||null,observed_at:new Date(observed_at).toISOString()};
   });
   const locations=list(input.key_locations,40,item=>{
     if(!item||typeof item!=='object')return null;
     const kind=clean(item.kind,32),name=clean(item.name,160),address=clean(item.address,500);
-    if(!LOCATION_TYPES.has(kind)||!name||!address||!phone(item.phone))return null;
+    if(!LOCATION_TYPES.has(kind)||!name||!address||!phone(item.phone)||!clean(item.verification_source,160)||!validDateTime(item.verified_at))return null;
     const lat=item.latitude==null||item.latitude===''?null:Number(item.latitude);
     const lng=item.longitude==null||item.longitude===''?null:Number(item.longitude);
     if((lat===null)!==(lng===null)||(lat!==null&&(!Number.isFinite(lat)||lat<-90||lat>90||!Number.isFinite(lng)||lng<-180||lng>180)))return null;
@@ -87,7 +87,7 @@ function validateDossier(input) {
   const contacts=list(input.emergency_contacts,30,item=>{
     if(!item||typeof item!=='object')return null;
     const role=clean(item.role,80),name=clean(item.name,160),number=clean(item.phone,48);
-    if(!role||!name||!number||!phone(number)||!email(item.email))return null;
+    if(!role||!name||!number||!phone(number)||!email(item.email)||!validDateTime(item.verified_at))return null;
     return {role,name,phone:number,email:clean(item.email,254)||null,
       coverage_hours:clean(item.coverage_hours,80)||null,
       verified_at:validDateTime(item.verified_at)?new Date(item.verified_at).toISOString():null};
@@ -153,8 +153,9 @@ function validateDossier(input) {
   if(!Array.isArray(deliverables))missing.push('Valid deliverables (each needs a name and local due time)');
   if(!THREAT_LEVELS.has(threatAssessment.level)||!threatAssessment.assessed_at||!threatAssessment.review_due_at||!threatAssessment.summary)missing.push('Current travel threat assessment');
   if(threatAssessment.assessed_at&&threatAssessment.review_due_at&&Date.parse(threatAssessment.review_due_at)<=Date.parse(threatAssessment.assessed_at))missing.push('Threat assessment review date after the assessment date');
-  if(!Array.isArray(locations)||locations.length===0)missing.push('At least one valid key location');
-  if(!Array.isArray(contacts)||contacts.length===0)missing.push('At least one valid emergency or escalation contact');
+  if(!Array.isArray(locations)||locations.length===0)missing.push('At least one valid key location with source and verification timestamp');
+  if(!Array.isArray(contacts)||contacts.length===0)missing.push('At least one emergency contact with a verification timestamp');
+  if(!Array.isArray(sources)||sources.length===0)missing.push('At least one dated threat-assessment source');
   if(threatAssessment.assessed_at&&Date.parse(threatAssessment.assessed_at)>Date.now()+5*60*1000)missing.push('Threat assessment timestamp cannot be in the future');
   if(profile.client_point_of_contact_email&&!email(profile.client_point_of_contact_email))missing.push('Valid client point-of-contact email');
   if(profile.client_point_of_contact_phone&&!phone(profile.client_point_of_contact_phone))missing.push('Valid client point-of-contact phone number');
@@ -174,7 +175,7 @@ function validateInspection(body) {
 }
 async function access(db,req,lock='FOR SHARE') {
   const journey=await db(
-    'SELECT id,org_id,status,timezone,mission_dossier_required,planned_departure_at FROM sjm_journeys WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL '+lock,
+    'SELECT id,org_id,status,timezone,mission_dossier_required,planned_departure_at,planned_arrival_at FROM sjm_journeys WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL '+lock,
     [req.params.id,req.user.org_id],
   );
   if(!journey.rows.length)return null;
@@ -194,7 +195,7 @@ function managerOnly(req,res,next) {
   next();
 }
 function operationalRole(roles) {
-  return roles.some(role=>['driver','backup_driver','cpo','security_escort','dispatcher'].includes(role));
+  return roles.some(role=>DUTY_ROLES.has(role));
 }
 function inputError(res,code,message,status=400) {
   return res.status(status).json({error:code,message});
@@ -294,6 +295,7 @@ router.post('/revisions/:revisionId/approve',managerOnly,asyncHandler(async(req,
 
 router.post('/vehicle-inspections',asyncHandler(async(req,res)=>{
   const body=validateInspection(req.body);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(req.body?.vehicle_id||'')))return inputError(res,'invalid_vehicle_id','Select an assigned vehicle.',400);
   if(!body)return inputError(res,'invalid_vehicle_inspection','Record a valid date and every inspection item as PASS, HOLD or NOT_APPLICABLE.');
   const outcome=await req.dbTx(async client=>{
     const db=(sql,params)=>client.query(sql,params);
