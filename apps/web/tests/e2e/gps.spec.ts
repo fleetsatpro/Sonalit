@@ -192,7 +192,7 @@ test.describe('GPS page — rendering', () => {
     expect(fit.y).toBe(switcher.y);
     const mapRect = geometry.nodes['.gps-console__map'] as {height:number};
     expect(mapRect.height).toBeGreaterThan(220);
-    await page.getByRole('button', { name: /UNITS/ }).click();
+    await page.getByRole('button', { name: 'UNITS', exact: true }).click();
     await expect(page.locator('.gps-vehicle-panel')).toBeVisible();
     await testInfo.attach('gps-command-mobile', { body: await page.screenshot(), contentType: 'image/png' });
   });
@@ -204,7 +204,7 @@ test.describe('GPS page — rendering', () => {
     const basemap = page.getByRole('button', { name: /Change basemap/ });
     await expect(basemap).toBeVisible({ timeout: 12000 });
     await basemap.click();
-    await expect(page.getByRole('button', { name: /Change basemap\. Current: Satellite/ })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /Change basemap\. Current: Hybrid satellite/ })).toBeVisible({ timeout: 10000 });
 
     const worldSignals = page.getByRole('button', { name: /World signals/ });
     await expect(worldSignals).toBeVisible();
