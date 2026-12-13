@@ -315,7 +315,7 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
     const revision=Number(latest.rows[0]?.revision||0)+1;
     const referenceBase=String(current.journey.reference||'SJM').replace(/[^A-Za-z0-9-]/g,'-').slice(0,60);
     const reportReference='SJM-DTR-'+referenceBase+'-'+reportDate.replaceAll('-','')+'-R'+revision;
-    await db("UPDATE sjm_daily_report_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status IN ('DRAFT','APPROVED')",[org,current.journey.id,reportDate]);
+    await db("UPDATE sjm_daily_report_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status='DRAFT'",[org,current.journey.id,reportDate]);
     const saved=await db(
       "INSERT INTO sjm_daily_report_revisions (org_id,journey_id,report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,author_id) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,'DRAFT',$11) RETURNING id,report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,created_at",
       [org,current.journey.id,reportDate,revision,dayNumber,reportReference,taskUpdate,issues||null,futureIntentions,threatPosture||null,req.user.id],
