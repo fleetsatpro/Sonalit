@@ -176,7 +176,7 @@ function validateInspection(body) {
 }
 async function access(db,req,lock='FOR SHARE') {
   const journey=await db(
-    'SELECT id,org_id,status,timezone,mission_dossier_required,planned_departure_at,planned_arrival_at FROM sjm_journeys WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL '+lock,
+    'SELECT id,org_id,reference,status,timezone,mission_dossier_required,planned_departure_at,planned_arrival_at FROM sjm_journeys WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL '+lock,
     [req.params.id,req.user.org_id],
   );
   if(!journey.rows.length)return null;
@@ -214,13 +214,14 @@ router.get('/',asyncHandler(async(req,res)=>{
     if(!current)return null;
     const org=req.user.org_id,journeyId=current.journey.id;
     if(!manager(req.user)&&!operationalRole(current.roles))return null;
-    const [latest,approved,revisions,inspections,incidents,vehicles]=await Promise.all([
+    const [latest,approved,revisions,inspections,incidents,vehicles,dailyReports]=await Promise.all([
       db('SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 1',[org,journeyId]),
       db("SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,journeyId]),
       db("SELECT id,revision,status,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 30",[org,journeyId]),
       db('SELECT i.id,i.vehicle_id,v.registration,i.inspection_date,i.result,i.checklist,i.notes,i.checked_by,i.checked_at,u.name AS checked_by_name FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id LEFT JOIN users u ON u.id=i.checked_by WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 40',[org,journeyId]),
       db('SELECT id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at,updated_at FROM sjm_operational_incidents WHERE org_id=$1 AND journey_id=$2 ORDER BY created_at DESC LIMIT 50',[org,journeyId]),
       db("SELECT v.id,v.registration,v.make,v.model,v.color,v.type FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.removed_at IS NULL ORDER BY a.sort_order,v.registration",[org,journeyId]),
+      db("SELECT id,report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,author_id,created_at,approved_by,approved_at FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY report_date DESC,revision DESC LIMIT 60",[org,journeyId]),
     ]);
     const incidentIds=incidents.rows.map(row=>row.id);
     const updates=incidentIds.length?await db(
@@ -229,7 +230,7 @@ router.get('/',asyncHandler(async(req,res)=>{
     ): {rows:[]};
     return {data:{latest:latest.rows[0]||null,approved:approved.rows[0]||null,revisions:revisions.rows,
       vehicle_inspections:inspections.rows,incidents:incidents.rows.map(row=>({...row,updates:updates.rows.filter(update=>update.incident_id===row.id)})),
-      assigned_vehicles:vehicles.rows,mission_dossier_required:current.journey.mission_dossier_required===true,
+      assigned_vehicles:vehicles.rows,daily_report_revisions:dailyReports.rows,mission_dossier_required:current.journey.mission_dossier_required===true,
       duty_roles:current.roles}};
   });
   if(!result)return res.status(404).json({error:'journey_not_found'});
@@ -290,6 +291,68 @@ router.post('/revisions/:revisionId/approve',managerOnly,asyncHandler(async(req,
   if(outcome.error==='draft_not_found')return res.status(404).json({error:'draft_not_found'});
   if(outcome.error==='draft_not_latest')return inputError(res,'draft_not_latest','Only the newest saved dossier revision can be approved.',409);
   if(outcome.error==='dossier_not_ready')return res.status(409).json({error:'dossier_not_ready',missing:outcome.missing});
+  res.setHeader('Cache-Control','no-store');
+  res.json({data:outcome.data});
+}));
+
+router.post('/daily-reports',asyncHandler(async(req,res)=>{
+  const reportDate=clean(req.body?.report_date,10);
+  const dayNumber=Number(req.body?.day_number);
+  const taskUpdate=clean(req.body?.task_update,5000);
+  const issues=clean(req.body?.issues,3000);
+  const futureIntentions=clean(req.body?.future_intentions,3000);
+  const threatPosture=clean(req.body?.threat_posture,2500);
+  if(!localDate(reportDate)||!Number.isInteger(dayNumber)||dayNumber<1||dayNumber>999||taskUpdate.length<10||futureIntentions.length<10)
+    return inputError(res,'invalid_daily_task_report','Provide a valid mission-local report date, day number, task update and future intentions.');
+  const org=req.user.org_id;
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current)return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
+    const latest=await db('SELECT COALESCE(MAX(revision),0)::int AS revision FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date',[org,current.journey.id,reportDate]);
+    const revision=Number(latest.rows[0]?.revision||0)+1;
+    const referenceBase=String(current.journey.reference||'SJM').replace(/[^A-Za-z0-9-]/g,'-').slice(0,60);
+    const reportReference='SJM-DTR-'+referenceBase+'-'+reportDate.replaceAll('-','')+'-R'+revision;
+    await db("UPDATE sjm_daily_report_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status IN ('DRAFT','APPROVED')",[org,current.journey.id,reportDate]);
+    const saved=await db(
+      "INSERT INTO sjm_daily_report_revisions (org_id,journey_id,report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,author_id) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,'DRAFT',$11) RETURNING id,report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,created_at",
+      [org,current.journey.id,reportDate,revision,dayNumber,reportReference,taskUpdate,issues||null,futureIntentions,threatPosture||null,req.user.id],
+    );
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'daily_task_report_draft_created',$4,$5,'operator')",
+      [org,current.journey.id,req.user.id,'Daily Task Report '+reportReference+' submitted as draft',JSON.stringify({report_date:reportDate,revision,day_number:dayNumber,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:saved.rows[0]};
+  });
+  if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey cannot accept a new DTR revision.',409);
+  if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  res.status(201).json({data:outcome.data});
+}));
+
+router.post('/daily-reports/:revisionId/approve',managerOnly,asyncHandler(async(req,res)=>{
+  const org=req.user.org_id,revisionId=String(req.params.revisionId||'');
+  const outcome=await req.dbTx(async client=>{
+    const db=(sql,params)=>client.query(sql,params);
+    const current=await access(db,req,'FOR UPDATE');
+    if(!current||!manager(req.user))return {error:'journey_not_found'};
+    if(terminal(current.journey.status))return {error:'journey_terminal'};
+    const selected=await db("SELECT id,report_date::text AS report_date,revision,status,report_reference FROM sjm_daily_report_revisions WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE",[revisionId,org,current.journey.id]);
+    const record=selected.rows[0];
+    if(!record||record.status!=='DRAFT')return {error:'draft_not_found'};
+    const newest=await db('SELECT MAX(revision)::int AS revision FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date',[org,current.journey.id,record.report_date]);
+    if(Number(newest.rows[0]?.revision)!==Number(record.revision))return {error:'draft_not_latest'};
+    await db("UPDATE sjm_daily_report_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status='APPROVED'",[org,current.journey.id,record.report_date]);
+    const approved=await db("UPDATE sjm_daily_report_revisions SET status='APPROVED',approved_by=$1,approved_at=NOW() WHERE id=$2 AND org_id=$3 AND journey_id=$4 AND report_date=$5::date AND status='DRAFT' RETURNING id,report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,created_at,approved_at",[req.user.id,revisionId,org,current.journey.id,record.report_date]);
+    if(!approved.rows.length)return {error:'draft_not_found'};
+    await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'daily_task_report_approved',$4,$5,'operator')",
+      [org,current.journey.id,req.user.id,'Daily Task Report '+record.report_reference+' approved',JSON.stringify({report_date:record.report_date,revision:record.revision,classification:'INTERNAL_OPERATIONS'})]);
+    return {data:approved.rows[0]};
+  });
+  if(!outcome||outcome.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
+  if(outcome.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey cannot approve a DTR for a terminal journey.',409);
+  if(outcome.error==='draft_not_found')return res.status(404).json({error:'draft_not_found'});
+  if(outcome.error==='draft_not_latest')return inputError(res,'draft_not_latest','Only the latest DTR revision for its date can be approved.',409);
   res.setHeader('Cache-Control','no-store');
   res.json({data:outcome.data});
 }));
