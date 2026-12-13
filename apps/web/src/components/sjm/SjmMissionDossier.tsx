@@ -136,8 +136,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const latest=record?.latest||null;
   const approved=record?.approved||null;
   const savedRevision=latest?.status==='DRAFT'?latest:null;
-  const inspectionResult=useMemo(()=>CHECKS.every(([key])=>inspectionChecklist[key]==='PASS'||(OPTIONAL_NA_CHECKS.has(key)&&inspectionChecklist[key]==='NOT_APPLICABLE'&&Boolean(inspectionNotApplicableReasons[key]?.trim())))?'PASS':'HOLD',[inspectionChecklist,inspectionNotApplicableReasons]);
-  const invalidInspectionNa=CHECKS.some(([key])=>inspectionChecklist[key]==='NOT_APPLICABLE'&&(!OPTIONAL_NA_CHECKS.has(key)||!inspectionNotApplicableReasons[key]?.trim()));
+  const inspectionResult=useMemo(()=>CHECKS.every(([key])=>inspectionChecklist[key]==='PASS'||(OPTIONAL_NA_CHECKS.has(key)&&inspectionChecklist[key]==='NOT_APPLICABLE'&&(inspectionNotApplicableReasons[key]?.trim().length||0)>=5))?'PASS':'HOLD',[inspectionChecklist,inspectionNotApplicableReasons]);
+  const invalidInspectionNa=CHECKS.some(([key])=>inspectionChecklist[key]==='NOT_APPLICABLE'&&(!OPTIONAL_NA_CHECKS.has(key)||(inspectionNotApplicableReasons[key]?.trim().length||0)<5||(inspectionNotApplicableReasons[key]?.trim().length||0)>400));
   const saveDossier=useMutation({
     mutationFn:async()=>(await api.post(base,{dossier})).data,
     onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
