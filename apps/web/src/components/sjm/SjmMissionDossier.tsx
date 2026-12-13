@@ -93,9 +93,11 @@ function formatMissionDateTime(value?:string|null,timezone='Africa/Nairobi') {
   try{return new Intl.DateTimeFormat('en-GB',{timeZone:timezone,day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);}
   catch{return 'Time unavailable';}
 }
-function missionDayNumber(reportDate:string,departureAt?:string|null,timezone='Africa/Nairobi') {
-  if(!departureAt)return '1';
-  const start=localDateValue(departureAt,timezone);
+function missionDayNumber(reportDate:string,taskStartDate?:string|null,plannedDepartureAt?:string|null,timezone='Africa/Nairobi') {
+  const start=/^\d{4}-\d{2}-\d{2}$/.test(String(taskStartDate||''))
+    ? String(taskStartDate)
+    : plannedDepartureAt ? localDateValue(plannedDepartureAt,timezone) : '';
+  if(!start)return '1';
   const toDay=(value:string)=>Date.UTC(Number(value.slice(0,4)),Number(value.slice(5,7))-1,Number(value.slice(8,10)));
   const diff=(toDay(reportDate)-toDay(start))/86400000;
   return Number.isFinite(diff)&&diff>=0&&diff<999?String(Math.floor(diff)+1):'1';
@@ -177,8 +179,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   });
   useEffect(()=>{
     if(activeDailyReport) setDailyReportDraft({day_number:String(activeDailyReport.day_number),task_update:activeDailyReport.task_update,issues:activeDailyReport.issues||'',future_intentions:activeDailyReport.future_intentions,threat_posture:activeDailyReport.threat_posture||''});
-    else setDailyReportDraft({day_number:missionDayNumber(dailyReportDate,plannedDepartureAt,timezone),task_update:'',issues:'',future_intentions:'',threat_posture:''});
-  },[activeDailyReport?.id,dailyReportDate]);
+    else setDailyReportDraft({day_number:missionDayNumber(dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone),task_update:'',issues:'',future_intentions:'',threat_posture:''});
+  },[activeDailyReport?.id,dailyReportDate,dossier.task_order.proposed_start_date,plannedDepartureAt,timezone]);
   const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error||saveDailyReport.error||approveDailyReport.error;
   const releaseTimeHelp='Local time in '+timezone+'. These are reporting targets, not proof of external message delivery.';
   const visibleInspections=record?.vehicle_inspections||[];
