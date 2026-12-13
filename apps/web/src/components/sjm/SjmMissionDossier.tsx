@@ -82,6 +82,20 @@ function localDateValue(value?:string|null,timezone='Africa/Nairobi') {
     return get('year')+'-'+get('month')+'-'+get('day');
   } catch {return new Date(value).toISOString().slice(0,10);}
 }
+function formatMissionDateTime(value?:string|null,timezone='Africa/Nairobi') {
+  if(!value)return 'Time not recorded';
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return 'Time unavailable';
+  try{return new Intl.DateTimeFormat('en-GB',{timeZone:timezone,day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);}
+  catch{return 'Time unavailable';}
+}
+function missionDayNumber(reportDate:string,departureAt?:string|null,timezone='Africa/Nairobi') {
+  if(!departureAt)return '1';
+  const start=localDateValue(departureAt,timezone);
+  const toDay=(value:string)=>Date.UTC(Number(value.slice(0,4)),Number(value.slice(5,7))-1,Number(value.slice(8,10)));
+  const diff=(toDay(reportDate)-toDay(start))/86400000;
+  return Number.isFinite(diff)&&diff>=0&&diff<999?String(Math.floor(diff)+1):'1';
+}
 const inputClass='sjm-dossier-input';
 function DossierStatus({value}:{value:string}) {
   const state=String(value||'NOT RECORDED').toUpperCase();
@@ -159,7 +173,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   });
   useEffect(()=>{
     if(activeDailyReport) setDailyReportDraft({day_number:String(activeDailyReport.day_number),task_update:activeDailyReport.task_update,issues:activeDailyReport.issues||'',future_intentions:activeDailyReport.future_intentions,threat_posture:activeDailyReport.threat_posture||''});
-    else setDailyReportDraft({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:''});
+    else setDailyReportDraft({day_number:missionDayNumber(dailyReportDate,plannedDepartureAt,timezone),task_update:'',issues:'',future_intentions:'',threat_posture:''});
   },[activeDailyReport?.id,dailyReportDate]);
   const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error||saveDailyReport.error||approveDailyReport.error;
   const releaseTimeHelp='Local time in '+timezone+'. These are reporting targets, not proof of external message delivery.';
@@ -280,7 +294,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!inspectionVehicle||saveInspection.isPending} onClick={()=>saveInspection.mutate()}>{saveInspection.isPending?'Recording inspection…':'Record immutable inspection'}</button>
       </Section>
       <Section eyebrow="08 / RECORDED CHECKS" title="Inspection history" description="Historical checks remain visible. A newer check does not rewrite a previous inspection." icon={<FileCheck2 size={17}/>}>
-        {visibleInspections.length===0?<p className="sjm-dossier-empty">No vehicle inspections have been recorded.</p>:<div className="sjm-dossier-ledger">{visibleInspections.map(item=><article key={item.id}><div><strong>{item.registration}</strong><small>{item.inspection_date} · {new Date(item.checked_at).toLocaleString()}</small></div><DossierStatus value={item.result}/><p>{item.notes||'No additional inspection note.'}</p><div className="sjm-dossier-checklist-mini">{CHECKS.map(([key,label])=><span key={key}>{label}: <b>{item.checklist[key]}</b></span>)}</div></article>)}</div>}
+        {visibleInspections.length===0?<p className="sjm-dossier-empty">No vehicle inspections have been recorded.</p>:<div className="sjm-dossier-ledger">{visibleInspections.map(item=><article key={item.id}><div><strong>{item.registration}</strong><small>{item.inspection_date} · {formatMissionDateTime(item.checked_at,timezone)}</small></div><DossierStatus value={item.result}/><p>{item.notes||'No additional inspection note.'}</p><div className="sjm-dossier-checklist-mini">{CHECKS.map(([key,label])=><span key={key}>{label}: <b>{item.checklist[key]}</b></span>)}</div></article>)}</div>}
       </Section>
     </div>}
     {tab==='incidents'&&<div className="sjm-dossier-content">
@@ -300,8 +314,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
       <Section eyebrow="10 / CONTINUING SITUATION REPORTS" title="Incident ledger" description="SITREPs are appended with author and server timestamp. Status changes do not overwrite earlier situation updates." icon={<ShieldAlert size={17}/>}>
         {visibleIncidents.length===0?<p className="sjm-dossier-empty">No incidents recorded for this journey.</p>:<div className="sjm-dossier-ledger">{visibleIncidents.map(item=><article key={item.id}>
           <div className="sjm-dossier-incident-head"><div><small>{item.incident_ref} · {item.incident_type.replaceAll('_',' ')}</small><strong>{item.title}</strong></div><div><DossierStatus value={item.severity}/><DossierStatus value={item.status}/></div></div>
-          <p>Occurred: {new Date(item.occurred_at).toLocaleString()} {item.location_label?'· '+item.location_label:''}</p>
-          {(item.updates||[]).map(update=><blockquote key={update.id||update.created_at}><small>{update.update_type} · {new Date(update.created_at).toLocaleString()} · {update.status_after_update}</small><p>{update.narrative}</p>{update.current_situation&&<p>Current situation: {update.current_situation}</p>}{update.actions_recorded&&<p>Actions: {update.actions_recorded}</p>}{update.assistance_required&&<p>Assistance: {update.assistance_required}</p>}</blockquote>)}
+          <p>Occurred: {formatMissionDateTime(item.occurred_at,timezone)} {item.location_label?'· '+item.location_label:''}</p>
+          {(item.updates||[]).map(update=><blockquote key={update.id||update.created_at}><small>{update.update_type} · {formatMissionDateTime(update.created_at,timezone)} · {update.status_after_update}</small><p>{update.narrative}</p>{update.current_situation&&<p>Current situation: {update.current_situation}</p>}{update.actions_recorded&&<p>Actions: {update.actions_recorded}</p>}{update.assistance_required&&<p>Assistance: {update.assistance_required}</p>}</blockquote>)}
           {item.status!=='CLOSED'&&<div className="sjm-dossier-update"><button type="button" onClick={()=>setUpdateTarget(current=>current===item.id?'':item.id)} disabled={!canOperate||readOnly}>{updateTarget===item.id?'Close SITREP form':'Add SITREP'}</button>{updateTarget===item.id&&<div className="sjm-dossier-grid"><Field label="Update narrative" wide><textarea className={inputClass} rows={3} value={updateDraft.narrative} onChange={e=>setUpdateDraft(p=>({...p,narrative:e.target.value}))}/></Field><Field label="Current situation"><textarea className={inputClass} rows={2} value={updateDraft.current_situation} onChange={e=>setUpdateDraft(p=>({...p,current_situation:e.target.value}))}/></Field><Field label="Actions recorded"><textarea className={inputClass} rows={2} value={updateDraft.actions_recorded} onChange={e=>setUpdateDraft(p=>({...p,actions_recorded:e.target.value}))}/></Field><Field label="Assistance required"><textarea className={inputClass} rows={2} value={updateDraft.assistance_required} onChange={e=>setUpdateDraft(p=>({...p,assistance_required:e.target.value}))}/></Field><Field label="Incident status"><select className={inputClass} value={updateDraft.status} onChange={e=>setUpdateDraft(p=>({...p,status:e.target.value}))}><option>OPEN</option><option>MONITORING</option><option>RESOLVED</option></select></Field><Field label="Next update due"><input type="datetime-local" className={inputClass} value={updateDraft.next_update_at} onChange={e=>setUpdateDraft(p=>({...p,next_update_at:e.target.value}))}/></Field><button type="button" className="sjm-dossier-primary" disabled={!canOperate||updateDraft.narrative.trim().length<10||addIncidentUpdate.isPending} onClick={()=>addIncidentUpdate.mutate()}>Record SITREP</button></div>}</div>}
         </article>)}</div>}
       </Section>
@@ -317,11 +331,11 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <Field label="Future intentions / next reporting period" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.future_intentions} onChange={e=>setDailyReportDraft(p=>({...p,future_intentions:e.target.value}))} placeholder="Record the next day's planned activity, coordination and follow-up actions." disabled={!canOperate||readOnly}/></Field>
         <Field label="Threat posture commentary" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.threat_posture} onChange={e=>setDailyReportDraft(p=>({...p,threat_posture:e.target.value}))} placeholder="Record material changes or confirm no change, with reference to the approved threat assessment. This does not change the assessed threat level." disabled={!canOperate||readOnly}/></Field>
         <div className="sjm-dossier-report-actions">
-          <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dailyReportDate)||Number(dailyReportDraft.day_number)<1||Number(dailyReportDraft.day_number)>999||dailyReportDraft.task_update.trim().length<10||dailyReportDraft.future_intentions.trim().length<10||saveDailyReport.isPending} onClick={()=>saveDailyReport.mutate()}>{saveDailyReport.isPending?'Saving DTR revision…':'Save DTR draft revision'}</button>
+          <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!/^\d{4}-\d{2}-\d{2}$/.test(dailyReportDate)||Number(dailyReportDraft.day_number)<1||Number(dailyReportDraft.day_number)>999||dailyReportDraft.task_update.trim().length<10||dailyReportDraft.future_intentions.trim().length<10||saveDailyReport.isPending} onClick={()=>saveDailyReport.mutate()}>{saveDailyReport.isPending?'Saving DTR revision…':'Save DTR draft revision'}</button>
           {canManage&&activeDailyReport?.status==='DRAFT'&&<button type="button" className="sjm-dossier-approve" disabled={approveDailyReport.isPending} onClick={()=>approveDailyReport.mutate()}><ShieldCheck size={14}/> Approve DTR R{activeDailyReport.revision}</button>}
         </div>
         <p className="sjm-dossier-note">The task-order DTR deadline is {dossier.communications_plan.daily_report_time||'20:00'} in {timezone}. Saving a draft or generating a report snapshot does not represent external delivery to the ROC.</p>
-        {activeDailyReport&&<div className="sjm-dossier-report-meta"><DossierStatus value={activeDailyReport.status}/><span>Authored {new Date(activeDailyReport.created_at).toLocaleString()}</span>{activeDailyReport.approved_at&&<span>Approved {new Date(activeDailyReport.approved_at).toLocaleString()}</span>}</div>}
+        {activeDailyReport&&<div className="sjm-dossier-report-meta"><DossierStatus value={activeDailyReport.status}/><span>Authored {formatMissionDateTime(activeDailyReport.created_at,timezone)}</span>{activeDailyReport.approved_at&&<span>Approved {formatMissionDateTime(activeDailyReport.approved_at,timezone)}</span>}</div>}
       </Section>
       <Section eyebrow="12 / REPORT HISTORY" title="Daily report register" description="Each report date has a version history. Revisions supersede rather than overwrite previous records." icon={<ClipboardList size={17}/>}>
         {record.daily_report_revisions.length===0?<p className="sjm-dossier-empty">No Daily Task Reports have been submitted for this journey.</p>:<div className="sjm-dossier-ledger">{record.daily_report_revisions.map(item=><article key={item.id}>
