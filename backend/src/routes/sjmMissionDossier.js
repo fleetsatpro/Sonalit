@@ -34,6 +34,7 @@ function localDate(value) {
   return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
 }
 function dateInTimezone(value,timezone) {
+  if(value===null||value===undefined||value==='')return null;
   const date=value instanceof Date?value:new Date(value);
   if(!Number.isFinite(date.getTime()))return null;
   try {
@@ -330,6 +331,13 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
     const taskStart=taskOrder.proposed_start_date||dateInTimezone(current.journey.planned_departure_at,current.journey.timezone||'Africa/Nairobi');
     const taskEnd=taskOrder.probable_end_date||dateInTimezone(current.journey.planned_arrival_at,current.journey.timezone||'Africa/Nairobi');
     if((taskStart&&reportDate<taskStart)||(taskEnd&&reportDate>taskEnd))return {error:'report_date_outside_task_order'};
+    if(taskStart) {
+      const startMs=Date.parse(taskStart+'T00:00:00.000Z');
+      const reportMs=Date.parse(reportDate+'T00:00:00.000Z');
+      const expectedDay=Math.floor((reportMs-startMs)/86400000)+1;
+      if(!Number.isFinite(expectedDay)||expectedDay<1||expectedDay>999||dayNumber!==expectedDay)
+        return {error:'daily_report_day_number_mismatch',expected_day_number:expectedDay};
+    }
     const latest=await db('SELECT COALESCE(MAX(revision),0)::int AS revision FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date',[org,current.journey.id,reportDate]);
     const revision=Number(latest.rows[0]?.revision||0)+1;
     const referenceBase=String(current.journey.reference||'SJM').replace(/[^A-Za-z0-9-]/g,'-').slice(0,60);
@@ -349,6 +357,7 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
   if(outcome?.error==='mission_dossier_not_approved')return inputError(res,'mission_dossier_not_approved','Approve the mission dossier before submitting a Daily Task Report.',409);
   if(outcome?.error==='report_date_in_future')return inputError(res,'report_date_in_future','A Daily Task Report cannot be dated in the future in the mission timezone.',422);
   if(outcome?.error==='report_date_outside_task_order')return inputError(res,'report_date_outside_task_order','The report date must fall within the authorised task-order dates.',422);
+  if(outcome?.error==='daily_report_day_number_mismatch')return inputError(res,'daily_report_day_number_mismatch','The day number must match the report date counted from the authorised task start date.',422);
   res.status(201).json({data:outcome.data});
 }));
 
