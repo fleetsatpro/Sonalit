@@ -5,7 +5,7 @@ jest.mock('../src/realtime/centrifugo', () => ({ removeChannelHistory: jest.fn()
 const { removeChannelHistory, unsubscribeUserFromChannel } = require('../src/realtime/centrifugo');
 const sjmRouter = require('../src/routes/secureJourneyManagement');
 const { authenticate } = require('../src/middleware/auth');
-const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot } = sjmRouter.__test;
+const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
 const { configuredOrgIds, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
 describe('SJM validation and evidence boundaries', () => {
   test('redacts private principal and meet-and-greet details from unassigned viewers', () => {
@@ -855,6 +855,33 @@ describe('SJM validation and evidence boundaries', () => {
       'PRIVATE_ACTIVITY_INSTRUCTIONS_MUST_NOT_EXPORT',
       'PRIVATE_EXECUTION_NOTE_MUST_NOT_EXPORT',
     ]) expect(csv).not.toContain(privateMarker);
+  });
+
+  test('stores only the minimum mission dossier fields in routine report JSON', () => {
+    const dossier={
+      task_order:{task_number:'PRIVATE-TASK-REF',scope:'PRIVATE-SCOPE'},
+      mission_profile:{client_point_of_contact:'PRIVATE-CONTACT',client_point_of_contact_phone:'+254700000111'},
+      threat_assessment:{reference:'THREAT-QA',level:'MODERATE',assessed_at:'2026-12-13T07:00:00Z',review_due_at:'2026-12-14T07:00:00Z',summary:'General risk posture',sources:[{label:'PRIVATE-SOURCE',url:'https://private.example.invalid'}]},
+      key_locations:[{name:'PRIVATE-SITE',address:'PRIVATE-ADDRESS',latitude:-1.2,longitude:36.8}],
+      emergency_contacts:[{name:'PRIVATE-EMERGENCY',phone:'+254700000222',email:'private@example.invalid'}],
+      communications_plan:{itinerary_update_time:'18:00',daily_report_time:'20:00'},
+      future_intentions:'Continue the planned programme tomorrow.',
+    };
+    const metadata={revision:4,approved_at:'2026-12-13T08:00:00Z'};
+    const daily=reportDossierView('daily',dossier,metadata);
+    const dailyJson=JSON.stringify(daily);
+    for(const marker of ['PRIVATE-TASK-REF','PRIVATE-SCOPE','PRIVATE-CONTACT','+254700000111','PRIVATE-SOURCE','PRIVATE-SITE','PRIVATE-ADDRESS','PRIVATE-EMERGENCY','+254700000222','private@example.invalid']) {
+      expect(dailyJson).not.toContain(marker);
+    }
+    expect(daily.threat_assessment.level).toBe('MODERATE');
+    expect(daily.future_intentions).toContain('tomorrow');
+    expect(daily.communications_plan.daily_report_time).toBe('20:00');
+
+    const sitrep=JSON.stringify(reportDossierView('sitrep',dossier,metadata));
+    expect(sitrep).not.toContain('PRIVATE-SITE');
+    expect(sitrep).toContain('MODERATE');
+    expect(reportDossierView('pre_trip_brief',dossier,metadata).key_locations).toHaveLength(1);
+    expect(reportDossierView('final',dossier,metadata)).toBeNull();
   });
 
   test('keeps detailed mission contacts and key-site information inside the controlled pre-trip dossier', () => {
