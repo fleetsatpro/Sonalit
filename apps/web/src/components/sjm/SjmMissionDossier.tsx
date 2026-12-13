@@ -42,10 +42,14 @@ type DossierResponse = {
 type Props = {journeyId:string;timezone:string;plannedDepartureAt?:string|null;canManage:boolean;canOperate:boolean;readOnly:boolean};
 const CHECKS = [
   ['fuel','Fuel level'],['engine_oil','Engine oil'],['coolant','Coolant / water'],['brake_fluid','Brake fluid'],
-  ['electricals','Electricals and lights'],['tyres','Tyres and pressure'],['spare_wheel','Spare wheel'],
-  ['jack_wheel_brace','Jack and wheel brace'],['first_aid_kit','First-aid kit'],['warning_triangles','Warning triangles'],
-  ['high_visibility_vests','High-visibility vests'],['communications','Charged phones and vehicle charger'],
-  ['tracking_device','Tracking / personal safety device'],['maps_navigation','Maps and navigation'],['food_water','Food and water reserve'],
+  ['electricals','Electricals and lights'],['tyres','Tyres and pressure'],['spare_tyre_pressure','Spare tyre pressure'],
+  ['spare_wheel','Serviceable spare wheel'],['jack_wheel_brace','Jack and wheel brace'],['seatbelts','Seatbelts / restraints'],
+  ['vehicle_documents','Vehicle documents and insurance'],['fire_extinguisher','Fire extinguisher'],['first_aid_kit','First-aid kit'],
+  ['stretcher_if_required','Stretcher (where required)'],['warning_triangles','Warning triangles'],['high_visibility_vests','High-visibility vests'],
+  ['towing_equipment','Towing / recovery equipment'],['communications','Primary communications checked'],['phone_charger','Charged phones and vehicle charger'],
+  ['satellite_communications','Satellite communications (if issued)'],['network_coverage','Network coverage / fallback confirmed'],
+  ['tracking_device','Tracking / personal safety device'],['maps_navigation','Maps, GPS and navigation'],
+  ['food_water','Food and water reserve'],['roadside_safety','Roadside safety equipment'],
 ] as const;
 const THREAT_LEVELS:ThreatLevel[]=['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL'];
 const LOCATION_TYPES:ReadonlyArray<[string,string]>=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
