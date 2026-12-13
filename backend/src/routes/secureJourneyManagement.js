@@ -653,8 +653,8 @@ function reportFocusSections(report) {
   const enabled=new Set(enabledReportSections(report.client_profile||{}));
   const travelSections=reportTravelDossierSections(report,enabled,type);
   if(type==='pre_trip_brief')return [
-    {title:'Handling and distribution',body:'CONTROLLED INTERNAL DISTRIBUTION. This operational brief contains mission-specific threat, location, movement and emergency-contact information. Do not circulate externally without approval by the responsible authorised manager under the client agreement.'},
     {title:'Pre-trip readiness evidence',body:(report.pre_trip_readiness||[]).map(x=>x.item+': '+x.status+' — '+x.detail).join('\n')||'No route/stops readiness evidence was returned.'},
+    {title:'Handling and distribution',body:'CONTROLLED INTERNAL DISTRIBUTION. This operational brief contains mission-specific threat, location, movement and emergency-contact information. Do not circulate externally without approval by the responsible authorised manager under the client agreement.'},
     ...travelSections,
   ];
   if(type==='daily') {
