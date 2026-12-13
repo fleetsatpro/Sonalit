@@ -23,6 +23,17 @@ function validDossier(overrides={}) {
       concerns:['Local disruption may affect planned movements.'],
       recommendations:['Review the assessment before each operational period.'],
       sources:[{label:'Country risk update',url:'https://example.test/risk',observed_at:now.toISOString()}],
+      risk_register:[{
+        reference:'RISK-01',category:'road_security',
+        scenario:'Roadside criminal activity may disrupt planned inter-city movements.',
+        area_or_route:'Approved route and immediate approaches',
+        exposed_parties:'Principal travellers, driver and assigned escort',
+        likelihood:'POSSIBLE',impact:'MAJOR',inherent_level:'SUBSTANTIAL',
+        existing_controls:'Vetted driver, current route review and scheduled check-ins.',
+        further_treatment:'Reconfirm route conditions and safe stops before each departure.',
+        control_owner:'Duty manager',residual_level:'MODERATE',treatment_status:'IN_PROGRESS',
+        evidence_reference:'Country risk update',review_trigger:'Reassess before departure and after any relevant incident.',
+      }],
     },
     key_locations:[{kind:'hospital',name:'Verified medical facility',address:'Address independently confirmed',phone:'+254700000000',verification_source:'Direct verification',verified_at:now.toISOString()}],
     emergency_contacts:[{role:'Operations desk',name:'Duty officer',phone:'+254700000001',email:'desk@example.test',verified_at:now.toISOString()}],
@@ -55,7 +66,28 @@ describe('SJM mission dossier validation',()=>{
       'At least one valid key location with source and verification timestamp',
       'At least one emergency contact with a verification timestamp',
       'At least one dated threat-assessment source',
+      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
     ]));
+  });
+
+  test('requires every material risk to be source-linked, owned and treated',()=>{
+    const valid=validDossier();
+    const accepted=validateDossier(valid);
+    expect(accepted.missing).toEqual([]);
+    expect(accepted.value.threat_assessment.risk_register).toHaveLength(1);
+
+    const noRisks=validDossier({threat_assessment:{...valid.threat_assessment,risk_register:[]}});
+    expect(validateDossier(noRisks).missing).toContain(
+      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+    );
+    const wrongEvidence=validDossier({threat_assessment:{...valid.threat_assessment,risk_register:[{...valid.threat_assessment.risk_register[0],evidence_reference:'Unlisted source'}]}});
+    expect(validateDossier(wrongEvidence).missing).toContain(
+      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+    );
+    const missingOwner=validDossier({threat_assessment:{...valid.threat_assessment,risk_register:[{...valid.threat_assessment.risk_register[0],control_owner:''}]}});
+    expect(validateDossier(missingOwner).missing).toContain(
+      'At least one complete, uniquely referenced risk with a matching dated source, controls, treatment owner and residual assessment',
+    );
   });
 
   test('validates a DTR with a chronological time-and-location diary',()=>{
