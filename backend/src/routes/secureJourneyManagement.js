@@ -335,6 +335,15 @@ function toCsv(report) {
       further_treatment:risk.further_treatment,control_owner:risk.control_owner,treatment_status:risk.treatment_status,
       evidence_reference:risk.evidence_reference,review_trigger:risk.review_trigger,
     }]);
+    const medical=report.mission_dossier.medical_evacuation_plan||{};
+    for(const [role,provider] of [
+      ['PRIMARY_MEDICAL_PROVIDER',medical.primary_provider],
+      ['ALTERNATIVE_MEDICAL_PROVIDER',medical.alternative_provider],
+      ['AIR_AMBULANCE_PROVIDER',medical.air_ambulance_provider],
+    ])if(provider)rows.push(['medical_evacuation_provider',provider.verified_at||'',provider.name||role,role,{
+      location:provider.location,phone:provider.phone,email:provider.email,verification_source:provider.verification_source,coverage_notes:provider.coverage_notes,
+    }]);
+    if(medical.nearest_evacuation_point)rows.push(['medical_evacuation_destination',medical.nearest_evacuation_point.verified_at||'',medical.nearest_evacuation_point.name||'Evacuation point',medical.nearest_evacuation_point.kind||'',medical.nearest_evacuation_point]);
     for(const location of report.key_locations||[])rows.push(['key_location',report.generated_at||'',location.name||'',location.kind||'',{address:location.address,phone:location.phone,verification_source:location.verification_source,verified_at:location.verified_at}]);
     for(const contact of report.emergency_contacts||[])rows.push(['emergency_contact',report.generated_at||'',contact.name||'',contact.role||'',{phone:contact.phone,email:contact.email,coverage_hours:contact.coverage_hours}]);
   }
@@ -619,6 +628,21 @@ function reportTravelDossierSections(report, enabled, type) {
       'Evidence: '+risk.evidence_reference,
       'Review trigger: '+risk.review_trigger,
     ].join('\n')).join('\n\n')||'No structured risk and treatment records were included.'});
+    const medical=dossier.medical_evacuation_plan||{};
+    const providerLine=(label,provider)=>label+': '+(provider?.name||'NOT CONFIGURED')+' — '+(provider?.location||'location not recorded')+
+      (provider?.phone?' — '+provider.phone:'')+(provider?.email?' — '+provider.email:'')+
+      ' — verified '+(provider?.verified_at||'NOT VERIFIED')+' via '+(provider?.verification_source||'source not recorded')+
+      (provider?.coverage_notes?' — '+provider.coverage_notes:'');
+    const point=medical.nearest_evacuation_point||{};
+    sections.push({title:'Medical and evacuation arrangements',body:[
+      providerLine('Primary medical provider',medical.primary_provider),
+      providerLine('Alternative medical provider',medical.alternative_provider),
+      providerLine('Air-ambulance provider',medical.air_ambulance_provider),
+      'Nearest suitable destination: '+(point.name||'NOT CONFIGURED')+' ('+(point.kind||'type unavailable')+') — '+(point.location||'location not recorded')+
+        ' — verified '+(point.verified_at||'NOT VERIFIED')+' via '+(point.verification_source||'source not recorded'),
+      'Casualty response coordination: '+(medical.response_notes||'Not recorded'),
+      'Traveller diagnoses, medication and medical history are not included in this operational plan.',
+    ].join('\n')});
     sections.push({title:'Key locations and emergency contacts',body:[
       ...(report.key_locations||[]).map(location=>location.kind.toUpperCase()+' — '+location.name+' — '+location.address+(location.phone?' — '+location.phone:'')+(location.verification_source?' — verified via '+location.verification_source:'')),
       ...(report.emergency_contacts||[]).map(contact=>'CONTACT — '+contact.role+' — '+contact.name+' — '+contact.phone+(contact.email?' — '+contact.email:'')+(contact.coverage_hours?' — '+contact.coverage_hours:'')),
@@ -799,7 +823,15 @@ async function reportSnapshot(db,org,j,type,date) {
     vehicle_inspections:type==='pre_trip_brief'?vehicleInspections:[],
     incidents:['daily','sitrep','closeout','final'].includes(type)?incidents:[],
     daily_task_report:type==='daily'?dailyTaskReport:null,
-    pre_trip_readiness:[...readinessChecklist(j,stops,assessment,telemetry),...travelReadinessChecklist(j,travelReadiness)],
+    pre_trip_readiness:[
+      ...readinessChecklist(j,stops,assessment,telemetry),
+      ...travelReadinessChecklist(j,travelReadiness),
+      ...(type==='pre_trip_brief'&&j.mission_dossier_required===true?[{
+        item:'Medical and evacuation arrangements',
+        status:missionDossier?.medical_evacuation_plan?.primary_provider&&missionDossier?.medical_evacuation_plan?.alternative_provider&&missionDossier?.medical_evacuation_plan?.air_ambulance_provider&&missionDossier?.medical_evacuation_plan?.nearest_evacuation_point?'READY':'BLOCKED',
+        detail:'Primary and alternative providers, air-ambulance arrangement, nearest suitable destination and SOC escalation must be verified in the approved mission dossier.',
+      }]:[]),
+    ],
     situation:{last_event:events[0]||null,open_stops:pendingStops,telemetry_status:telemetry.status},
     closeout_evidence:closeoutEvidence,
     provenance:{planned_itinerary:'SJM journey and ordered stop records',route_assessment:assessment?'Stored Sonalit Route Safety assessment':'UNAVAILABLE',telemetry:'Latest device_locations fixes associated with directly assigned Guardian devices; not a route prediction',stop_confirmation:'Operator confirmation is not represented as GPS-derived proof',travellers:includeTravellerNames?'SJM traveller display names included because the client selected the traveller register section; contact, date of birth, emergency contact and document contents excluded':'SJM traveller reference and relationship only; personal details excluded',flight_segments:'SJM structured flight register; booking references and operator status notes excluded',daily_programme:'Dated SJM itinerary activities and recorded execution states; internal instructions, coordinates and execution notes excluded',travel_documents:'Aggregate status counts only; file names and document contents excluded',travel_readiness:'Server-evaluated SJM release checks and warnings',future_telemetry_timestamps:'Future-dated fixes are UNAVAILABLE and never treated as LIVE',fabricated_data_used:false},
