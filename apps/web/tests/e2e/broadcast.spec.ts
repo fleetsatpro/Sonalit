@@ -58,10 +58,8 @@ test.describe('Broadcast — convoys list shows broadcast button for active conv
   test('active convoy shows Radio broadcast button', async ({ page }) => {
     await page.goto('/convoys');
     // BroadcastPanel trigger — Radio icon button visible on active convoy row
-    const broadcastBtn = page.locator('button[title="Broadcast"]').or(
-      page.locator('button').filter({ hasText: '' }).first()
-    );
-    await expect(broadcastBtn.first()).toBeVisible({ timeout: 8000 });
+    const broadcastBtn = page.getByRole('button', { name: 'Broadcast', exact: true });
+    await expect(broadcastBtn).toBeVisible({ timeout: 8000 });
   });
 });
 
@@ -71,7 +69,7 @@ test.describe('Broadcast — BroadcastPanel interactions', () => {
     await mockCommonRoutes(page);
     await page.goto('/convoys');
     // Open the broadcast panel by clicking the first active convoy's broadcast button
-    await page.locator('button[title="Broadcast"]').first().click({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Broadcast', exact: true }).click({ timeout: 8000 });
   });
 
   test('BroadcastPanel renders with channel selector buttons', async ({ page }) => {

@@ -42,7 +42,7 @@ test.describe('Orbit application launcher accessibility', () => {
     await expect(groupButtons.first()).toBeVisible();
     await groupButtons.first().focus();
     const before = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).not.toBe(before);
 
     const selectedGroup = await page.evaluate(() =>

@@ -5,7 +5,7 @@ import { ShieldCheck, Play, MapPin, Activity, Radio, ChevronRight } from 'lucide
 import { api } from '../lib/api.js';
 import { useDashboardStore, type DashboardOverview } from '../stores/dashboardStore.js';
 import { useAuthStore } from '../stores/auth.js';
-import { getVisibleNavGroups } from '../lib/navigation.js';
+import { getVisibleNavGroups, NAV_GROUPS } from '../lib/navigation.js';
 import { meridianIconSrc } from './meridianIcons.js';
 import { bgRenderers, miniRenderers, appVizRenderers, type BgType, type VizType } from './meridianRenderers.js';
 import '../styles/orbit.css';
