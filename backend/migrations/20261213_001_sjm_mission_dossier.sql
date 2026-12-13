@@ -1,0 +1,136 @@
+-- SJM mission dossier, task-order governance and operational readiness.
+-- Existing journeys remain legacy-compatible; new journeys require an approved dossier.
+BEGIN;
+
+ALTER TABLE public.sjm_journeys
+  ADD COLUMN IF NOT EXISTS mission_dossier_required BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.sjm_journeys
+  ALTER COLUMN mission_dossier_required SET DEFAULT TRUE;
+
+CREATE TABLE IF NOT EXISTS public.sjm_mission_dossier_revisions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL,
+  journey_id UUID NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  status TEXT NOT NULL DEFAULT 'DRAFT'
+    CHECK (status IN ('DRAFT','APPROVED','SUPERSEDED')),
+  dossier JSONB NOT NULL CHECK (jsonb_typeof(dossier)='object'),
+  created_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  approved_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  approved_at TIMESTAMPTZ,
+  UNIQUE (org_id,journey_id,id),
+  UNIQUE (org_id,journey_id,revision),
+  FOREIGN KEY (org_id,journey_id)
+    REFERENCES public.sjm_journeys(org_id,id) ON DELETE RESTRICT,
+  CHECK ((status='APPROVED' AND approved_by IS NOT NULL AND approved_at IS NOT NULL)
+      OR status<>'APPROVED')
+);
+CREATE INDEX IF NOT EXISTS idx_sjm_mission_dossier_latest
+  ON public.sjm_mission_dossier_revisions(org_id,journey_id,revision DESC);
+CREATE INDEX IF NOT EXISTS idx_sjm_mission_dossier_approved
+  ON public.sjm_mission_dossier_revisions(org_id,journey_id,approved_at DESC)
+  WHERE status='APPROVED';
+
+CREATE TABLE IF NOT EXISTS public.sjm_vehicle_inspections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL,
+  journey_id UUID NOT NULL,
+  vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE RESTRICT,
+  inspection_date DATE NOT NULL,
+  checklist JSONB NOT NULL CHECK (jsonb_typeof(checklist)='object'),
+  result TEXT NOT NULL CHECK (result IN ('PASS','HOLD')),
+  notes TEXT CHECK (notes IS NULL OR length(notes)<=2000),
+  checked_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (org_id,journey_id)
+    REFERENCES public.sjm_journeys(org_id,id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_sjm_vehicle_inspection_latest
+  ON public.sjm_vehicle_inspections(org_id,journey_id,vehicle_id,inspection_date DESC,checked_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.sjm_operational_incidents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL,
+  journey_id UUID NOT NULL,
+  incident_ref TEXT NOT NULL,
+  incident_type TEXT NOT NULL CHECK (incident_type IN (
+    'vehicle_breakdown','road_traffic_collision','medical_assistance',
+    'security_concern','communications_failure','flight_disruption','other'
+  )),
+  severity TEXT NOT NULL CHECK (severity IN ('LOW','MODERATE','HIGH','CRITICAL')),
+  status TEXT NOT NULL DEFAULT 'OPEN'
+    CHECK (status IN ('OPEN','MONITORING','RESOLVED','CLOSED')),
+  title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 3 AND 180),
+  occurred_at TIMESTAMPTZ NOT NULL,
+  location_label TEXT CHECK (location_label IS NULL OR length(location_label)<=240),
+  created_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (org_id,journey_id,id),
+  UNIQUE (org_id,journey_id,incident_ref),
+  FOREIGN KEY (org_id,journey_id)
+    REFERENCES public.sjm_journeys(org_id,id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_sjm_operational_incidents_journey
+  ON public.sjm_operational_incidents(org_id,journey_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.sjm_incident_updates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL,
+  journey_id UUID NOT NULL,
+  incident_id UUID NOT NULL,
+  update_type TEXT NOT NULL CHECK (update_type IN ('INITIAL','SITREP','STATUS_CHANGE','RESOLUTION')),
+  narrative TEXT NOT NULL CHECK (length(trim(narrative)) BETWEEN 10 AND 4000),
+  current_situation TEXT CHECK (current_situation IS NULL OR length(current_situation)<=2000),
+  actions_recorded TEXT CHECK (actions_recorded IS NULL OR length(actions_recorded)<=2000),
+  assistance_required TEXT CHECK (assistance_required IS NULL OR length(assistance_required)<=1200),
+  next_update_at TIMESTAMPTZ,
+  status_after_update TEXT NOT NULL
+    CHECK (status_after_update IN ('OPEN','MONITORING','RESOLVED','CLOSED')),
+  author_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (org_id,journey_id,incident_id)
+    REFERENCES public.sjm_operational_incidents(org_id,journey_id,id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_sjm_incident_updates_incident
+  ON public.sjm_incident_updates(org_id,journey_id,incident_id,created_at DESC);
+
+CREATE OR REPLACE FUNCTION public.sjm_mission_ledger_append_only()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+BEGIN
+  RAISE EXCEPTION 'SJM operational inspection and incident update history is append-only';
+END
+$function$;
+DROP TRIGGER IF EXISTS trg_sjm_vehicle_inspections_append_only ON public.sjm_vehicle_inspections;
+CREATE TRIGGER trg_sjm_vehicle_inspections_append_only
+BEFORE UPDATE OR DELETE ON public.sjm_vehicle_inspections
+FOR EACH ROW EXECUTE FUNCTION public.sjm_mission_ledger_append_only();
+DROP TRIGGER IF EXISTS trg_sjm_incident_updates_append_only ON public.sjm_incident_updates;
+CREATE TRIGGER trg_sjm_incident_updates_append_only
+BEFORE UPDATE OR DELETE ON public.sjm_incident_updates
+FOR EACH ROW EXECUTE FUNCTION public.sjm_mission_ledger_append_only();
+
+DO $sjm$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'sjm_mission_dossier_revisions','sjm_vehicle_inspections',
+    'sjm_operational_incidents','sjm_incident_updates'
+  ] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
+    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('DROP POLICY IF EXISTS sjm_org_isolation ON public.%I',t);
+    EXECUTE format('CREATE POLICY sjm_org_isolation ON public.%I USING (org_id=current_setting(''app.current_org_id'',true)::uuid) WITH CHECK (org_id=current_setting(''app.current_org_id'',true)::uuid)',t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation_hardening ON public.%I',t);
+    EXECUTE format('CREATE POLICY tenant_isolation_hardening ON public.%I AS RESTRICTIVE FOR ALL USING (org_id::text=NULLIF(current_setting(''app.current_org_id'',true),'''')) WITH CHECK (org_id::text=NULLIF(current_setting(''app.current_org_id'',true),''''))',t);
+  END LOOP;
+END
+$sjm$;
+
+GRANT SELECT,INSERT,UPDATE ON public.sjm_mission_dossier_revisions TO sonalit_app;
+GRANT SELECT,INSERT ON public.sjm_vehicle_inspections TO sonalit_app;
+GRANT SELECT,INSERT,UPDATE ON public.sjm_operational_incidents TO sonalit_app;
+GRANT SELECT,INSERT ON public.sjm_incident_updates TO sonalit_app;
+
+COMMIT;
