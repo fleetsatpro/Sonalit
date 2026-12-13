@@ -1064,55 +1064,74 @@ router.get('/weather', asyncHandler(async (req, res) => {
 router.get('/panic', asyncHandler(async (req, res) => {
   const orgId = req.user.org_id;
   try {
-  const [activeR, statsR, teamsR] = await Promise.all([
-    // Prefer the assigned field officer's name (the person holding the device)
-    // over the raw device code — the device links to a field_officer via
-    // field_officers.device_id. req.db is org-scoped, so RLS on field_officers
-    // is satisfied (the device-auth publish path can't read it, hence this poll
-    // is where the SOS card learns who it is).
-    safeQuery(req.db, `SELECT p.id, p.device_id, p.mode, p.lat, p.lng, p.created_at AS triggered_at,
-              p.acknowledged_at, p.escalation_level,
-              COALESCE(fo.name, d.name) AS device_name
-            FROM panic_events p
-            LEFT JOIN guardian_devices d ON d.id = p.device_id
-            LEFT JOIN field_officers fo ON fo.device_id = p.device_id
-            WHERE p.org_id=$1 AND p.resolved_at IS NULL ORDER BY p.created_at DESC LIMIT 1`, [orgId]),
-    safeQuery(req.db, `SELECT
-              AVG(EXTRACT(EPOCH FROM (resolved_at - created_at))) AS avg_response_s,
-              MAX(created_at) AS last_event_at
-            FROM panic_events WHERE org_id=$1 AND resolved_at IS NOT NULL`, [orgId]),
-    safeQuery(req.db, `SELECT name, type, COALESCE(eta_minutes, 0) AS eta_min, location, status
-            FROM response_teams WHERE org_id=$1 AND active=true LIMIT 5`, [orgId]),
-  ]);
+    const [activeR, statsR, teamsR] = await Promise.all([
+      // The active-event lookup is safety-critical. A failed lookup must never
+      // be converted into an "all clear" state.
+      safeQuery(req.db, `SELECT p.id, p.device_id, p.mode, p.lat, p.lng, p.created_at AS triggered_at,
+                p.acknowledged_at, p.escalation_level,
+                COALESCE(fo.name, d.name) AS device_name
+              FROM panic_events p
+              LEFT JOIN guardian_devices d ON d.id = p.device_id
+              LEFT JOIN field_officers fo ON fo.device_id = p.device_id
+              WHERE p.org_id=$1 AND p.resolved_at IS NULL ORDER BY p.created_at DESC LIMIT 1`, [orgId]),
+      safeQuery(req.db, `SELECT
+                AVG(EXTRACT(EPOCH FROM (resolved_at - created_at))) AS avg_response_s,
+                MAX(created_at) AS last_event_at
+              FROM panic_events WHERE org_id=$1 AND resolved_at IS NOT NULL`, [orgId]),
+      safeQuery(req.db, `SELECT name, type, COALESCE(eta_minutes, 0) AS eta_min, location, status
+              FROM response_teams WHERE org_id=$1 AND active=true LIMIT 5`, [orgId]),
+    ]);
 
-  const active = activeR.rows[0] || null;
-  const stats = statsR.rows[0];
-  const avgResponseS = Math.round(parseFloat(stats?.avg_response_s) || 0);
-  const lastEventDaysAgo = stats?.last_event_at
-    ? Math.floor((Date.now() - new Date(stats.last_event_at).getTime()) / 86400000) : -1;
+    if (!activeR.ok) {
+      logger.error(`[dashboard/panic] active-event lookup failed for org ${orgId}`);
+      return res.status(503).json({
+        error: 'panic_state_unavailable',
+        message: 'Active panic state could not be verified. Do not interpret this response as clear.',
+      });
+    }
 
-  res.json({
-    status: active ? 'active' : 'clear',
-    active_event: active ? {
-      id: active.id,
-      vehicle_id: active.device_id,
-      device_name: active.device_name ?? null,
-      mode: active.mode,
-      lat: active.lat ? parseFloat(active.lat) : null,
-      lng: active.lng ? parseFloat(active.lng) : null,
-      triggered_at: new Date(active.triggered_at).toISOString(),
-      acknowledged_at: active.acknowledged_at ? new Date(active.acknowledged_at).toISOString() : null,
-      escalation_level: parseInt(active.escalation_level) || 0,
-    } : null,
-    response_time_avg_s: avgResponseS,
-    last_event_days_ago: lastEventDaysAgo,
-    response_teams: teamsR.rows.map(t => ({
-      name: t.name, type: t.type, eta_min: parseInt(t.eta_min) || 0,
-      location: t.location || '', status: t.status || 'standby',
-    })),
-  });
-  } catch (_) {
-    res.json({ status: 'clear', active_event: null, response_time_avg_s: 0, last_event_days_ago: -1, response_teams: [] });
+    const active = activeR.rows[0] || null;
+    const stats = statsR.rows[0];
+    const avgResponseS = Math.round(parseFloat(stats?.avg_response_s) || 0);
+    const lastEventDaysAgo = stats?.last_event_at
+      ? Math.floor((Date.now() - new Date(stats.last_event_at).getTime()) / 86400000) : -1;
+
+    const failedSources = [
+      !statsR.ok && 'response_statistics',
+      !teamsR.ok && 'response_teams',
+    ].filter(Boolean);
+
+    return res.json({
+      status: active ? 'active' : 'clear',
+      active_event: active ? {
+        id: active.id,
+        vehicle_id: active.device_id,
+        device_name: active.device_name ?? null,
+        mode: active.mode,
+        lat: active.lat ? parseFloat(active.lat) : null,
+        lng: active.lng ? parseFloat(active.lng) : null,
+        triggered_at: new Date(active.triggered_at).toISOString(),
+        acknowledged_at: active.acknowledged_at ? new Date(active.acknowledged_at).toISOString() : null,
+        escalation_level: parseInt(active.escalation_level) || 0,
+      } : null,
+      response_time_avg_s: avgResponseS,
+      last_event_days_ago: lastEventDaysAgo,
+      response_teams: teamsR.rows.map(t => ({
+        name: t.name, type: t.type, eta_min: parseInt(t.eta_min) || 0,
+        location: t.location || '', status: t.status || 'standby',
+      })),
+      data_quality: {
+        state: failedSources.length ? 'partial' : 'complete',
+        failed_sources: failedSources,
+        snapshot_at: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    logger.error(`[dashboard/panic] failed to build panic state for org ${orgId}: ${err.message}`);
+    return res.status(503).json({
+      error: 'panic_state_unavailable',
+      message: 'Active panic state could not be verified. Do not interpret this response as clear.',
+    });
   }
 }));
 
