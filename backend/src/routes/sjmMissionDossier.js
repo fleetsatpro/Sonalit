@@ -656,6 +656,7 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
     if(!incident)return {error:'incident_not_found'};
     const status=requestedStatus||incident.status;
     if(incident.status==='CLOSED')return {error:'incident_closed'};
+    if(status==='CLOSED'&&incident.status!=='RESOLVED')return {error:'incident_must_be_resolved_before_closure'};
     if(status==='RESOLVED'&&incident.incident_type==='vehicle_breakdown') {
       const decision=await db("SELECT id,occurred_at FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='DECISION_RECORDED' AND decision_owner_role='TEAM_LEADER' ORDER BY occurred_at DESC LIMIT 1",
         [req.user.org_id,current.journey.id,incident.id]);
@@ -687,6 +688,7 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
   if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
   if(outcome?.error==='incident_not_found')return res.status(404).json({error:'incident_not_found'});
   if(outcome?.error==='incident_closed')return inputError(res,'incident_closed','A closed incident cannot receive new updates.',409);
+  if(outcome?.error==='incident_must_be_resolved_before_closure')return inputError(res,'incident_must_be_resolved_before_closure','Record a resolution SITREP before manager closeout.',409);
   if(outcome?.error==='incident_manager_close_required')return res.status(403).json({error:'incident_manager_close_required'});
   if(outcome?.error==='resolution_update_type_required')return inputError(res,'resolution_update_type_required','Use a resolution update when setting the status to RESOLVED.',400);
   if(outcome?.error==='team_leader_decision_required')return inputError(res,'team_leader_decision_required','Record the Team Leader decision before resolving this breakdown incident.',409);
