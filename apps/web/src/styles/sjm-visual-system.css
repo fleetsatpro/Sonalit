@@ -1248,7 +1248,7 @@
 .sjm-console .sjm-dossier-field { display:grid; min-width:0; gap:5px; color:#a9b9c9; font-size:9px; font-weight:600; letter-spacing:.025em; }
 .sjm-console .sjm-dossier-field--wide { grid-column:1/-1; }
 .sjm-console .sjm-dossier-field small { color:#71869b; font-size:9px; font-weight:400; line-height:1.45; letter-spacing:0; }
-.sjm-console .sjm-dossier-input { display:block; width:100%; min-width:0; min-height:36px; padding:8px 9px; border:1px solid rgba(132,164,197,.2); border-radius:4px; outline:none; background:#0a121b; color:#e7eef6; font:500 11px/1.45 inherit; letter-spacing:0; transition:border-color .15s,box-shadow .15s; }
+.sjm-console .sjm-dossier-input { display:block; width:100%; min-width:0; min-height:36px; padding:8px 9px; border:1px solid rgba(132,164,197,.2); border-radius:4px; outline:none; background:#0a121b; color:#e7eef6; font:inherit; font-size:11px; font-weight:500; line-height:1.45; letter-spacing:0; transition:border-color .15s,box-shadow .15s; }
 .sjm-console .sjm-dossier-input:focus { border-color:rgba(96,174,239,.65); box-shadow:0 0 0 2px rgba(52,129,193,.14); }
 .sjm-console .sjm-dossier-input:disabled { opacity:.55; cursor:not-allowed; }
 .sjm-console .sjm-dossier-input::placeholder { color:#53677c; }
