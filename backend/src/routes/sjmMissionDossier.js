@@ -32,6 +32,16 @@ function localDate(value) {
   const parsed=new Date(value+'T00:00:00.000Z');
   return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
 }
+function dateInTimezone(value,timezone) {
+  const date=value instanceof Date?value:new Date(value);
+  if(!Number.isFinite(date.getTime()))return null;
+  try {
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+    const read=type=>parts.find(part=>part.type===type)?.value||'';
+    const result=read('year')+'-'+read('month')+'-'+read('day');
+    return localDate(result)?result:null;
+  } catch { return null; }
+}
 function validDateTime(value) {
   return typeof value==='string' && /(?:Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/i.test(value) && Number.isFinite(Date.parse(value));
 }
@@ -311,6 +321,14 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
     if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
+    const approvedDossier=await db("SELECT dossier FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,current.journey.id]);
+    if(current.journey.mission_dossier_required===true&&!approvedDossier.rows.length)return {error:'mission_dossier_not_approved'};
+    const today=dateInTimezone(new Date(),current.journey.timezone||'Africa/Nairobi');
+    if(!today||reportDate>today)return {error:'report_date_in_future'};
+    const taskOrder=approvedDossier.rows[0]?.dossier?.task_order||{};
+    const taskStart=taskOrder.proposed_start_date||dateInTimezone(current.journey.planned_departure_at,current.journey.timezone||'Africa/Nairobi');
+    const taskEnd=taskOrder.probable_end_date||dateInTimezone(current.journey.planned_arrival_at,current.journey.timezone||'Africa/Nairobi');
+    if((taskStart&&reportDate<taskStart)||(taskEnd&&reportDate>taskEnd))return {error:'report_date_outside_task_order'};
     const latest=await db('SELECT COALESCE(MAX(revision),0)::int AS revision FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date',[org,current.journey.id,reportDate]);
     const revision=Number(latest.rows[0]?.revision||0)+1;
     const referenceBase=String(current.journey.reference||'SJM').replace(/[^A-Za-z0-9-]/g,'-').slice(0,60);
@@ -327,6 +345,9 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
   if(outcome?.error==='journey_not_found')return res.status(404).json({error:'journey_not_found'});
   if(outcome?.error==='journey_terminal')return inputError(res,'journey_terminal','A terminal journey cannot accept a new DTR revision.',409);
   if(outcome?.error==='duty_role_required')return res.status(403).json({error:'duty_role_required'});
+  if(outcome?.error==='mission_dossier_not_approved')return inputError(res,'mission_dossier_not_approved','Approve the mission dossier before submitting a Daily Task Report.',409);
+  if(outcome?.error==='report_date_in_future')return inputError(res,'report_date_in_future','A Daily Task Report cannot be dated in the future in the mission timezone.',422);
+  if(outcome?.error==='report_date_outside_task_order')return inputError(res,'report_date_outside_task_order','The report date must fall within the authorised task-order dates.',422);
   res.status(201).json({data:outcome.data});
 }));
 
