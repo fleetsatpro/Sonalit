@@ -1322,3 +1322,9 @@
   .sjm-console .sjm-dossier-checklist>div .sjm-dossier-input { width:100%; flex-basis:auto; }
   .sjm-console .sjm-dossier-incident-head { flex-direction:column; }
 }
+
+/* Daily Task Report — the actual end-of-day submission, separate from generated snapshots */
+.sjm-console .sjm-dossier-report-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.sjm-console .sjm-dossier-note { grid-column:1/-1; padding:10px 11px; border-left:2px solid rgba(105,165,214,.45); background:rgba(48,105,155,.07); color:#9bb0c6; font-size:9px; line-height:1.6; }
+.sjm-console .sjm-dossier-report-meta { display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; padding-top:8px; border-top:1px solid rgba(139,169,199,.11); color:#859ab0; font:500 9px/1.5 'IBM Plex Mono',monospace; }
+.sjm-console .sjm-dossier-report-meta>span { color:#859ab0; }
