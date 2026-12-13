@@ -678,6 +678,7 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
 }));
 
 router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=>{
+  if(!UUID_RE.test(String(req.params.incidentId||'')))return inputError(res,'invalid_incident_id','Provide a valid incident reference.',400);
   const validated=validateIncidentCommandEvent(req.body);
   if(!validated.value)return inputError(res,validated.error,'Provide a valid notification, acknowledgement, decision or medical-evacuation record.',422);
   const body=validated.value;
@@ -687,10 +688,37 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
     if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
-    const selected=await db('SELECT id,status FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',
+    const selected=await db('SELECT id,status,incident_type FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',
       [req.params.incidentId,req.user.org_id,current.journey.id]);
     if(!selected.rows.length)return {error:'incident_not_found'};
     if(selected.rows[0].status==='CLOSED')return {error:'incident_closed'};
+    const incidentType=selected.rows[0].incident_type;
+    const hasCommandRecord=async(eventType,recipientRole=null)=>{
+      const result=await db(
+        'SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type=$4 AND ($5::text IS NULL OR recipient_role=$5) ORDER BY occurred_at DESC LIMIT 1',
+        [req.user.org_id,current.journey.id,req.params.incidentId,eventType,recipientRole],
+      );
+      return result.rows.length>0;
+    };
+    const hasContactAttempt=async(role)=>{
+      const result=await db(
+        "SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type IN ('NOTIFICATION_SENT','CONTACT_UNREACHABLE') AND recipient_role=$4 ORDER BY occurred_at DESC LIMIT 1",
+        [req.user.org_id,current.journey.id,req.params.incidentId,role],
+      );
+      return result.rows.length>0;
+    };
+    if(incidentType==='vehicle_breakdown'&&body.event_type==='DECISION_RECORDED'&&body.decision_owner_role!=='TEAM_LEADER')
+      return {error:'team_leader_decision_required'};
+    if(incidentType==='road_traffic_collision'&&body.event_type==='NOTIFICATION_SENT') {
+      if(body.recipient_role==='CLIENT_SECURITY_POC'&&!await hasContactAttempt('SOC'))return {error:'soc_notification_required'};
+      if(body.recipient_role==='DUTY_MANAGER'&&!await hasContactAttempt('CLIENT_SECURITY_POC'))return {error:'client_security_notification_required'};
+    }
+    if(incidentType==='medical_assistance'&&body.event_type==='MEDICAL_DESTINATION_CONFIRMED'&&!await hasContactAttempt('SOC_MANAGER'))
+      return {error:'soc_manager_notification_required'};
+    if(incidentType==='medical_assistance'&&body.event_type==='EVACUATION_ACTIVATED'&&!await hasCommandRecord('MEDICAL_DESTINATION_CONFIRMED'))
+      return {error:'medical_destination_confirmation_required'};
+    if(incidentType==='medical_assistance'&&body.event_type==='EVACUATION_COMPLETED'&&!await hasCommandRecord('EVACUATION_ACTIVATED'))
+      return {error:'evacuation_activation_required'};
     let recipientRole=body.recipient_role,recipientReference=body.recipient_reference,contactMethod=body.contact_method;
     if(body.event_type==='ACKNOWLEDGEMENT_RECEIVED') {
       const original=await db("SELECT id,recipient_role,recipient_reference,contact_method FROM sjm_incident_command_events WHERE id=$1 AND org_id=$2 AND journey_id=$3 AND incident_id=$4 AND event_type='NOTIFICATION_SENT' FOR SHARE",
@@ -721,6 +749,12 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
   if(outcome?.error==='incident_closed')return inputError(res,'incident_closed','A closed incident cannot receive new command records.',409);
   if(outcome?.error==='notification_not_found')return inputError(res,'notification_not_found','Acknowledgement must reference a notification previously recorded for this incident.',422);
   if(outcome?.error==='notification_already_acknowledged')return inputError(res,'notification_already_acknowledged','This notification already has a recorded acknowledgement.',409);
+  if(outcome?.error==='team_leader_decision_required')return inputError(res,'team_leader_decision_required','For a vehicle breakdown, record the Team Leader as the final decision owner.',422);
+  if(outcome?.error==='soc_notification_required')return inputError(res,'soc_notification_required','Record the SOC notification before recording the client security point-of-contact notification.',409);
+  if(outcome?.error==='client_security_notification_required')return inputError(res,'client_security_notification_required','Record the client security point-of-contact notification before the Duty Manager notification.',409);
+  if(outcome?.error==='soc_manager_notification_required')return inputError(res,'soc_manager_notification_required','Record the SOC Manager notification before selecting a casualty evacuation destination.',409);
+  if(outcome?.error==='medical_destination_confirmation_required')return inputError(res,'medical_destination_confirmation_required','Confirm the suitable medical facility or airstrip before recording evacuation activation.',409);
+  if(outcome?.error==='evacuation_activation_required')return inputError(res,'evacuation_activation_required','Record evacuation activation before recording its completion.',409);
   res.status(201).json({data:outcome.data});
 }));
 
