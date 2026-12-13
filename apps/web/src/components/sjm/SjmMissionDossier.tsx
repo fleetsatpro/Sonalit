@@ -1,0 +1,279 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api.js';
+import { AlertTriangle, CheckCircle2, ClipboardList, FileCheck2, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
+
+type ThreatLevel = 'NEGLIGIBLE'|'LOW'|'MODERATE'|'SUBSTANTIAL'|'SEVERE'|'CRITICAL';
+type Dossier = {
+  task_order: {
+    task_number:string; agreement_reference:string; agreement_date:string; task_name:string; service:string;
+    proposed_start_date:string; probable_end_date:string; estimated_duration_days:string; scope:string;
+    deliverables:Array<{name:string;recipient:string;due_local_time:string;notes:string}>;
+    client_acceptance:{status:string;accepted_by:string;position:string;accepted_at:string;reference:string};
+  };
+  mission_profile: {
+    client_point_of_contact:string; client_point_of_contact_role:string; client_point_of_contact_email:string;
+    client_point_of_contact_phone:string; support_type:string; attire:string; task_lead_reference:string;
+    command_post:string; mission_area:string;
+  };
+  threat_assessment: {
+    reference:string; level:ThreatLevel|' '; assessed_at:string; review_due_at:string; summary:string;
+    concerns:string[]; recommendations:string[]; sources:Array<{label:string;url:string;observed_at:string}>;
+    assessed_by_reference:string;
+  };
+  key_locations:Array<{kind:string;name:string;address:string;phone:string;latitude:string;longitude:string;verification_source:string;verified_at:string;notes:string}>;
+  emergency_contacts:Array<{role:string;name:string;phone:string;email:string;coverage_hours:string;verified_at:string}>;
+  communications_plan:{primary_method:string;channel_reference:string;check_in_interval_minutes:string;itinerary_update_time:string;daily_report_time:string;escalation_notes:string};
+  future_intentions:string;
+};
+type Vehicle = {id:string;registration:string;make?:string|null;model?:string|null;color?:string|null};
+type Inspection = {id:string;vehicle_id:string;registration:string;inspection_date:string;result:string;checklist:Record<string,string>;checked_at:string;notes?:string|null};
+type IncidentUpdate = {id:string;update_type:string;narrative:string;current_situation?:string|null;actions_recorded?:string|null;assistance_required?:string|null;next_update_at?:string|null;status_after_update:string;created_at:string};
+type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[]};
+type DossierResponse = {
+  latest?:{id:string;revision:number;status:string;dossier:Dossier;created_at:string;approved_at?:string|null}|null;
+  approved?:{id:string;revision:number;status:string;dossier:Dossier;approved_at?:string|null}|null;
+  vehicle_inspections:Inspection[]; incidents:Incident[]; assigned_vehicles:Vehicle[];
+  mission_dossier_required:boolean; duty_roles:string[];
+};
+type Props = {journeyId:string;timezone:string;plannedDepartureAt?:string|null;canManage:boolean;canOperate:boolean;readOnly:boolean};
+const CHECKS = [
+  ['fuel','Fuel level'],['engine_oil','Engine oil'],['coolant','Coolant / water'],['brake_fluid','Brake fluid'],
+  ['electricals','Electricals and lights'],['tyres','Tyres and pressure'],['spare_wheel','Spare wheel'],
+  ['jack_wheel_brace','Jack and wheel brace'],['first_aid_kit','First-aid kit'],['warning_triangles','Warning triangles'],
+  ['high_visibility_vests','High-visibility vests'],['communications','Charged phones and vehicle charger'],
+  ['tracking_device','Tracking / personal safety device'],['maps_navigation','Maps and navigation'],['food_water','Food and water reserve'],
+] as const;
+const THREAT_LEVELS:ThreatLevel[]=['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL'];
+const LOCATION_TYPES=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
+const EMPTY:Dossier={
+  task_order:{task_number:'',agreement_reference:'',agreement_date:'',task_name:'',service:'',proposed_start_date:'',probable_end_date:'',estimated_duration_days:'',scope:'',deliverables:[{name:'Itinerary and movement update',recipient:'ROC',due_local_time:'18:00',notes:''},{name:'Daily Task Report',recipient:'ROC',due_local_time:'20:00',notes:''}],client_acceptance:{status:'PENDING',accepted_by:'',position:'',accepted_at:'',reference:''}},
+  mission_profile:{client_point_of_contact:'',client_point_of_contact_role:'',client_point_of_contact_email:'',client_point_of_contact_phone:'',support_type:'',attire:'',task_lead_reference:'',command_post:'',mission_area:''},
+  threat_assessment:{reference:'',level:' ',assessed_at:'',review_due_at:'',summary:'',concerns:[''],recommendations:[''],sources:[{label:'',url:'',observed_at:''}],assessed_by_reference:''},
+  key_locations:[],emergency_contacts:[],
+  communications_plan:{primary_method:'Sonalit Ops Comms',channel_reference:'',check_in_interval_minutes:'30',itinerary_update_time:'18:00',daily_report_time:'20:00',escalation_notes:''},
+  future_intentions:'',
+};
+function Field({label,children,wide=false,hint}:{label:string;children:React.ReactNode;wide?:boolean;hint?:string}) {
+  return <label className={'sjm-dossier-field'+(wide?' sjm-dossier-field--wide':'')}><span>{label}</span>{children}{hint&&<small>{hint}</small>}</label>;
+}
+function Section({eyebrow,title,description,icon,children}:{eyebrow:string;title:string;description:string;icon:React.ReactNode;children:React.ReactNode}) {
+  return <section className="sjm-dossier-section"><header><span className="sjm-dossier-section__icon">{icon}</span><div><small>{eyebrow}</small><h3>{title}</h3><p>{description}</p></div></header><div className="sjm-dossier-grid">{children}</div></section>;
+}
+function LocalDate({value,timezone}:{value?:string|null;timezone:string}) {
+  if(!value)return 'Departure date not set';
+  try{return new Intl.DateTimeFormat('en-GB',{timeZone:timezone,day:'2-digit',month:'short',year:'numeric'}).format(new Date(value));}catch{return value;}
+}
+function localDateValue(value?:string|null,timezone='Africa/Nairobi') {
+  if(!value)return new Date().toISOString().slice(0,10);
+  try {
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
+    const get=(type:string)=>parts.find(part=>part.type===type)?.value||'';
+    return get('year')+'-'+get('month')+'-'+get('day');
+  } catch {return new Date(value).toISOString().slice(0,10);}
+}
+const inputClass='sjm-dossier-input';
+function DossierStatus({value}:{value:string}) {
+  const state=String(value||'NOT RECORDED').toUpperCase();
+  const ok=['APPROVED','PASS','RESOLVED','CLOSED'].includes(state);
+  const bad=['HOLD','CRITICAL','SEVERE','SUPERSEDED'].includes(state);
+  return <span className={'sjm-dossier-status '+(ok?'is-good':bad?'is-alert':'')}>{state.replaceAll('_',' ')}</span>;
+}
+export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt,canManage,canOperate,readOnly}:Props) {
+  const qc=useQueryClient();
+  const base='/sjm/journeys/'+journeyId+'/mission-dossier';
+  const [tab,setTab]=useState<'mandate'|'threat'|'readiness'|'incidents'>('mandate');
+  const [dossier,setDossier]=useState<Dossier>(EMPTY);
+  const [inspectionDate,setInspectionDate]=useState(()=>localDateValue(plannedDepartureAt,timezone));
+  const [inspectionVehicle,setInspectionVehicle]=useState('');
+  const [inspectionChecklist,setInspectionChecklist]=useState<Record<string,string>>(()=>Object.fromEntries(CHECKS.map(([key])=>[key,'HOLD'])));
+  const [inspectionNotes,setInspectionNotes]=useState('');
+  const [incidentDraft,setIncidentDraft]=useState({incident_type:'security_concern',severity:'MODERATE',title:'',occurred_at:new Date().toISOString().slice(0,16),location_label:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:''});
+  const [updateTarget,setUpdateTarget]=useState('');
+  const [updateDraft,setUpdateDraft]=useState({narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:'',status:'MONITORING'});
+  const dataQ=useQuery<{data:DossierResponse}>({queryKey:['sjm-mission-dossier',journeyId],queryFn:async()=>(await api.get(base)).data,enabled:Boolean(journeyId),staleTime:10000});
+  const record=dataQ.data?.data;
+  useEffect(()=>{
+    if(record?.latest?.dossier)setDossier(record.latest.dossier);
+    setInspectionVehicle(current=>current||record?.assigned_vehicles?.[0]?.id||'');
+  },[record?.latest?.id,record?.assigned_vehicles?.length]);
+  useEffect(()=>{setInspectionDate(localDateValue(plannedDepartureAt,timezone));},[plannedDepartureAt,timezone]);
+  const latest=record?.latest||null;
+  const approved=record?.approved||null;
+  const savedRevision=latest?.status==='DRAFT'?latest:null;
+  const inspectionResult=useMemo(()=>CHECKS.every(([key])=>['PASS','NOT_APPLICABLE'].includes(inspectionChecklist[key]))?'PASS':'HOLD',[inspectionChecklist]);
+  const saveDossier=useMutation({
+    mutationFn:async()=>(await api.post(base,{dossier})).data,
+    onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
+  });
+  const approveDossier=useMutation({
+    mutationFn:async()=>(await api.post(base+'/revisions/'+savedRevision?.id+'/approve')).data,
+    onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
+  });
+  const saveInspection=useMutation({
+    mutationFn:async()=>(await api.post(base+'/vehicle-inspections',{vehicle_id:inspectionVehicle,inspection_date:inspectionDate,checklist:inspectionChecklist,notes:inspectionNotes})).data,
+    onSuccess:async()=>{setInspectionNotes('');setInspectionChecklist(Object.fromEntries(CHECKS.map(([key])=>[key,'HOLD'])));await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
+  });
+  const openIncident=useMutation({
+    mutationFn:async()=>(await api.post(base+'/incidents',{...incidentDraft,occurred_at:new Date(incidentDraft.occurred_at).toISOString()})).data,
+    onSuccess:async()=>{setIncidentDraft({...incidentDraft,title:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:''});await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});},
+  });
+  const addIncidentUpdate=useMutation({
+    mutationFn:async()=>(await api.post(base+'/incidents/'+updateTarget+'/updates',{update_type:'SITREP',status:updateDraft.status,narrative:updateDraft.narrative,current_situation:updateDraft.current_situation,actions_recorded:updateDraft.actions_recorded,assistance_required:updateDraft.assistance_required,next_update_at:updateDraft.next_update_at?new Date(updateDraft.next_update_at).toISOString():null})).data,
+    onSuccess:async()=>{setUpdateDraft({narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:'',status:'MONITORING'});await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});},
+  });
+  const patchTask=(key:keyof Dossier['task_order'],value:unknown)=>setDossier(prev=>({...prev,task_order:{...prev.task_order,[key]:value}}));
+  const patchProfile=(key:keyof Dossier['mission_profile'],value:string)=>setDossier(prev=>({...prev,mission_profile:{...prev.mission_profile,[key]:value}}));
+  const patchThreat=(key:keyof Dossier['threat_assessment'],value:unknown)=>setDossier(prev=>({...prev,threat_assessment:{...prev.threat_assessment,[key]:value}}));
+  const patchComms=(key:keyof Dossier['communications_plan'],value:string)=>setDossier(prev=>({...prev,communications_plan:{...prev.communications_plan,[key]:value}}));
+  const updateTextList=(key:'concerns'|'recommendations',index:number,value:string)=>patchThreat(key,dossier.threat_assessment[key].map((item,i)=>i===index?value:item));
+  const addTextList=(key:'concerns'|'recommendations')=>patchThreat(key,[...dossier.threat_assessment[key],'']);
+  const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error;
+  const releaseTimeHelp='Local time in '+timezone+'. These are reporting targets, not proof of external message delivery.';
+  const visibleInspections=record?.vehicle_inspections||[];
+  const visibleIncidents=record?.incidents||[];
+
+  if(dataQ.isLoading)return <section className="sjm-dossier-loading" aria-live="polite"><RefreshCw size={16} className="animate-spin"/>Loading mission dossier and operational ledgers…</section>;
+  if(dataQ.isError||!record)return <section className="sjm-dossier-error" role="alert">The mission dossier could not be loaded. Refresh the workspace and confirm that this journey is still accessible.</section>;
+
+  return <div className="sjm-mission-dossier" data-testid="sjm-mission-dossier">
+    <header className="sjm-dossier-hero">
+      <div><span className="sjm-dossier-overline">MISSION CONTROL / GOVERNED RECORD</span><h2>Mission dossier</h2><p>Task order, threat posture, field readiness and situation reporting in one controlled operational record.</p></div>
+      <div className="sjm-dossier-hero__meta"><span>TIMEZONE <b>{timezone}</b></span><span>DEPARTURE <b><LocalDate value={plannedDepartureAt} timezone={timezone}/></b></span><span>RELEASE POLICY <b>{record.mission_dossier_required?'DOSSIER REQUIRED':'LEGACY'}</b></span></div>
+    </header>
+    <div className="sjm-dossier-statebar">
+      <div><small>Latest revision</small><strong>{latest?'R'+latest.revision:'Not created'}</strong><DossierStatus value={latest?.status||'NOT RECORDED'}/></div>
+      <div><small>Approved revision</small><strong>{approved?'R'+approved.revision:'None'}</strong><DossierStatus value={approved?.status||'PENDING'}/></div>
+      <div><small>Assigned vehicles</small><strong>{record.assigned_vehicles.length}</strong></div>
+      <div><small>Incident records</small><strong>{visibleIncidents.length}</strong></div>
+    </div>
+    <nav className="sjm-dossier-tabs" aria-label="Mission dossier sections">
+      {[
+        ['mandate','Task order & mission brief',ClipboardList],
+        ['threat','Threat & locations',ShieldAlert],
+        ['readiness','Vehicle readiness',Truck],
+        ['incidents','Incidents & SITREPs',AlertTriangle],
+      ].map(([value,label,Icon]:any)=><button key={value} type="button" aria-pressed={tab===value} className={tab===value?'is-active':''} onClick={()=>setTab(value)}><Icon size={15}/>{label}</button>)}
+    </nav>
+    {tab==='mandate'&&<div className="sjm-dossier-content">
+      <Section eyebrow="01 / AUTHORISED SERVICE SCOPE" title="Task order" description="Record the client-authorised assignment and its reporting obligations. This record supplements, rather than replaces, the signed source order." icon={<ClipboardList size={17}/>}>
+        <Field label="Task order number"><input className={inputClass} value={dossier.task_order.task_number} onChange={e=>patchTask('task_number',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Agreement reference"><input className={inputClass} value={dossier.task_order.agreement_reference} onChange={e=>patchTask('agreement_reference',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Agreement date"><input type="date" className={inputClass} value={dossier.task_order.agreement_date} onChange={e=>patchTask('agreement_date',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Task name"><input className={inputClass} value={dossier.task_order.task_name} onChange={e=>patchTask('task_name',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Service"><input className={inputClass} value={dossier.task_order.service} onChange={e=>patchTask('service',e.target.value)} placeholder="Secure travel management" disabled={!canManage||readOnly}/></Field>
+        <Field label="Proposed start date"><input type="date" className={inputClass} value={dossier.task_order.proposed_start_date} onChange={e=>patchTask('proposed_start_date',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Probable end date"><input type="date" className={inputClass} value={dossier.task_order.probable_end_date} onChange={e=>patchTask('probable_end_date',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Estimated duration (days)"><input type="number" min="1" className={inputClass} value={dossier.task_order.estimated_duration_days} onChange={e=>patchTask('estimated_duration_days',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Task scope and execution summary" wide><textarea className={inputClass} rows={4} value={dossier.task_order.scope} onChange={e=>patchTask('scope',e.target.value)} placeholder="Record the authorised service scope, principal support, planned execution and exclusions." disabled={!canManage||readOnly}/></Field>
+      </Section>
+      <Section eyebrow="02 / CLIENT & DELIVERY" title="Mission profile" description="Capture the accountable client interface, assigned support and command references." icon={<FileCheck2 size={17}/>}>
+        <Field label="Client point of contact"><input className={inputClass} value={dossier.mission_profile.client_point_of_contact} onChange={e=>patchProfile('client_point_of_contact',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Contact role"><input className={inputClass} value={dossier.mission_profile.client_point_of_contact_role} onChange={e=>patchProfile('client_point_of_contact_role',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Contact email"><input type="email" className={inputClass} value={dossier.mission_profile.client_point_of_contact_email} onChange={e=>patchProfile('client_point_of_contact_email',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Contact phone"><input className={inputClass} value={dossier.mission_profile.client_point_of_contact_phone} onChange={e=>patchProfile('client_point_of_contact_phone',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Support type"><input className={inputClass} value={dossier.mission_profile.support_type} onChange={e=>patchProfile('support_type',e.target.value)} placeholder="Dedicated vehicle / close protection / meet & greet" disabled={!canManage||readOnly}/></Field>
+        <Field label="Attire / presentation"><input className={inputClass} value={dossier.mission_profile.attire} onChange={e=>patchProfile('attire',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Task lead reference"><input className={inputClass} value={dossier.mission_profile.task_lead_reference} onChange={e=>patchProfile('task_lead_reference',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Command post / ROC"><input className={inputClass} value={dossier.mission_profile.command_post} onChange={e=>patchProfile('command_post',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Mission area"><input className={inputClass} value={dossier.mission_profile.mission_area} onChange={e=>patchProfile('mission_area',e.target.value)} disabled={!canManage||readOnly}/></Field>
+      </Section>
+      <Section eyebrow="03 / FORMAL DELIVERABLES" title="Reporting obligations" description={releaseTimeHelp} icon={<FileCheck2 size={17}/>}>
+        <div className="sjm-dossier-list">
+          {dossier.task_order.deliverables.map((item,index)=><div className="sjm-dossier-list__row" key={index}>
+            <input aria-label="Deliverable name" className={inputClass} value={item.name} onChange={e=>patchTask('deliverables',dossier.task_order.deliverables.map((d,i)=>i===index?{...d,name:e.target.value}:d))} disabled={!canManage||readOnly}/>
+            <input aria-label="Deliverable recipient" className={inputClass} value={item.recipient} onChange={e=>patchTask('deliverables',dossier.task_order.deliverables.map((d,i)=>i===index?{...d,recipient:e.target.value}:d))} placeholder="Recipient" disabled={!canManage||readOnly}/>
+            <input aria-label="Deliverable local due time" type="time" className={inputClass} value={item.due_local_time} onChange={e=>patchTask('deliverables',dossier.task_order.deliverables.map((d,i)=>i===index?{...d,due_local_time:e.target.value}:d))} disabled={!canManage||readOnly}/>
+            <button type="button" aria-label="Remove deliverable" onClick={()=>patchTask('deliverables',dossier.task_order.deliverables.filter((_,i)=>i!==index))} disabled={!canManage||readOnly}><X size={14}/></button>
+          </div>)}
+          <button type="button" className="sjm-dossier-add" onClick={()=>patchTask('deliverables',[...dossier.task_order.deliverables,{name:'',recipient:'',due_local_time:'20:00',notes:''}])} disabled={!canManage||readOnly}><Plus size={14}/> Add deliverable</button>
+        </div>
+        <Field label="Primary communications method"><input className={inputClass} value={dossier.communications_plan.primary_method} onChange={e=>patchComms('primary_method',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Channel / group reference"><input className={inputClass} value={dossier.communications_plan.channel_reference} onChange={e=>patchComms('channel_reference',e.target.value)} placeholder="Reference only; Sonalit does not create external groups" disabled={!canManage||readOnly}/></Field>
+        <Field label="Routine check-in (minutes)"><input type="number" min="1" max="1440" className={inputClass} value={dossier.communications_plan.check_in_interval_minutes} onChange={e=>patchComms('check_in_interval_minutes',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Itinerary update time"><input type="time" className={inputClass} value={dossier.communications_plan.itinerary_update_time} onChange={e=>patchComms('itinerary_update_time',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Daily Task Report time"><input type="time" className={inputClass} value={dossier.communications_plan.daily_report_time} onChange={e=>patchComms('daily_report_time',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Escalation / communications notes" wide><textarea className={inputClass} rows={2} value={dossier.communications_plan.escalation_notes} onChange={e=>patchComms('escalation_notes',e.target.value)} disabled={!canManage||readOnly}/></Field>
+      </Section>
+      <Section eyebrow="04 / ACCEPTANCE" title="Client task-order acceptance" description="Record a human acknowledgement reference. This is not a digital signature or proof of legal execution." icon={<ShieldCheck size={17}/>}>
+        <Field label="Acceptance status"><select className={inputClass} value={dossier.task_order.client_acceptance.status} onChange={e=>patchTask('client_acceptance',{...dossier.task_order.client_acceptance,status:e.target.value})} disabled={!canManage||readOnly}><option>PENDING</option><option>ACCEPTED</option><option>DECLINED</option></select></Field>
+        <Field label="Accepted by"><input className={inputClass} value={dossier.task_order.client_acceptance.accepted_by} onChange={e=>patchTask('client_acceptance',{...dossier.task_order.client_acceptance,accepted_by:e.target.value})} disabled={!canManage||readOnly}/></Field>
+        <Field label="Position"><input className={inputClass} value={dossier.task_order.client_acceptance.position} onChange={e=>patchTask('client_acceptance',{...dossier.task_order.client_acceptance,position:e.target.value})} disabled={!canManage||readOnly}/></Field>
+        <Field label="Acceptance reference"><input className={inputClass} value={dossier.task_order.client_acceptance.reference} onChange={e=>patchTask('client_acceptance',{...dossier.task_order.client_acceptance,reference:e.target.value})} disabled={!canManage||readOnly}/></Field>
+      </Section>
+      {canManage&&!readOnly&&<footer className="sjm-dossier-actions"><button type="button" className="sjm-dossier-primary" disabled={saveDossier.isPending} onClick={()=>saveDossier.mutate()}>{saveDossier.isPending?'Saving revision…':'Save new dossier revision'}</button>{savedRevision&&<button type="button" className="sjm-dossier-approve" disabled={approveDossier.isPending} onClick={()=>approveDossier.mutate()}><ShieldCheck size={14}/> Approve revision R{savedRevision.revision}</button>}</footer>}
+    </div>}
+    {tab==='threat'&&<div className="sjm-dossier-content">
+      <Section eyebrow="05 / TRAVEL RISK" title="Travel threat assessment" description="Record an evidenced assessment and explicit review date. A threat level is not generated from a model or inferred from missing information." icon={<ShieldAlert size={17}/>}>
+        <Field label="Assessment reference"><input className={inputClass} value={dossier.threat_assessment.reference} onChange={e=>patchThreat('reference',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Assessed by (staff reference)"><input className={inputClass} value={dossier.threat_assessment.assessed_by_reference} onChange={e=>patchThreat('assessed_by_reference',e.target.value)} disabled={!canManage||readOnly}/></Field>
+        <Field label="Threat level"><select className={inputClass} value={dossier.threat_assessment.level} onChange={e=>patchThreat('level',e.target.value)} disabled={!canManage||readOnly}><option value="">Select assessed level…</option>{THREAT_LEVELS.map(level=><option key={level}>{level}</option>)}</select></Field>
+        <Field label="Assessment date / time"><input type="datetime-local" className={inputClass} value={dossier.threat_assessment.assessed_at?.slice(0,16)||''} onChange={e=>patchThreat('assessed_at',e.target.value?new Date(e.target.value).toISOString():'')} disabled={!canManage||readOnly}/></Field>
+        <Field label="Review due"><input type="datetime-local" className={inputClass} value={dossier.threat_assessment.review_due_at?.slice(0,16)||''} onChange={e=>patchThreat('review_due_at',e.target.value?new Date(e.target.value).toISOString():'')} disabled={!canManage||readOnly}/></Field>
+        <Field label="Threat assessment narrative" wide><textarea className={inputClass} rows={5} value={dossier.threat_assessment.summary} onChange={e=>patchThreat('summary',e.target.value)} placeholder="Summarise the operating environment, source basis, relevant trends and uncertainty." disabled={!canManage||readOnly}/></Field>
+        {(['concerns','recommendations'] as const).map(key=><div className="sjm-dossier-textlist" key={key}><h4>{key==='concerns'?'Principal concerns':'Recommendations and controls'}</h4>{dossier.threat_assessment[key].map((item,index)=><div key={index}><textarea className={inputClass} rows={2} value={item} onChange={e=>updateTextList(key,index,e.target.value)} disabled={!canManage||readOnly}/><button type="button" aria-label="Remove item" onClick={()=>patchThreat(key,dossier.threat_assessment[key].filter((_,i)=>i!==index))} disabled={!canManage||readOnly}><X size={13}/></button></div>)}<button type="button" className="sjm-dossier-add" onClick={()=>addTextList(key)} disabled={!canManage||readOnly}><Plus size={13}/> Add {key==='concerns'?'concern':'control'}</button></div>)}
+        <div className="sjm-dossier-textlist"><h4>Assessment sources and freshness</h4>{dossier.threat_assessment.sources.map((source,index)=><div key={index} className="sjm-dossier-source-row"><input className={inputClass} aria-label="Source label" value={source.label} placeholder="Source / report reference" onChange={e=>patchThreat('sources',dossier.threat_assessment.sources.map((s,i)=>i===index?{...s,label:e.target.value}:s))} disabled={!canManage||readOnly}/><input className={inputClass} aria-label="Source URL" value={source.url} placeholder="https://…" onChange={e=>patchThreat('sources',dossier.threat_assessment.sources.map((s,i)=>i===index?{...s,url:e.target.value}:s))} disabled={!canManage||readOnly}/><button type="button" onClick={()=>patchThreat('sources',dossier.threat_assessment.sources.filter((_,i)=>i!==index))} disabled={!canManage||readOnly} aria-label="Remove source"><X size={13}/></button></div>)}<button type="button" className="sjm-dossier-add" onClick={()=>patchThreat('sources',[...dossier.threat_assessment.sources,{label:'',url:'',observed_at:''}])} disabled={!canManage||readOnly}><Plus size={13}/> Add source</button></div>
+      </Section>
+      <Section eyebrow="06 / MISSION REFERENCE" title="Key locations" description="Store the practical location and verification details needed by the mission team. Unknown details remain unknown." icon={<MapPinned size={17}/>}>
+        {dossier.key_locations.map((location,index)=><div className="sjm-dossier-repeat" key={index}>
+          <div className="sjm-dossier-repeat__head"><strong>Location {index+1}</strong><button type="button" aria-label="Remove location" onClick={()=>setDossier(prev=>({...prev,key_locations:prev.key_locations.filter((_,i)=>i!==index)}))} disabled={!canManage||readOnly}><X size={14}/></button></div>
+          <div className="sjm-dossier-grid"><Field label="Location type"><select className={inputClass} value={location.kind} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,kind:e.target.value}:item)}))} disabled={!canManage||readOnly}>{LOCATION_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Name"><input className={inputClass} value={location.name} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,name:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Full address" wide><input className={inputClass} value={location.address} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,address:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Phone"><input className={inputClass} value={location.phone} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,phone:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Verification source"><input className={inputClass} value={location.verification_source} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,verification_source:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field></div>
+        </div>)}
+        <button type="button" className="sjm-dossier-add" onClick={()=>setDossier(prev=>({...prev,key_locations:[...prev.key_locations,{kind:'other',name:'',address:'',phone:'',latitude:'',longitude:'',verification_source:'',verified_at:'',notes:''}]}))} disabled={!canManage||readOnly}><Plus size={14}/> Add key location</button>
+        <div className="sjm-dossier-repeat__head"><strong>Emergency and escalation contacts</strong><span>{dossier.emergency_contacts.length} saved</span></div>
+        {dossier.emergency_contacts.map((contact,index)=><div className="sjm-dossier-grid sjm-dossier-contact" key={index}>
+          <Field label="Role"><input className={inputClass} value={contact.role} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,role:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Name"><input className={inputClass} value={contact.name} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,name:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Phone"><input className={inputClass} value={contact.phone} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,phone:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Email"><input type="email" className={inputClass} value={contact.email} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,email:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <div className="sjm-dossier-remove"><button type="button" onClick={()=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.filter((_,i)=>i!==index)}))} disabled={!canManage||readOnly}>Remove contact</button></div>
+        </div>)}
+        <button type="button" className="sjm-dossier-add" onClick={()=>setDossier(prev=>({...prev,emergency_contacts:[...prev.emergency_contacts,{role:'',name:'',phone:'',email:'',coverage_hours:'',verified_at:''}]}))} disabled={!canManage||readOnly}><Plus size={14}/> Add emergency contact</button>
+      </Section>
+      {canManage&&!readOnly&&<footer className="sjm-dossier-actions"><button type="button" className="sjm-dossier-primary" disabled={saveDossier.isPending} onClick={()=>saveDossier.mutate()}>Save threat & location revision</button>{savedRevision&&<button type="button" className="sjm-dossier-approve" disabled={approveDossier.isPending} onClick={()=>approveDossier.mutate()}><ShieldCheck size={14}/> Approve revision R{savedRevision.revision}</button>}</footer>}
+    </div>}
+    {tab==='readiness'&&<div className="sjm-dossier-content">
+      <Section eyebrow="07 / VEHICLE DUTY OF CARE" title="Vehicle and equipment inspection" description="Each assigned vehicle must be checked for the local departure date. Every line requires an explicit PASS, HOLD or NOT APPLICABLE decision." icon={<Truck size={17}/>}>
+        <Field label="Assigned vehicle"><select className={inputClass} value={inspectionVehicle} onChange={e=>setInspectionVehicle(e.target.value)} disabled={!canOperate||readOnly}><option value="">Select assigned vehicle…</option>{record.assigned_vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{vehicle.registration} · {[vehicle.make,vehicle.model].filter(Boolean).join(' ')}</option>)}</select></Field>
+        <Field label="Inspection date (mission local date)"><input type="date" className={inputClass} value={inspectionDate} onChange={e=>setInspectionDate(e.target.value)} disabled={!canOperate||readOnly}/></Field>
+        <div className="sjm-dossier-inspection-summary"><span>Current inspection verdict</span><DossierStatus value={inspectionResult}/></div>
+        <div className="sjm-dossier-checklist">{CHECKS.map(([key,label])=><div key={key}><span>{label}</span><select aria-label={label+' result'} className={inputClass} value={inspectionChecklist[key]} onChange={e=>setInspectionChecklist(prev=>({...prev,[key]:e.target.value}))} disabled={!canOperate||readOnly}><option value="PASS">PASS</option><option value="HOLD">HOLD / NOT READY</option><option value="NOT_APPLICABLE">NOT APPLICABLE</option></select></div>)}</div>
+        <Field label="Inspection notes / defects" wide><textarea className={inputClass} rows={3} value={inspectionNotes} onChange={e=>setInspectionNotes(e.target.value)} disabled={!canOperate||readOnly}/></Field>
+        <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||!inspectionVehicle||saveInspection.isPending} onClick={()=>saveInspection.mutate()}>{saveInspection.isPending?'Recording inspection…':'Record immutable inspection'}</button>
+      </Section>
+      <Section eyebrow="08 / RECORDED CHECKS" title="Inspection history" description="Historical checks remain visible. A newer check does not rewrite a previous inspection." icon={<FileCheck2 size={17}/>}>
+        {visibleInspections.length===0?<p className="sjm-dossier-empty">No vehicle inspections have been recorded.</p>:<div className="sjm-dossier-ledger">{visibleInspections.map(item=><article key={item.id}><div><strong>{item.registration}</strong><small>{item.inspection_date} · {new Date(item.checked_at).toLocaleString()}</small></div><DossierStatus value={item.result}/><p>{item.notes||'No additional inspection note.'}</p><div className="sjm-dossier-checklist-mini">{CHECKS.map(([key,label])=><span key={key}>{label}: <b>{item.checklist[key]}</b></span>)}</div></article>)}</div>}
+      </Section>
+    </div>}
+    {tab==='incidents'&&<div className="sjm-dossier-content">
+      <Section eyebrow="09 / INCIDENT RECORD" title="Open an incident" description="Record the known facts, current situation, actions taken and assistance required. Do not use this record as a substitute for emergency services or established response protocols." icon={<AlertTriangle size={17}/>}>
+        <Field label="Incident category"><select className={inputClass} value={incidentDraft.incident_type} onChange={e=>setIncidentDraft(p=>({...p,incident_type:e.target.value}))} disabled={!canOperate||readOnly}>{[['vehicle_breakdown','Vehicle breakdown'],['road_traffic_collision','Road traffic collision'],['medical_assistance','Medical assistance'],['security_concern','Security concern'],['communications_failure','Communications failure'],['flight_disruption','Flight disruption'],['other','Other']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
+        <Field label="Severity"><select className={inputClass} value={incidentDraft.severity} onChange={e=>setIncidentDraft(p=>({...p,severity:e.target.value}))} disabled={!canOperate||readOnly}>{['LOW','MODERATE','HIGH','CRITICAL'].map(v=><option key={v}>{v}</option>)}</select></Field>
+        <Field label="Incident title"><input className={inputClass} value={incidentDraft.title} onChange={e=>setIncidentDraft(p=>({...p,title:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <Field label="Occurrence time"><input type="datetime-local" className={inputClass} value={incidentDraft.occurred_at} onChange={e=>setIncidentDraft(p=>({...p,occurred_at:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <Field label="Location / reference"><input className={inputClass} value={incidentDraft.location_label} onChange={e=>setIncidentDraft(p=>({...p,location_label:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <Field label="Initial factual report" wide><textarea className={inputClass} rows={3} value={incidentDraft.narrative} onChange={e=>setIncidentDraft(p=>({...p,narrative:e.target.value}))} placeholder="What is known, when it was observed and by whom." disabled={!canOperate||readOnly}/></Field>
+        <Field label="Current situation"><textarea className={inputClass} rows={2} value={incidentDraft.current_situation} onChange={e=>setIncidentDraft(p=>({...p,current_situation:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <Field label="Actions recorded"><textarea className={inputClass} rows={2} value={incidentDraft.actions_recorded} onChange={e=>setIncidentDraft(p=>({...p,actions_recorded:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <Field label="Assistance required"><textarea className={inputClass} rows={2} value={incidentDraft.assistance_required} onChange={e=>setIncidentDraft(p=>({...p,assistance_required:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <Field label="Next update due"><input type="datetime-local" className={inputClass} value={incidentDraft.next_update_at} onChange={e=>setIncidentDraft(p=>({...p,next_update_at:e.target.value}))} disabled={!canOperate||readOnly}/></Field>
+        <button type="button" className="sjm-dossier-primary" disabled={!canOperate||readOnly||incidentDraft.title.trim().length<3||incidentDraft.narrative.trim().length<10||openIncident.isPending} onClick={()=>openIncident.mutate()}>{openIncident.isPending?'Recording incident…':'Create incident and initial SITREP'}</button>
+      </Section>
+      <Section eyebrow="10 / CONTINUING SITUATION REPORTS" title="Incident ledger" description="SITREPs are appended with author and server timestamp. Status changes do not overwrite earlier situation updates." icon={<ShieldAlert size={17}/>}>
+        {visibleIncidents.length===0?<p className="sjm-dossier-empty">No incidents recorded for this journey.</p>:<div className="sjm-dossier-ledger">{visibleIncidents.map(item=><article key={item.id}>
+          <div className="sjm-dossier-incident-head"><div><small>{item.incident_ref} · {item.incident_type.replaceAll('_',' ')}</small><strong>{item.title}</strong></div><div><DossierStatus value={item.severity}/><DossierStatus value={item.status}/></div></div>
+          <p>Occurred: {new Date(item.occurred_at).toLocaleString()} {item.location_label?'· '+item.location_label:''}</p>
+          {(item.updates||[]).map(update=><blockquote key={update.id||update.created_at}><small>{update.update_type} · {new Date(update.created_at).toLocaleString()} · {update.status_after_update}</small><p>{update.narrative}</p>{update.current_situation&&<p>Current situation: {update.current_situation}</p>}{update.actions_recorded&&<p>Actions: {update.actions_recorded}</p>}{update.assistance_required&&<p>Assistance: {update.assistance_required}</p>}</blockquote>)}
+          {item.status!=='CLOSED'&&<div className="sjm-dossier-update"><button type="button" onClick={()=>setUpdateTarget(current=>current===item.id?'':item.id)} disabled={!canOperate||readOnly}>{updateTarget===item.id?'Close SITREP form':'Add SITREP'}</button>{updateTarget===item.id&&<div className="sjm-dossier-grid"><Field label="Update narrative" wide><textarea className={inputClass} rows={3} value={updateDraft.narrative} onChange={e=>setUpdateDraft(p=>({...p,narrative:e.target.value}))}/></Field><Field label="Current situation"><textarea className={inputClass} rows={2} value={updateDraft.current_situation} onChange={e=>setUpdateDraft(p=>({...p,current_situation:e.target.value}))}/></Field><Field label="Actions recorded"><textarea className={inputClass} rows={2} value={updateDraft.actions_recorded} onChange={e=>setUpdateDraft(p=>({...p,actions_recorded:e.target.value}))}/></Field><Field label="Assistance required"><textarea className={inputClass} rows={2} value={updateDraft.assistance_required} onChange={e=>setUpdateDraft(p=>({...p,assistance_required:e.target.value}))}/></Field><Field label="Incident status"><select className={inputClass} value={updateDraft.status} onChange={e=>setUpdateDraft(p=>({...p,status:e.target.value}))}><option>OPEN</option><option>MONITORING</option><option>RESOLVED</option></select></Field><Field label="Next update due"><input type="datetime-local" className={inputClass} value={updateDraft.next_update_at} onChange={e=>setUpdateDraft(p=>({...p,next_update_at:e.target.value}))}/></Field><button type="button" className="sjm-dossier-primary" disabled={!canOperate||updateDraft.narrative.trim().length<10||addIncidentUpdate.isPending} onClick={()=>addIncidentUpdate.mutate()}>Record SITREP</button></div>}</div>}
+        </article>)}</div>}
+      </Section>
+    </div>}
+    {saveError&&<p className="sjm-dossier-error" role="alert">{(saveError as Error).message||'The operation was not saved. Refresh before retrying.'}</p>}
+    {(saveDossier.isSuccess||approveDossier.isSuccess||saveInspection.isSuccess||openIncident.isSuccess||addIncidentUpdate.isSuccess)&&<p className="sjm-dossier-success" role="status"><CheckCircle2 size={14}/> Saved to the SJM operational record.</p>}
+    <footer className="sjm-dossier-footnote">Operator-entered records are distinguished from verified evidence. This module does not create external WhatsApp groups, deliver reports outside Sonalit, certify a route, or replace local emergency response services.</footer>
+  </div>;
+}
