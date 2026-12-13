@@ -291,12 +291,17 @@ function validateInspection(body) {
   return {inspection_date:body.inspection_date,checklist,not_applicable_reasons:reasons,result,notes:notes||null};
 }
 
+function eventTimeNotFuture(value, now = Date.now()) {
+  const occurredAt = Date.parse(value || '');
+  return Number.isFinite(occurredAt) && occurredAt <= now + 5 * 60 * 1000;
+}
+
 function validateIncidentCommandEvent(body) {
   if(!body||typeof body!=='object'||Array.isArray(body))return {error:'invalid_incident_command_event'};
   const eventType=String(body.event_type||'').toUpperCase();
   const occurredAt=validDateTime(body.occurred_at)?new Date(body.occurred_at).toISOString():null;
   const note=clean(body.note,1500);
-  if(!INCIDENT_COMMAND_EVENT_TYPES.has(eventType)||!occurredAt||note.length<5)return {error:'invalid_incident_command_event'};
+  if(!INCIDENT_COMMAND_EVENT_TYPES.has(eventType)||!occurredAt||!eventTimeNotFuture(occurredAt)||note.length<5)return {error:'invalid_incident_command_event'};
   const output={event_type:eventType,occurred_at:occurredAt,note,recipient_role:null,recipient_reference:null,
     contact_method:null,related_event_id:null,decision_owner_role:null,decision_owner_reference:null,
     decision_summary:null,destination_type:null,destination_reference:null};
@@ -724,24 +729,17 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
     if(!selected.rows.length)return {error:'incident_not_found'};
     if(selected.rows[0].status==='CLOSED')return {error:'incident_closed'};
     const incidentType=selected.rows[0].incident_type;
-    const hasCommandRecord=async(eventType,recipientRole=null)=>{
+    const hasCommandRecord=async(eventType,recipientRole=null,notAfter=null)=>{
       const result=await db(
-        'SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type=$4 AND ($5::text IS NULL OR recipient_role=$5) ORDER BY occurred_at DESC LIMIT 1',
-        [req.user.org_id,current.journey.id,req.params.incidentId,eventType,recipientRole],
+        'SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type=$4 AND ($5::text IS NULL OR recipient_role=$5) AND ($6::timestamptz IS NULL OR occurred_at<=$6::timestamptz) ORDER BY occurred_at DESC LIMIT 1',
+        [req.user.org_id,current.journey.id,req.params.incidentId,eventType,recipientRole,notAfter],
       );
       return result.rows.length>0;
     };
-    const hasContactAttempt=async(role)=>{
+    const hasNotification=async(role,notAfter=null)=>{
       const result=await db(
-        "SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type IN ('NOTIFICATION_SENT','CONTACT_UNREACHABLE') AND recipient_role=$4 ORDER BY occurred_at DESC LIMIT 1",
-        [req.user.org_id,current.journey.id,req.params.incidentId,role],
-      );
-      return result.rows.length>0;
-    };
-    const hasNotification=async(role)=>{
-      const result=await db(
-        "SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='NOTIFICATION_SENT' AND recipient_role=$4 ORDER BY occurred_at DESC LIMIT 1",
-        [req.user.org_id,current.journey.id,req.params.incidentId,role],
+        "SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='NOTIFICATION_SENT' AND recipient_role=$4 AND ($5::timestamptz IS NULL OR occurred_at<=$5::timestamptz) ORDER BY occurred_at DESC LIMIT 1",
+        [req.user.org_id,current.journey.id,req.params.incidentId,role,notAfter],
       );
       return result.rows.length>0;
     };
@@ -758,14 +756,14 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
         return {error:'breakdown_soc_notification_required_before_decision'};
     }
     if(incidentType==='road_traffic_collision'&&body.event_type==='NOTIFICATION_SENT') {
-      if(body.recipient_role==='CLIENT_SECURITY_POC'&&!await hasNotification('SOC'))return {error:'soc_notification_required'};
-      if(body.recipient_role==='DUTY_MANAGER'&&!await hasNotification('CLIENT_SECURITY_POC'))return {error:'client_security_notification_required'};
+      if(body.recipient_role==='CLIENT_SECURITY_POC'&&!await hasNotification('SOC',body.occurred_at))return {error:'soc_notification_required'};
+      if(body.recipient_role==='DUTY_MANAGER'&&!await hasNotification('CLIENT_SECURITY_POC',body.occurred_at))return {error:'client_security_notification_required'};
     }
-    if(incidentType==='medical_assistance'&&body.event_type==='MEDICAL_DESTINATION_CONFIRMED'&&!await hasContactAttempt('SOC_MANAGER'))
+    if(incidentType==='medical_assistance'&&body.event_type==='MEDICAL_DESTINATION_CONFIRMED'&&!await hasNotification('SOC_MANAGER',body.occurred_at))
       return {error:'soc_manager_notification_required'};
-    if(incidentType==='medical_assistance'&&body.event_type==='EVACUATION_ACTIVATED'&&!await hasCommandRecord('MEDICAL_DESTINATION_CONFIRMED'))
+    if(incidentType==='medical_assistance'&&body.event_type==='EVACUATION_ACTIVATED'&&!await hasCommandRecord('MEDICAL_DESTINATION_CONFIRMED',null,body.occurred_at))
       return {error:'medical_destination_confirmation_required'};
-    if(incidentType==='medical_assistance'&&body.event_type==='EVACUATION_COMPLETED'&&!await hasCommandRecord('EVACUATION_ACTIVATED'))
+    if(incidentType==='medical_assistance'&&body.event_type==='EVACUATION_COMPLETED'&&!await hasCommandRecord('EVACUATION_ACTIVATED',null,body.occurred_at))
       return {error:'evacuation_activation_required'};
     let recipientRole=body.recipient_role,recipientReference=body.recipient_reference,contactMethod=body.contact_method;
     if(body.event_type==='ACKNOWLEDGEMENT_RECEIVED') {
@@ -808,4 +806,4 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
 }));
 
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,eventTimeNotFuture,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
