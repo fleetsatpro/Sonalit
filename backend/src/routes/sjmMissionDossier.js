@@ -6,7 +6,7 @@ const { asyncHandler } = require('../middleware/error');
 
 const router = express.Router({ mergeParams: true });
 const MANAGERS = new Set(['admin','dispatcher']);
-const DUTY_ROLES = new Set(['driver','backup_driver','cpo','meet_greet','security_escort','dispatcher']);
+const DUTY_ROLES = new Set(['driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher']);
 const VEHICLE_INSPECTION_ROLES = new Set(['driver','backup_driver','cpo','dispatcher']);
 const THREAT_LEVELS = new Set(['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL']);
 const RISK_CATEGORIES = new Set(['armed_conflict','crime','security_force_activity','ethnic_or_community_violence','political_or_civil_unrest','road_security','medical_or_health','natural_or_environmental','aviation','regulatory_or_checkpoint','communications','other']);
