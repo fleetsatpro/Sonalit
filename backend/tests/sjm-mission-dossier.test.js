@@ -36,7 +36,14 @@ function validDossier(overrides={}) {
       }],
     },
     key_locations:[{kind:'hospital',name:'Verified medical facility',address:'Address independently confirmed',phone:'+254700000000',verification_source:'Direct verification',verified_at:now.toISOString()}],
-    emergency_contacts:[{role:'Operations desk',name:'Duty officer',phone:'+254700000001',email:'desk@example.test',verified_at:now.toISOString()}],
+    emergency_contacts:[{role:'SOC',name:'Duty officer',phone:'+254700000001',email:'desk@example.test',verified_at:now.toISOString()}],
+    medical_evacuation_plan:{
+      primary_provider:{name:'Primary Medical Provider',location:'Verified primary facility',phone:'+254700000010',email:'primary@example.test',verification_source:'Direct provider confirmation',verified_at:now.toISOString(),coverage_notes:'Emergency response availability confirmed.'},
+      alternative_provider:{name:'Alternative Medical Provider',location:'Verified alternative facility',phone:'+254700000011',email:'alternate@example.test',verification_source:'Direct provider confirmation',verified_at:now.toISOString(),coverage_notes:'Alternative receiving facility confirmed.'},
+      air_ambulance_provider:{name:'Air Ambulance Service',location:'Regional dispatch base',phone:'+254700000012',email:'air@example.test',verification_source:'Provider operations desk confirmed',verified_at:now.toISOString(),coverage_notes:'Activation process and coverage confirmed.'},
+      nearest_evacuation_point:{name:'Nearest Suitable Medical Facility',kind:'MEDICAL_FACILITY',location:'Verified location and access route',verification_source:'Direct facility and local access verification',verified_at:now.toISOString(),phone:'+254700000010'},
+      response_notes:'Notify the SOC Manager, confirm the nearest suitable receiving facility or airstrip, and maintain regular SITREPs with the SOC.',
+    },
     communications_plan:{primary_method:'Sonalit Ops Comms',itinerary_update_time:'18:00',daily_report_time:'20:00'},
     future_intentions:'Review the next movement plan at the daily briefing.',
     ...overrides,
@@ -68,6 +75,24 @@ describe('SJM mission dossier validation',()=>{
       'At least one dated threat-assessment source',
       'A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment',
     ]));
+  });
+
+  test('requires verified primary, alternative, air-ambulance and nearest evacuation arrangements plus SOC escalation',()=>{
+    const valid=validDossier();
+    expect(validateDossier(valid).missing).toEqual([]);
+    const noMedical=validDossier({medical_evacuation_plan:{}});
+    expect(validateDossier(noMedical).missing).toContain(
+      'Verified primary and alternative medical providers, air-ambulance provider, nearest suitable facility or airstrip, and casualty coordination notes',
+    );
+    const unverified=validDossier({medical_evacuation_plan:{
+      ...valid.medical_evacuation_plan,
+      primary_provider:{...valid.medical_evacuation_plan.primary_provider,verified_at:''},
+    }});
+    expect(validateDossier(unverified).missing).toContain(
+      'Verified primary and alternative medical providers, air-ambulance provider, nearest suitable facility or airstrip, and casualty coordination notes',
+    );
+    const noSoc=validDossier({emergency_contacts:[{role:'Operations',name:'Duty officer',phone:'+254700000001',verified_at:new Date().toISOString()}]});
+    expect(validateDossier(noSoc).missing).toContain('A verified SOC escalation contact');
   });
 
   test('requires every material risk to be source-linked, owned and treated',()=>{
