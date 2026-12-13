@@ -88,12 +88,13 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain("vehicle_count: ['+', ['case', ['==', ['get', 'kind'], 'vehicle'], 1, 0]]");
     expect(source).toContain("kind: item.kind");
     expect(source).toContain("const markerOpacity = '1'");
-    expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9]");
+    expect(source).toContain("'circle-opacity': 0.98");
   });
 
   it('uses distinct map glyphs for vehicles and Guardians with collision-managed device identities', () => {
     expect(source).toContain('function createGpsMapGlyphImage(kind:');
-    expect(source).toContain("id: 'lf-operational-device-glyphs'");
+    expect(source).toContain("const glyphLayer = 'lf-operational-device-glyphs'");
+    expect(source).toContain('id: glyphLayer');
     expect(source).toContain("id: 'lf-operational-device-labels'");
     expect(source).toContain("'text-field': ['get', 'label']");
     expect(source).toContain("'text-font': ['Noto Sans Regular']");
@@ -117,7 +118,7 @@ describe('GEV 2D basemap contract', () => {
     expect(source).toContain('selectDetailedGpsMarkerCandidates(positioned, selectedId, 72)');
     expect(source).toContain("map.getLayoutProperty(pointLayer, 'visibility') !== 'visible'");
     expect(source).toContain("map.setLayoutProperty(pointLayer, 'visibility', 'visible')");
-    expect(source).toContain("'circle-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.98, 16, 0.9]");
+    expect(source).toContain("'circle-opacity': 0.98");
   });
 
   it('limits marker density work to completed zoom gestures and batches GeoJSON updates', () => {
