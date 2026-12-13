@@ -4,9 +4,10 @@ import AppShell from './components/layout/AppShell.js';
 import GlobalPanicAlarm from './components/layout/GlobalPanicAlarm.js';
 import { RootErrorComponent } from './components/ErrorBoundary.js';
 import { useCDSStore } from './pages/cds/store.js';
+import { isIntelligenceAdminRole } from './lib/navigation.js';
 const rootRoute=createRootRoute({component:Outlet,errorComponent:RootErrorComponent});
 const authCheck=()=>{if(!getAccessToken()&&!useAuthStore.getState().user)throw redirect({to:'/login',search:{redirect:window.location.pathname+window.location.search}})};
-const intelligenceAdminCheck=()=>{authCheck();const role=useAuthStore.getState().user?.role;if(!['admin','super_admin'].includes(String(role||'')))throw redirect({to:'/home'})};
+const intelligenceAdminCheck=()=>{authCheck();const role=useAuthStore.getState().user?.role;if(!isIntelligenceAdminRole(role))throw redirect({to:'/home'})};
 const authRoute=createRoute({getParentRoute:()=>rootRoute,id:'auth',beforeLoad:authCheck,component:AppShell});
 function FullscreenShell(){return <><GlobalPanicAlarm/><Outlet/></>}
 const authFullscreenRoute=createRoute({getParentRoute:()=>rootRoute,id:'auth-fullscreen',beforeLoad:authCheck,component:FullscreenShell});
@@ -69,8 +70,8 @@ const legacyExecutiveMobilityRoute=createRoute({getParentRoute:()=>authRoute,pat
 const driveReplayRoute=createRoute({getParentRoute:()=>authFullscreenRoute,path:'/drive',component:lazyRouteComponent(()=>import('./pages/DriveReplay.js'))});
 const replayRoute=createRoute({getParentRoute:()=>authRoute,path:'/replay',component:lazyRouteComponent(()=>import('./pages/Replay.js'))});
 const knoxRemoteSessionRoute=createRoute({getParentRoute:()=>authRoute,path:'/guardian/devices/$deviceId/remote',component:lazyRouteComponent(()=>import('./pages/KnoxRemoteSession.js'))});
-const aiDecisionRoute=createRoute({getParentRoute:()=>authRoute,path:'/ai',component:lazyRouteComponent(()=>import('./pages/AIDecision.js'))});
-const aiDecisionsAliasRoute=createRoute({getParentRoute:()=>authRoute,path:'/ai-decisions',component:lazyRouteComponent(()=>import('./pages/AIDecision.js'))});
+const aiDecisionRoute=createRoute({getParentRoute:()=>authRoute,path:'/ai',beforeLoad:()=>{throw redirect({to:'/copilot',replace:true})}});
+const aiDecisionsAliasRoute=createRoute({getParentRoute:()=>authRoute,path:'/ai-decisions',beforeLoad:()=>{throw redirect({to:'/copilot',replace:true})}});
 const copilotRoute=createRoute({getParentRoute:()=>authRoute,path:'/copilot',component:lazyRouteComponent(()=>import('./pages/Copilot.js'))});
 const settingsRoute=createRoute({getParentRoute:()=>authRoute,path:'/settings',component:lazyRouteComponent(()=>import('./pages/Settings.js'))});
 const identitySecurityRoute=createRoute({getParentRoute:()=>authRoute,path:'/identity',component:lazyRouteComponent(()=>import('./pages/IdentitySecurity.js'))});

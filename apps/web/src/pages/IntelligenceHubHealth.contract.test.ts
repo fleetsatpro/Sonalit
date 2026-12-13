@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const shell = read('./IntelligenceCentre.jsx');
 const rail = read('../components/layout/Rail.tsx');
+const navigation = read('../lib/navigation.ts');
 const alerts = read('./IntelligenceAlerts.tsx');
 const newsroom = read('./IntelligenceLiveNews.jsx');
 const command = read('./IntelligenceCommandView.tsx');
@@ -24,14 +25,16 @@ describe('Intel Hub product and evidence-truth contract', () => {
     expect(shell).not.toContain('NavArtwork');
     for (const glyph of ['command', 'analysis', 'incident', 'newsroom', 'collection', 'publications']) expect(shell).toContain("glyph: '" + glyph + "'");
     expect(shell).not.toContain("COLLECTION FABRIC <b>LIVE</b>");
-    expect(rail).toContain("group.items.filter(item => item.path !== '/intelligence'");
+    expect(navigation).toContain("item.path !== '/intelligence' || canOpenIntelligence");
+    expect(rail).toContain('getVisibleNavGroups(user?.role)');
   });
 
   it('restricts the frontend route to administrators', () => {
     expect(router).toContain('const intelligenceAdminCheck=');
     expect(router).toContain('beforeLoad:intelligenceAdminCheck');
-    expect(router).toContain("['admin','super_admin']");
-    expect(rail).toContain("{path:'/intelligence',art:'nav-analytics',label:'Intelligence Centre'}");
+    expect(router).toContain('isIntelligenceAdminRole(role)');
+    expect(navigation).toContain("new Set(['admin', 'super_admin'])");
+    expect(navigation).toContain("path: '/intelligence', art: 'nav-analytics', label: 'Intelligence Centre'");
     expect(rail).not.toContain("label:'Legacy Risk Intel'");
     expect(router).toContain("path:'/risk-intel',beforeLoad:()=>{intelligenceAdminCheck();throw redirect({to:'/intelligence',search:{module:'analysis'},replace:true})}");
     expect(router).not.toContain("import('./pages/RiskIntel.js')");

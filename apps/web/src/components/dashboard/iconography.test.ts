@@ -34,8 +34,9 @@ describe('premium operational iconography', () => {
     expect(cdsRail).toContain("const NAV_ART_SPRITE = '/assets/nav/sonalit-nav-sprite.svg'");
     expect(cdsRail).not.toContain('item.icon');
     expect(cdsRail).not.toContain('>S</div>');
-    expect(launcher).toContain('<NavArtwork name={it.art}');
-    expect(launcher).not.toContain('it.icon');
+    expect(launcher).toContain('<NavArtwork name={item.art}');
+    expect(launcher).toContain('sonalit-app-launcher__art');
+    expect(launcher).not.toContain('item.icon');
     expect(cdsCss).toContain('.cds-nav-art');
     expect(cdsCss).toContain('cds-nav-art-breathe');
     expect(cdsDashboard).toContain("import { NavArtwork } from '../../components/layout/Rail.js'");

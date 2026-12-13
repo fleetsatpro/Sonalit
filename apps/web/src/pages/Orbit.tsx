@@ -4,37 +4,33 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ShieldCheck, Play, MapPin, Activity, Radio, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useDashboardStore, type DashboardOverview } from '../stores/dashboardStore.js';
-import { NAV_GROUPS } from '../components/layout/Rail.js';
+import { useAuthStore } from '../stores/auth.js';
+import { getVisibleNavGroups } from '../lib/navigation.js';
 import { meridianIconSrc } from './meridianIcons.js';
 import { bgRenderers, miniRenderers, appVizRenderers, type BgType, type VizType } from './meridianRenderers.js';
 import '../styles/orbit.css';
 
 interface ChannelCfg {
-  color: string; bgType: BgType; vizType: VizType;
-  statusLabel: string; statusColor: string; statusGlow: string;
+  color: string;
+  bgType: BgType;
+  vizType: VizType;
 }
 
 const CHANNEL_CFG: Record<string, ChannelCfg> = {
-  Command:              { color: '#e8a020', bgType: 'radar',     vizType: 'signalBars',    statusLabel: 'Operational', statusColor: '#2dd4a8', statusGlow: 'rgba(45,212,168,.5)' },
-  Security:             { color: '#ff2d55', bgType: 'shield',    vizType: 'threatArc',     statusLabel: 'Monitoring',  statusColor: '#ff2d55', statusGlow: 'rgba(255,45,85,.5)' },
-  Surveillance:         { color: '#8b6bff', bgType: 'camera',    vizType: 'waveform',      statusLabel: 'Recording',   statusColor: '#2dd4a8', statusGlow: 'rgba(45,212,168,.5)' },
-  Fleet:                { color: '#22d4e6', bgType: 'route',     vizType: 'routeProgress', statusLabel: 'Active',      statusColor: '#2dd4a8', statusGlow: 'rgba(45,212,168,.5)' },
-  'Executive & Reporting': { color: '#2dd4a8', bgType: 'chart', vizType: 'donut',         statusLabel: 'Synced',      statusColor: '#2dd4a8', statusGlow: 'rgba(45,212,168,.5)' },
-  'Container Management':  { color: '#ff7a00', bgType: 'container', vizType: 'fillLevel', statusLabel: 'Tracking',    statusColor: '#2dd4a8', statusGlow: 'rgba(45,212,168,.5)' },
-  'Protective Mobility': {
-    color: '#4cbea0', bgType: 'shield', vizType: 'routeProgress',
-    statusLabel: 'Journey workspace', statusColor: '#4cbea0', statusGlow: 'rgba(76,190,160,.4)',
-  },
-  'Intelligence Centre':    { color: '#7c8cff', bgType: 'radar',     vizType: 'waveform',      statusLabel: 'Intelligence', statusColor: '#2dd4a8', statusGlow: 'rgba(45,212,168,.5)' },
+  Command: { color: 'var(--son-theme-warning)', bgType: 'radar', vizType: 'signalBars' },
+  Security: { color: 'var(--son-theme-danger)', bgType: 'shield', vizType: 'threatArc' },
+  Surveillance: { color: 'var(--son-theme-accent-2)', bgType: 'camera', vizType: 'waveform' },
+  Fleet: { color: 'var(--son-theme-accent)', bgType: 'route', vizType: 'routeProgress' },
+  'Executive & Reporting': { color: 'var(--son-theme-positive)', bgType: 'chart', vizType: 'donut' },
+  'Container Management': { color: 'var(--son-theme-warning)', bgType: 'container', vizType: 'fillLevel' },
+  'Protective Mobility': { color: 'var(--son-theme-accent-2)', bgType: 'shield', vizType: 'routeProgress' },
+  'Intelligence Centre': { color: 'var(--son-theme-accent)', bgType: 'radar', vizType: 'waveform' },
 };
 
 const BOOT_LINES = [
-  { text: 'SONALIT v3.1.0', hl: true },
-  { text: 'Initializing secure channel...' },
-  { text: 'Loading intelligence modules.......... OK' },
-  { text: 'Establishing encrypted uplink......... OK' },
-  { text: 'Threat matrix calibrated.............. OK' },
-  { text: 'All systems nominal — 38 modules online', hl: true },
+  { text: 'SONALIT OPERATIONS WORKSPACE', hl: true },
+  { text: 'Preparing application navigation…' },
+  { text: 'Service, device and intelligence-feed health are reported independently in their workspaces.', hl: true },
 ];
 
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
@@ -63,6 +59,15 @@ function useClock(): string {
 export default function Orbit() {
   const nav = useNavigate();
   const clock = useClock();
+  const role = useAuthStore(s => s.user?.role);
+  const visibleNavGroups = useMemo(() => getVisibleNavGroups(role), [role]);
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (expandedGroup && !visibleNavGroups.some((group) => group.label === expandedGroup)) {
+      setExpandedGroup(null);
+    }
+  }, [expandedGroup, visibleNavGroups]);
   const lastVoiceId = useRef<string | null>(null);
   const voicePollInit = useRef(false);
   const voicePlayerRef = useRef<HTMLAudioElement | null>(null);
@@ -321,44 +326,54 @@ export default function Orbit() {
 
         {/* Channel strips */}
         <main className="m-channels">
-          {NAV_GROUPS.map((group, gi) => {
+          {visibleNavGroups.map((group, gi) => {
             const cfg = CHANNEL_CFG[group.label];
             if (!cfg) return null;
-            const style = { '--ch-color': cfg.color, '--ch-status-color': cfg.statusColor, '--ch-status-glow': cfg.statusGlow, animationDelay: `${gi * 0.08}s` } as React.CSSProperties;
+            const expanded = expandedGroup === group.label;
+            const groupId = `orbit-apps-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+            const style = { '--ch-color': cfg.color, '--ch-accent-color': 'var(--son-theme-accent)', '--ch-accent-glow': 'var(--son-theme-glow)', animationDelay: `${gi * 0.08}s` } as React.CSSProperties;
             const hasAlerts = group.label === 'Security' && (overview?.threat.alerts_open ?? 0) > 0;
             return (
-              <div key={group.label} className="m-strip" style={style}>
-                <canvas className="m-strip-bg" ref={el => { if (el) bgCanvasRefs.current.set(group.label, el); else bgCanvasRefs.current.delete(group.label); }} />
-                {hasAlerts && <div className="m-strip-active-dot" />}
-                <div className="m-strip-head">
-                  <span className="m-strip-pip" />
+              <section key={group.label} className={`m-strip${expanded ? ' active' : ''}`} style={style} aria-label={`${group.label} workspace`}>
+                <canvas className="m-strip-bg" aria-hidden="true" ref={el => { if (el) bgCanvasRefs.current.set(group.label, el); else bgCanvasRefs.current.delete(group.label); }} />
+                {hasAlerts && <div className="m-strip-active-dot" aria-hidden="true" />}
+                <button
+                  type="button"
+                  className="m-strip-head"
+                  aria-expanded={expanded}
+                  aria-controls={groupId}
+                  aria-label={`${group.label} workspace, ${group.items.length} applications`}
+                  onClick={() => setExpandedGroup((current) => current === group.label ? null : group.label)}
+                >
+                  <span className="m-strip-pip" aria-hidden="true" />
                   <span className="m-strip-code">{group.label}</span>
-                  <span className="m-strip-count">{String(group.items.length).padStart(2, '0')}</span>
-                </div>
-                <div className="m-strip-body">
+                  <span className="m-strip-count" aria-hidden="true">{String(group.items.length).padStart(2, '0')}</span>
+                  <span className="m-strip-toggle" aria-hidden="true">{expanded ? '−' : '+'}</span>
+                </button>
+                <div id={groupId} className="m-strip-body" hidden={!expanded}>
                   {group.items.map((item, ii) => (
                     <Link key={item.path} to={item.path} className="m-app">
-                      <span className="m-app-icon">
-                        <img src={meridianIconSrc(item.label, group.label)} alt={item.label} className="m-icon-tile" draggable={false} />
+                      <span className="m-app-icon" aria-hidden="true">
+                        <img src={meridianIconSrc(item.label, group.label)} alt="" className="m-icon-tile" draggable={false} />
                       </span>
                       <span className="m-app-info">
                         <span className="m-app-name">{item.label}</span>
-                        <span className="m-app-status">{cfg.statusLabel}</span>
+                        <span className="m-app-status">Open workspace</span>
                       </span>
-                      <span className="m-app-right">
+                      <span className="m-app-right" aria-hidden="true">
                         <canvas className="m-app-viz" ref={el => { const k = `${group.label}::${ii}`; if (el) appVizRefs.current.set(k, el); else appVizRefs.current.delete(k); }} />
                       </span>
                     </Link>
                   ))}
                 </div>
-                <div className="m-strip-mini-viz">
+                <div className="m-strip-mini-viz" aria-hidden="true">
                   <canvas style={{ width: '100%', height: '100%' }} ref={el => { if (el) miniCanvasRefs.current.set(group.label, el); else miniCanvasRefs.current.delete(group.label); }} />
                 </div>
-                <div className="m-strip-foot">
-                  <span className="m-strip-foot-label">Status</span>
+                <div className="m-strip-foot" aria-hidden="true">
+                  <span className="m-strip-foot-label">Workspace overview</span>
                   <canvas className="m-strip-foot-viz" ref={el => { if (el) footCanvasRefs.current.set(group.label, el); else footCanvasRefs.current.delete(group.label); }} />
                 </div>
-              </div>
+              </section>
             );
           })}
         </main>

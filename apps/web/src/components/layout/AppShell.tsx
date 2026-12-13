@@ -61,7 +61,7 @@ const AppShell = React.memo(function AppShell() {
         }}
         className="d-main-col"
       >
-        <Topbar onMenuOpen={openLauncher} />
+        <Topbar onMenuOpen={openLauncher} menuOpen={launcherOpen} />
         {/* flex:1 to actually claim the remaining height after Topbar;
             minHeight:0 so it can shrink instead of overflowing to content
             size (the classic flex-child sizing trap); overflowY:auto so

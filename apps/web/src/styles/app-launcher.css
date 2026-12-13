@@ -1,0 +1,439 @@
+/* Sonalit application launcher — semantic theme tokens only. */
+dialog.sonalit-app-launcher {
+  box-sizing: border-box;
+  width: min(1220px, calc(100vw - 48px));
+  max-width: 1220px;
+  max-height: min(900px, calc(100dvh - 56px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--son-theme-border);
+  border-radius: 24px;
+  color: var(--son-theme-text);
+  background: var(--son-theme-bg);
+  box-shadow: 0 32px 100px color-mix(in srgb, var(--son-theme-bg) 76%, transparent);
+}
+
+dialog.sonalit-app-launcher[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+dialog.sonalit-app-launcher::backdrop {
+  background: color-mix(in srgb, var(--son-theme-bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.sonalit-app-launcher,
+.sonalit-app-launcher * {
+  box-sizing: border-box;
+}
+
+.sonalit-app-launcher__frame {
+  display: grid;
+  min-height: 0;
+  max-height: inherit;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--son-theme-accent) 9%, transparent), transparent 33%),
+    var(--son-theme-bg);
+}
+
+.sonalit-app-launcher__header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 76px;
+  padding: 14px clamp(18px, 3vw, 34px);
+  border-bottom: 1px solid var(--son-theme-border);
+  background: color-mix(in srgb, var(--son-theme-surface) 88%, transparent);
+}
+
+.sonalit-app-launcher__brand {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--son-theme-accent) 48%, var(--son-theme-border));
+  border-radius: 13px;
+  color: var(--son-theme-accent);
+  background: color-mix(in srgb, var(--son-theme-accent) 11%, var(--son-theme-surface));
+  font-family: var(--font-display, 'Sora', sans-serif);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.sonalit-app-launcher__brand-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sonalit-app-launcher__eyebrow {
+  margin: 0;
+  color: var(--son-theme-accent);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.sonalit-app-launcher__brand-name {
+  color: var(--son-theme-text);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .01em;
+}
+
+.sonalit-app-launcher__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sonalit-app-launcher__home,
+.sonalit-app-launcher__close,
+.sonalit-app-launcher__back {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--son-theme-border);
+  border-radius: 12px;
+  color: var(--son-theme-text);
+  background: var(--son-theme-surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease, transform .16s ease;
+}
+
+.sonalit-app-launcher__home {
+  padding: 0 15px;
+}
+
+.sonalit-app-launcher__close {
+  width: 44px;
+  padding: 0;
+  color: var(--son-theme-muted);
+}
+
+.sonalit-app-launcher__home:hover,
+.sonalit-app-launcher__close:hover,
+.sonalit-app-launcher__back:hover {
+  border-color: color-mix(in srgb, var(--son-theme-accent) 54%, var(--son-theme-border));
+  background: color-mix(in srgb, var(--son-theme-accent) 9%, var(--son-theme-surface));
+}
+
+.sonalit-app-launcher__content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(22px, 3.5vw, 42px);
+  scrollbar-color: var(--son-theme-muted) transparent;
+}
+
+.sonalit-app-launcher__section-heading {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 26px;
+}
+
+.sonalit-app-launcher__section-heading h1,
+.sonalit-app-launcher__section-heading h2 {
+  margin: 0;
+  color: var(--son-theme-text);
+  font-family: var(--font-display, 'Sora', sans-serif);
+  font-size: clamp(24px, 3.2vw, 36px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+}
+
+.sonalit-app-launcher__description {
+  max-width: 660px;
+  margin: 0;
+  color: var(--son-theme-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.sonalit-app-launcher__back {
+  justify-content: flex-start;
+  padding: 0 13px;
+  margin-bottom: 10px;
+  color: var(--son-theme-muted);
+}
+
+.sonalit-app-launcher__group-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+}
+
+.sonalit-app-launcher__group {
+  display: flex;
+  min-width: 0;
+  min-height: 164px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 19px;
+  border: 1px solid var(--son-theme-border);
+  border-radius: 17px;
+  color: var(--son-theme-text);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--son-theme-surface-2) 88%, transparent), var(--son-theme-surface));
+  text-align: left;
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+
+.sonalit-app-launcher__group:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--son-theme-accent) 58%, var(--son-theme-border));
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--son-theme-bg) 42%, transparent);
+}
+
+.sonalit-app-launcher__group-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sonalit-app-launcher__group-icon {
+  display: grid;
+  width: 50px;
+  height: 50px;
+  flex: 0 0 50px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--son-theme-accent) 28%, var(--son-theme-border));
+  border-radius: 15px;
+  color: var(--son-theme-accent);
+  background: color-mix(in srgb, var(--son-theme-accent) 10%, var(--son-theme-surface));
+}
+
+.sonalit-app-launcher__group-count {
+  color: var(--son-theme-muted);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+}
+
+.sonalit-app-launcher__group-name {
+  color: var(--son-theme-text);
+  font-family: var(--font-display, 'Sora', sans-serif);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.sonalit-app-launcher__group-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--son-theme-border);
+  color: var(--son-theme-muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.sonalit-app-launcher__group-foot span:last-child {
+  color: var(--son-theme-accent);
+  font-size: 18px;
+}
+
+.sonalit-app-launcher__app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 10px;
+}
+
+.sonalit-app-launcher__app {
+  display: flex;
+  min-width: 0;
+  min-height: 82px;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 14px;
+  border: 1px solid var(--son-theme-border);
+  border-radius: 14px;
+  color: var(--son-theme-text);
+  background: var(--son-theme-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease, transform .16s ease;
+}
+
+.sonalit-app-launcher__app:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--son-theme-accent) 54%, var(--son-theme-border));
+  background: color-mix(in srgb, var(--son-theme-accent) 6%, var(--son-theme-surface));
+}
+
+.sonalit-app-launcher__app-art {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--son-theme-accent) 22%, var(--son-theme-border));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--son-theme-accent) 8%, var(--son-theme-surface-2));
+}
+
+.sonalit-app-launcher__art {
+  width: 34px;
+  height: 34px;
+  overflow: visible;
+}
+
+.sonalit-app-launcher__app-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
+}
+
+.sonalit-app-launcher__app-name {
+  overflow: hidden;
+  color: var(--son-theme-text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+
+.sonalit-app-launcher__app-meta {
+  color: var(--son-theme-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.sonalit-app-launcher__app-arrow {
+  flex: 0 0 auto;
+  color: var(--son-theme-accent);
+  font-size: 17px;
+}
+
+.sonalit-app-launcher__footer {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px clamp(18px, 3vw, 34px);
+  border-top: 1px solid var(--son-theme-border);
+  color: var(--son-theme-muted);
+  background: var(--son-theme-surface);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sonalit-app-launcher__footer-mark {
+  flex: 0 0 auto;
+  color: var(--son-theme-accent);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .15em;
+}
+
+.sonalit-app-launcher button:focus-visible,
+.sonalit-app-launcher h1:focus-visible,
+.sonalit-app-launcher h2:focus-visible {
+  outline: 3px solid var(--son-theme-accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  dialog.sonalit-app-launcher {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .sonalit-app-launcher__frame {
+    height: 100%;
+    max-height: none;
+  }
+
+  .sonalit-app-launcher__content {
+    padding: 22px 18px;
+  }
+
+  .sonalit-app-launcher__group-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .sonalit-app-launcher__group {
+    min-height: 145px;
+    padding: 14px;
+  }
+
+  .sonalit-app-launcher__group-name {
+    font-size: 15px;
+  }
+
+  .sonalit-app-launcher__footer-mark {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .sonalit-app-launcher__header {
+    min-height: 68px;
+    padding-inline: 14px;
+  }
+
+  .sonalit-app-launcher__brand {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+
+  .sonalit-app-launcher__home {
+    padding-inline: 11px;
+  }
+
+  .sonalit-app-launcher__group-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sonalit-app-launcher__group {
+    min-height: 118px;
+  }
+
+  .sonalit-app-launcher__footer {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sonalit-app-launcher *,
+  .sonalit-app-launcher *::before,
+  .sonalit-app-launcher *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

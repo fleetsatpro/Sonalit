@@ -132,6 +132,27 @@
   --d-t1: #eaf2ff; --d-t2: #7c8aae; --d-t3: #3e4a6b; --d-t4: #1a2338;
 }
 
+/*
+ * Canonical semantic theme contract.
+ *
+ * The six theme palettes retain their established --d-* visualization tokens
+ * for existing feature surfaces. These aliases make --son-theme-* the single
+ * semantic API for new/shared components and align both systems to the same
+ * active palette. Feature-specific status colours remain semantic and are not
+ * remapped here.
+ */
+:root[data-theme] {
+  --son-theme-bg: var(--d-void);
+  --son-theme-surface: var(--d-carbon);
+  --son-theme-surface-2: var(--d-well);
+  --son-theme-border: var(--d-rim2);
+  --son-theme-text: var(--d-t1);
+  --son-theme-muted: var(--d-t2);
+  --son-theme-accent: var(--d-sig);
+  --son-theme-accent-2: var(--d-orange);
+  --son-theme-glow: var(--d-sglow);
+}
+
 /* Common application chrome follows the selected palette without rewriting
    individual feature semantics. Tailwind-heavy legacy surfaces are included
    only where their literal colors are presentation tokens. */
