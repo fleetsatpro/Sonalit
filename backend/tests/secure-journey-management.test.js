@@ -339,7 +339,7 @@ describe('SJM validation and evidence boundaries', () => {
     expect(removeChannelHistory).not.toHaveBeenCalled();
   });
 
-  test('keeps daily report generation tenant-allowlisted and respects client-local time', () => {
+  test('keeps daily report generation tenant-allowlisted and respects task-specific mission-local deadlines', () => {
     const org='12345678-1234-4234-8234-123456789abc';
     expect(configuredOrgIds('')).toEqual([]);
     expect(configuredOrgIds(' '+org.toUpperCase()+', '+org+' ')).toEqual([org]);
@@ -348,6 +348,9 @@ describe('SJM validation and evidence boundaries', () => {
     expect(dailyReportSchedulerAvailable(org)).toBe(configuredOrgIds().includes(org));
     expect(shouldGenerateForToday(new Date('2026-10-27T14:59:00Z'),'18:00','Africa/Nairobi')).toBe(false);
     expect(shouldGenerateForToday(new Date('2026-10-27T15:00:00Z'),'18:00','Africa/Nairobi')).toBe(true);
+    expect(shouldGenerateForToday(new Date('2026-10-27T16:59:00Z'),'20:00','Africa/Nairobi')).toBe(false);
+    expect(shouldGenerateForToday(new Date('2026-10-27T17:00:00Z'),'20:00','Africa/Nairobi')).toBe(true);
+    expect(shouldGenerateForToday(new Date('2026-10-27T17:00:00Z'),'25:00','Africa/Nairobi')).toBe(false);
     expect(shouldGenerateForToday(new Date('2026-10-27T15:00:00Z'),'18:00','Mars/Nowhere')).toBe(false);
   });
 
