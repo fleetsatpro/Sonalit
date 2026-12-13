@@ -651,11 +651,26 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
     if(!current)return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
     if(!operationalRole(current.roles)&&!manager(req.user))return {error:'duty_role_required'};
-    const selected=await db('SELECT id,status FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',[req.params.incidentId,req.user.org_id,current.journey.id]);
+    const selected=await db('SELECT id,status,incident_type FROM sjm_operational_incidents WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',[req.params.incidentId,req.user.org_id,current.journey.id]);
     const incident=selected.rows[0];
     if(!incident)return {error:'incident_not_found'};
     const status=requestedStatus||incident.status;
     if(incident.status==='CLOSED')return {error:'incident_closed'};
+    if(status==='RESOLVED'&&incident.incident_type==='vehicle_breakdown') {
+      const decision=await db("SELECT id,occurred_at FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='DECISION_RECORDED' AND decision_owner_role='TEAM_LEADER' ORDER BY occurred_at DESC LIMIT 1",
+        [req.user.org_id,current.journey.id,incident.id]);
+      if(!decision.rows.length)return {error:'team_leader_decision_required'};
+      const notification=await db("SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='NOTIFICATION_SENT' AND recipient_role='SOC' AND occurred_at>=$4 ORDER BY occurred_at DESC LIMIT 1",
+        [req.user.org_id,current.journey.id,incident.id,decision.rows[0].occurred_at]);
+      if(!notification.rows.length)return {error:'soc_decision_notification_required'};
+    }
+    if(status==='RESOLVED'&&incident.incident_type==='road_traffic_collision') {
+      for(const role of ['SOC','CLIENT_SECURITY_POC','DUTY_MANAGER']) {
+        const notification=await db("SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='NOTIFICATION_SENT' AND recipient_role=$4 LIMIT 1",
+          [req.user.org_id,current.journey.id,incident.id,role]);
+        if(!notification.rows.length)return {error:'collision_escalation_incomplete',missing_role:role};
+      }
+    }
     if(status==='CLOSED'&&!manager(req.user))return {error:'incident_manager_close_required'};
     if(status==='RESOLVED'&&!['RESOLUTION','STATUS_CHANGE'].includes(updateType))return {error:'resolution_update_type_required'};
     const saved=await db(
@@ -674,6 +689,9 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
   if(outcome?.error==='incident_closed')return inputError(res,'incident_closed','A closed incident cannot receive new updates.',409);
   if(outcome?.error==='incident_manager_close_required')return res.status(403).json({error:'incident_manager_close_required'});
   if(outcome?.error==='resolution_update_type_required')return inputError(res,'resolution_update_type_required','Use a resolution update when setting the status to RESOLVED.',400);
+  if(outcome?.error==='team_leader_decision_required')return inputError(res,'team_leader_decision_required','Record the Team Leader decision before resolving this breakdown incident.',409);
+  if(outcome?.error==='soc_decision_notification_required')return inputError(res,'soc_decision_notification_required','Record the SOC notification of the Team Leader decision before resolving this breakdown incident.',409);
+  if(outcome?.error==='collision_escalation_incomplete')return inputError(res,'collision_escalation_incomplete','Record the required notification sequence before resolving this road traffic collision. Missing: '+outcome.missing_role,409);
   res.status(201).json({data:outcome.data});
 }));
 
@@ -707,11 +725,18 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
       );
       return result.rows.length>0;
     };
+    const hasNotification=async(role)=>{
+      const result=await db(
+        "SELECT id FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='NOTIFICATION_SENT' AND recipient_role=$4 ORDER BY occurred_at DESC LIMIT 1",
+        [req.user.org_id,current.journey.id,req.params.incidentId,role],
+      );
+      return result.rows.length>0;
+    };
     if(incidentType==='vehicle_breakdown'&&body.event_type==='DECISION_RECORDED'&&body.decision_owner_role!=='TEAM_LEADER')
       return {error:'team_leader_decision_required'};
     if(incidentType==='road_traffic_collision'&&body.event_type==='NOTIFICATION_SENT') {
-      if(body.recipient_role==='CLIENT_SECURITY_POC'&&!await hasContactAttempt('SOC'))return {error:'soc_notification_required'};
-      if(body.recipient_role==='DUTY_MANAGER'&&!await hasContactAttempt('CLIENT_SECURITY_POC'))return {error:'client_security_notification_required'};
+      if(body.recipient_role==='CLIENT_SECURITY_POC'&&!await hasNotification('SOC'))return {error:'soc_notification_required'};
+      if(body.recipient_role==='DUTY_MANAGER'&&!await hasNotification('CLIENT_SECURITY_POC'))return {error:'client_security_notification_required'};
     }
     if(incidentType==='medical_assistance'&&body.event_type==='MEDICAL_DESTINATION_CONFIRMED'&&!await hasContactAttempt('SOC_MANAGER'))
       return {error:'soc_manager_notification_required'};
