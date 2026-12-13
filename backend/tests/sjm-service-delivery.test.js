@@ -3,7 +3,7 @@
 const {
   __test: {
     validateQuoteDraft, validateFulfilmentEvent, decimalScaled,
-    fulfilmentTransition, lineStatusForEvent, FULFILMENT_EVENTS,
+    fulfilmentTransition, lineStatusForEvent, canReadServiceLine, FULFILMENT_EVENTS,
   },
 } = require('../src/routes/sjmServiceDelivery');
 
@@ -56,6 +56,23 @@ describe('SJM commercial quotation validation', () => {
   test('supports editing a draft without permitting its reference to be renamed', () => {
     const result = validateQuoteDraft(validQuote({ quote_reference: 'RENAMED-QUOTE' }), 'SJM-Q-001');
     expect(result.value.quote_reference).toBe('SJM-Q-001');
+  });
+});
+
+describe('SJM service fulfilment visibility', () => {
+  test('keeps past actors read-only while preserving assigned and management access', () => {
+    const line = {
+      id:'line-1',assignee_user_id:'new-assignee',
+      events:[
+        {actor_id:'dispatcher',assignee_user_id:'old-assignee'},
+        {actor_id:'old-assignee',assignee_user_id:null},
+      ],
+    };
+    expect(canReadServiceLine(true,'dispatcher',line)).toBe(true);
+    expect(canReadServiceLine(false,'new-assignee',line)).toBe(true);
+    expect(canReadServiceLine(false,'old-assignee',line)).toBe(true);
+    expect(canReadServiceLine(false,'unrelated-user',line)).toBe(false);
+    expect(canReadServiceLine(false,'unrelated-user',{id:'line-2',events:[]})).toBe(false);
   });
 });
 

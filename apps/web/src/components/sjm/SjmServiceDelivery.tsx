@@ -16,7 +16,7 @@ type Quote = {
 type FulfilmentEvent = {
   id:string; event_type:string; assignee_user_id?:string|null; assignee_reference?:string|null;
   assignee_role?:string|null; quantity_completed?:string|null; evidence_id?:string|null;
-  note:string; occurred_at:string; created_at:string;
+  note:string; occurred_at:string; created_at:string; actor_id?:string|null;
 };
 type ServiceOrderLine = {
   id:string; line_number:number; service_code:string; description:string; authorised_quantity:string;
@@ -29,7 +29,7 @@ type Personnel = {user_id:string;name:string;duty_role:string};
 type ServiceDeliveryData = {
   journey:{id:string;reference:string;timezone:string};
   quotes:Quote[];service_orders:ServiceOrder[];assigned_personnel:Personnel[];
-  commercial_visibility:string;
+  commercial_visibility:string; current_user_id:string;
 };
 type Props = {journeyId:string;canManage:boolean;canOperate:boolean;readOnly:boolean;timezone:string};
 type Draft = {
@@ -92,6 +92,7 @@ export default function SjmServiceDelivery({journeyId,canManage,canOperate,readO
   const record=dataQ.data?.data;
   const manager=canManage&&!readOnly;
   const operator=canOperate&&!readOnly;
+  const currentUserId=record?.current_user_id||'';
   const saveDraft=useMutation({
     mutationFn:async()=>{
       const payload={...draft,currency_decimal_places:Number(draft.currency_decimal_places)};
@@ -287,9 +288,9 @@ export default function SjmServiceDelivery({journeyId,canManage,canOperate,readO
                 <option value="">Select assigned officer…</option>
                 {personnel.map(person=><option key={person.user_id} value={person.user_id}>{person.name} · {person.duty_role.replaceAll('_',' ')}</option>)}
               </select></label>
-              <button type="button" className="sjm-service-secondary" disabled={!assignees[line.id]||recordEvent.isPending} onClick={()=>recordEvent.mutate({orderId:order.id,lineId:line.id,payload:{event_type:'ASSIGNED',assignee_user_id:assignees[line.id],occurred_at:new Date().toISOString(),note:'Service line assigned to the selected journey participant.'}})}>Assign</button>
+              <button type="button" className="sjm-service-secondary" disabled={!assignees[line.id]||recordEvent.isPending} onClick={()=>recordEvent.mutate({orderId:order.id,lineId:line.id,payload:{event_type:['IN_PROGRESS','PARTIALLY_FULFILLED'].includes(lineState)?'HANDOFF':'ASSIGNED',assignee_user_id:assignees[line.id],occurred_at:new Date().toISOString(),note:['IN_PROGRESS','PARTIALLY_FULFILLED'].includes(lineState)?'Service responsibility handed over to the selected journey participant.':'Service line assigned to the selected journey participant.'}})}>Assign</button>
             </div>}
-            {order.status==='ACTIVE'&&(manager||operator)&&!['FULFILLED','WAIVED','CANCELLED'].includes(lineState)&&<div className="sjm-service-workflow">
+            {order.status==='ACTIVE'&&(manager||(operator&&line.assignee_user_id===currentUserId))&&!['FULFILLED','WAIVED','CANCELLED'].includes(lineState)&&<div className="sjm-service-workflow">
               <div className="sjm-service-form-grid">
                 {['IN_PROGRESS','PARTIALLY_FULFILLED'].includes(lineState)&&<label>Quantity delivered<input inputMode="decimal" value={currentDraft.quantity} onChange={e=>setLineDraft(line.id,'quantity',e.target.value)} placeholder={line.authorised_quantity}/></label>}
                 <label className="sjm-service-wide">Field note<textarea rows={2} value={currentDraft.note} onChange={e=>setLineDraft(line.id,'note',e.target.value)} placeholder="Record the factual service action, location, recipient or variance."/></label>

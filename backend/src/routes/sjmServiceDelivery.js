@@ -126,6 +126,15 @@ function validateFulfilmentEvent(body) {
     assignee_user_id: assigneeId,
   } };
 }
+function canReadServiceLine(manager, userId, line) {
+  if (manager) return true;
+  const actor = String(userId || '');
+  if (!actor) return false;
+  if (String(line.assignee_user_id || '') === actor) return true;
+  return Array.isArray(line.events) && line.events.some(event =>
+    String(event.actor_id || '') === actor || String(event.assignee_user_id || '') === actor
+  );
+}
 function lineStatusForEvent(eventType) {
   switch (eventType) {
     case 'ASSIGNED':
@@ -152,7 +161,7 @@ function fulfilmentTransition(currentStatus, eventType, context = {}) {
   }
   if (eventType === 'HANDOFF') {
     if (!assigned || !['ASSIGNED', 'IN_PROGRESS', 'PARTIALLY_FULFILLED'].includes(state)) return { error: 'handoff_not_permitted' };
-    return { next_status: state === 'ASSIGNED' ? 'ASSIGNED' : 'IN_PROGRESS' };
+    return { next_status: state };
   }
   if (eventType === 'STARTED') {
     if (!assigned || state !== 'ASSIGNED') return { error: 'service_start_requires_assignment' };
@@ -286,11 +295,8 @@ async function serviceOrderRows(db, org, journeyId, manager, userId) {
     ]);
     const events = eventResult.rows;
     const lines = lineResult.rows
-      .filter(line => manager || String(line.assignee_user_id || '') === String(userId))
-      .map(line => ({
-        ...line,
-        events: events.filter(event => event.service_order_line_id === line.id).slice(0, 20),
-      }));
+      .map(line => ({ ...line, events: events.filter(event => event.service_order_line_id === line.id).slice(0, 20) }))
+      .filter(line => canReadServiceLine(manager, userId, line));
     output.push({ ...order, lines });
   }
   return output;
@@ -326,6 +332,7 @@ router.get('/', asyncHandler(async (req, res) => {
       journey: { id: current.journey.id, reference: current.journey.reference, timezone: current.journey.timezone },
       quotes, service_orders: orders, assigned_personnel: personnel.rows,
       commercial_visibility: isManager(req.user) ? 'MANAGEMENT' : 'HIDDEN',
+      current_user_id: req.user.id,
     };
   });
   if (!outcome) return res.status(404).json({ error: 'journey_not_found' });
@@ -414,11 +421,12 @@ router.post('/quotes/:quoteId/issue', asyncHandler(async (req, res) => {
     const current = await journeyAccess(db, req, 'FOR UPDATE');
     if (!current || !isManager(req.user)) return { error: 'journey_not_found' };
     const quote = await db(
-      'SELECT id,status,valid_until_date::text AS valid_until_date FROM sjm_commercial_quotes WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',
+      'SELECT id,status,client_id,quote_reference,valid_until_date::text AS valid_until_date FROM sjm_commercial_quotes WHERE id=$1 AND org_id=$2 AND journey_id=$3 FOR UPDATE',
       [req.params.quoteId, req.user.org_id, current.journey.id],
     );
     if (!quote.rows.length) return { error: 'quote_not_found' };
     if (quote.rows[0].status !== 'DRAFT') return { error: 'quote_not_draft' };
+    if (String(quote.rows[0].client_id) !== String(current.journey.client_id)) return { error: 'journey_client_changed' };
     if (String(quote.rows[0].valid_until_date).slice(0, 10) < nowInTimezone(current.journey.timezone)) {
       return { error: 'quote_expired' };
     }
@@ -427,6 +435,11 @@ router.post('/quotes/:quoteId/issue', asyncHandler(async (req, res) => {
       [req.user.org_id, current.journey.id, req.params.quoteId],
     );
     if (count.rows[0].count < 1) return { error: 'quote_lines_required' };
+    await db(
+      `UPDATE sjm_commercial_quotes SET status='SUPERSEDED'
+        WHERE org_id=$1 AND quote_reference=$2 AND status='ISSUED' AND id<>$3`,
+      [req.user.org_id, quote.rows[0].quote_reference, req.params.quoteId],
+    );
     await db(
       `UPDATE sjm_commercial_quotes SET status='ISSUED',issued_by=$1,issued_at=NOW()
         WHERE id=$2 AND org_id=$3 AND journey_id=$4 AND status='DRAFT'`,
@@ -442,6 +455,7 @@ router.post('/quotes/:quoteId/issue', asyncHandler(async (req, res) => {
   });
   if (outcome?.error === 'quote_not_found') return res.status(404).json({ error: 'quote_not_found' });
   if (outcome?.error === 'quote_not_draft') return inputError(res, outcome.error, 'Only a draft quotation can be issued.', 409);
+  if (outcome?.error === 'journey_client_changed') return inputError(res, outcome.error, 'The journey client changed after this quote was drafted; create a new quotation for the current client.', 409);
   if (outcome?.error === 'quote_expired') return inputError(res, outcome.error, 'The quote validity date has passed in the journey timezone.', 409);
   if (outcome?.error === 'quote_lines_required') return inputError(res, outcome.error, 'A quote needs at least one service line before issue.', 422);
   if (!outcome || outcome.error === 'journey_not_found') return res.status(404).json({ error: 'journey_not_found' });
@@ -472,6 +486,7 @@ router.post('/quotes/:quoteId/accept', asyncHandler(async (req, res) => {
     const quote = quoteResult.rows[0];
     if (!quote) return { error: 'quote_not_found' };
     if (quote.status !== 'ISSUED') return { error: 'quote_not_issued' };
+    if (String(quote.client_id) !== String(current.journey.client_id)) return { error: 'journey_client_changed' };
     const validUntil = quote.valid_until_date instanceof Date
       ? quote.valid_until_date.toISOString().slice(0, 10)
       : String(quote.valid_until_date).slice(0, 10);
@@ -522,6 +537,7 @@ router.post('/quotes/:quoteId/accept', asyncHandler(async (req, res) => {
   });
   if (outcome?.error === 'quote_not_found') return res.status(404).json({ error: 'quote_not_found' });
   if (outcome?.error === 'quote_not_issued') return inputError(res, outcome.error, 'Only an issued quote can be accepted.', 409);
+  if (outcome?.error === 'journey_client_changed') return inputError(res, outcome.error, 'The journey client changed after the quotation was issued; client acceptance cannot authorise a different party.', 409);
   if (outcome?.error === 'quote_expired') return inputError(res, outcome.error, 'The quote validity period has ended.', 409);
   if (outcome?.error === 'invalid_optional_selection') return inputError(res, outcome.error, 'Optional selections must reference optional lines on this quote.', 422);
   if (outcome?.error === 'no_authorised_service_lines') return inputError(res, outcome.error, 'At least one service line must be authorised.', 422);
@@ -753,5 +769,5 @@ router.post('/service-orders/:orderId/close', asyncHandler(async (req, res) => {
 module.exports = router;
 module.exports.__test = {
   validateQuoteDraft, validateFulfilmentEvent, decimalScaled,
-  fulfilmentTransition, lineStatusForEvent, isManager, FIELD_ROLES, FULFILMENT_EVENTS,
+  fulfilmentTransition, lineStatusForEvent, canReadServiceLine, isManager, FIELD_ROLES, FULFILMENT_EVENTS,
 };

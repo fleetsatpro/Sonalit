@@ -60,6 +60,9 @@ CREATE TRIGGER trg_sjm_commercial_quote_client_guard
 BEFORE INSERT ON public.sjm_commercial_quotes
 FOR EACH ROW EXECUTE FUNCTION public.sjm_commercial_quote_client_guard();
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_commercial_quote_one_issued
+  ON public.sjm_commercial_quotes(org_id,quote_reference)
+  WHERE status='ISSUED';
 CREATE INDEX IF NOT EXISTS idx_sjm_commercial_quotes_journey
   ON public.sjm_commercial_quotes(org_id, journey_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_commercial_quote_draft
