@@ -50,20 +50,23 @@ async function runForOrganisation(orgId,now) {
       );
       for(const journey of journeys.rows) {
         const missionComms=journey.mission_dossier?.communications_plan||{};
-        const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'18:00';
+        const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'20:00';
         const missionTimezone=journey.timezone||timezone;
         if(!shouldGenerateForToday(now,reportLocalTime,missionTimezone)){skipped++;continue;}
-        let reportDate,plannedDate,closedDate;
+        let reportDate,plannedDate,taskEndDate,closedDate;
         try {
           reportDate=dateInTimezone(now,missionTimezone);
-          plannedDate=journey.planned_departure_at?dateInTimezone(journey.planned_departure_at,missionTimezone):null;
+          const taskOrder=journey.mission_dossier?.task_order||{};
+          plannedDate=taskOrder.proposed_start_date|| (journey.planned_departure_at?dateInTimezone(journey.planned_departure_at,missionTimezone):null);
+          taskEndDate=taskOrder.probable_end_date||(journey.planned_arrival_at?dateInTimezone(journey.planned_arrival_at,missionTimezone):null);
           closedDate=journey.closed_at?dateInTimezone(journey.closed_at,missionTimezone):null;
         } catch (error) {
           logger.warn({org_id:orgId,journey_id:journey.id,error:error.message},'SJM daily report skipped: invalid mission timezone');
           continue;
         }
         if(journey.status==='closed' && closedDate!==reportDate){skipped++;continue;}
-        if(!journey.started_at && plannedDate && plannedDate>reportDate){skipped++;continue;}
+        if(plannedDate&&plannedDate>reportDate){skipped++;continue;}
+        if(taskEndDate&&taskEndDate<reportDate){skipped++;continue;}
         const snapshot=await reportSnapshot(db,orgId,journey,'daily',reportDate);
         const inserted=await db(
           'INSERT INTO sjm_reports (org_id,journey_id,report_type,report_date,schema_version,data,generated_by,generation_source) '+
