@@ -351,9 +351,9 @@ function toCsv(report) {
     rows.push(['incident',incident.occurred_at||'',incident.incident_ref||'',incident.status||'',{type:incident.incident_type,severity:incident.severity,title:incident.title,location:incident.location_label}]);
     for(const update of incident.updates||[])rows.push(['incident_update',update.created_at||'',incident.incident_ref||'',update.status_after_update||'',{update_type:update.update_type,narrative:update.narrative,current_situation:update.current_situation,actions_recorded:update.actions_recorded,assistance_required:update.assistance_required,next_update_at:update.next_update_at}]);
     for(const event of incident.command_events||[])rows.push(['incident_command_event',event.occurred_at||'',incident.incident_ref||'',event.event_type||'',{
-      recipient_role:event.recipient_role,recipient_reference:event.recipient_reference,contact_method:event.contact_method,
-      decision_owner_role:event.decision_owner_role,decision_owner_reference:event.decision_owner_reference,
-      decision_summary:event.decision_summary,destination_type:event.destination_type,destination_reference:event.destination_reference,note:event.note,
+      recipient_role:event.recipient_role,contact_method:event.contact_method,
+      decision_owner_role:event.decision_owner_role,decision_summary:event.decision_summary,
+      destination_type:event.destination_type,note:event.note,
     }]);
   }
   if(enabled.has('telemetry_snapshot'))for(const d of report.telemetry_snapshot?.devices||[])rows.push(['telemetry',d.observed_at||'',d.device_name||'',d.freshness||'UNAVAILABLE',{lat:d.lat,lng:d.lng,speed_kph:d.speed_kph,accuracy_m:d.accuracy_m,source:d.source,freshness_reason:d.freshness_reason}]);
@@ -673,9 +673,10 @@ function reportTravelDossierSections(report, enabled, type) {
       item.incident_ref+' — '+item.incident_type+' — '+item.severity+' — '+item.status,
       ...(item.updates||[]).map(update=>(update.created_at||'time unavailable')+' '+update.update_type+': '+update.narrative),
       ...(item.command_events||[]).map(event=>(event.occurred_at||'time unavailable')+' '+event.event_type+
-        (event.recipient_role?' · '+event.recipient_role+' · '+(event.recipient_reference||'contact reference unavailable'):'')+
-        (event.decision_owner_role?' · decision owner '+event.decision_owner_role+' '+(event.decision_owner_reference||''):'')+
-        (event.destination_type?' · destination '+event.destination_type+' '+(event.destination_reference||''):'')+
+        (event.recipient_role?' · recipient role '+event.recipient_role:'')+
+        (event.contact_method?' · method '+event.contact_method:'')+
+        (event.decision_owner_role?' · decision owner '+event.decision_owner_role:'')+
+        (event.destination_type?' · destination type '+event.destination_type:'')+
         ': '+event.note),
     ].join('\n')).join('\n\n')||'No open incident records were returned in this reporting snapshot.'});
   }
@@ -806,7 +807,7 @@ async function reportSnapshot(db,org,j,type,date) {
     ),
     db("SELECT revision,approved_at,dossier FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,j.id]),
     db("SELECT i.vehicle_id,v.registration,i.inspection_date::text AS inspection_date,i.result,i.checked_at FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 30",[org,j.id]),
-    db("SELECT i.id,i.incident_ref,i.incident_type,i.severity,i.status,i.title,i.occurred_at,i.location_label,i.created_at,COALESCE((SELECT jsonb_agg(jsonb_build_object('update_type',u.update_type,'narrative',u.narrative,'current_situation',u.current_situation,'actions_recorded',u.actions_recorded,'assistance_required',u.assistance_required,'next_update_at',u.next_update_at,'status_after_update',u.status_after_update,'created_at',u.created_at) ORDER BY u.created_at DESC) FROM (SELECT * FROM sjm_incident_updates WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY created_at DESC LIMIT 20) u),'[]'::jsonb) AS updates,COALESCE((SELECT jsonb_agg(jsonb_build_object('event_type',e.event_type,'recipient_role',e.recipient_role,'recipient_reference',e.recipient_reference,'contact_method',e.contact_method,'decision_owner_role',e.decision_owner_role,'decision_owner_reference',e.decision_owner_reference,'decision_summary',e.decision_summary,'destination_type',e.destination_type,'destination_reference',e.destination_reference,'occurred_at',e.occurred_at,'note',e.note) ORDER BY e.occurred_at DESC) FROM (SELECT * FROM sjm_incident_command_events WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY occurred_at DESC LIMIT 80) e),'[]'::jsonb) AS command_events FROM sjm_operational_incidents i WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.created_at DESC LIMIT 50",[org,j.id]),
+    db("SELECT i.id,i.incident_ref,i.incident_type,i.severity,i.status,i.title,i.occurred_at,i.location_label,i.created_at,COALESCE((SELECT jsonb_agg(jsonb_build_object('update_type',u.update_type,'narrative',u.narrative,'current_situation',u.current_situation,'actions_recorded',u.actions_recorded,'assistance_required',u.assistance_required,'next_update_at',u.next_update_at,'status_after_update',u.status_after_update,'created_at',u.created_at) ORDER BY u.created_at DESC) FROM (SELECT * FROM sjm_incident_updates WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY created_at DESC LIMIT 20) u),'[]'::jsonb) AS updates,COALESCE((SELECT jsonb_agg(jsonb_build_object('event_type',e.event_type,'recipient_role',e.recipient_role,'contact_method',e.contact_method,'decision_owner_role',e.decision_owner_role,'decision_summary',e.decision_summary,'destination_type',e.destination_type,'occurred_at',e.occurred_at,'note',e.note) ORDER BY e.occurred_at DESC) FROM (SELECT * FROM sjm_incident_command_events WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY occurred_at DESC LIMIT 80) e),'[]'::jsonb) AS command_events FROM sjm_operational_incidents i WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.created_at DESC LIMIT 50",[org,j.id]),
     db("SELECT report_date::text AS report_date,revision,day_number,report_reference,task_update,issues,future_intentions,threat_posture,status,approved_by,approved_at FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,j.id,date]),
   ]);
   const itemsByDay=new Map();
