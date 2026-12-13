@@ -316,7 +316,7 @@ function toCsv(report) {
     for(const e of report.change_events||[])rows.push(['change_event',e.created_at||'',e.event_type||'',e.source||'',{summary:e.summary,detail:e.detail}]);
   }
   if(['closeout','final'].includes(report.report_type)&&report.closeout_evidence)rows.push(['closeout_evidence',report.closeout_evidence.closed_at||'',report.closeout_evidence.arrival_verification_source||'arrival source unavailable',report.closeout_evidence.evidence_class||'UNAVAILABLE',report.closeout_evidence]);
-  if(enabled.has('mission_dossier')&&report.mission_dossier) {
+  if(enabled.has('mission_dossier') && report.report_type==='pre_trip_brief' && report.mission_dossier) {
     const dossier=report.mission_dossier,task=dossier.task_order||{},threat=dossier.threat_assessment||{};
     rows.push(['mission_task_order',report.generated_at||'',task.task_number||'','APPROVED',{task_name:task.task_name,agreement_reference:task.agreement_reference,service:task.service,scope:task.scope,deliverables:task.deliverables}]);
     rows.push(['travel_threat_assessment',threat.assessed_at||'',threat.reference||'Threat assessment',threat.level||'UNASSESSED',{review_due_at:threat.review_due_at,summary:threat.summary,concerns:threat.concerns,recommendations:threat.recommendations}]);
@@ -563,7 +563,7 @@ function reportTravelDossierSections(report, enabled, type) {
         'Privacy: document file names, document numbers and file contents are excluded from this report.'].join('\n'),
     });
   }
-  if(enabled.has('mission_dossier')) {
+  if(enabled.has('mission_dossier') && type==='pre_trip_brief') {
     const dossier=report.mission_dossier||{};
     const task=dossier.task_order||{},profile=dossier.mission_profile||{},threat=dossier.threat_assessment||{},comms=dossier.communications_plan||{};
     sections.push({title:'Task order and mission mandate',body:[
@@ -595,6 +595,18 @@ function reportTravelDossierSections(report, enabled, type) {
       'Communications: '+(comms.primary_method||'Not recorded')+'; itinerary update '+(comms.itinerary_update_time||'18:00')+'; daily report '+(comms.daily_report_time||'20:00'),
     ].join('\n')||'No verified key locations or emergency contacts recorded.'});
     if((report.vehicle_inspections||[]).length)sections.push({title:'Vehicle inspection record',body:report.vehicle_inspections.map(item=>(item.registration||'Vehicle')+' — '+item.inspection_date+' — '+item.result+' — checked '+(item.checked_at||'time unavailable')).join('\n')});
+  }
+  if(['daily','sitrep'].includes(type) && enabled.has('mission_dossier') && report.mission_dossier) {
+    const threat=report.mission_dossier.threat_assessment||{};
+    sections.push({title:'Mission risk posture and future intentions',body:[
+      'Threat level: '+(threat.level||'NOT_RECORDED'),
+      'Assessment reference: '+(threat.reference||'Not recorded'),
+      'Last assessed: '+(threat.assessed_at||'Not recorded'),
+      'Review due: '+(threat.review_due_at||'Not recorded'),
+      'Current assessment summary: '+(threat.summary||'No assessment summary recorded'),
+      'Future intentions: '+(report.mission_dossier.future_intentions||'Not recorded'),
+      'Restricted mission contacts and exact key-location details are held in the controlled pre-trip dossier and are not repeated in routine daily/client reporting.',
+    ].join('\\n')});
   }
   if(['daily','sitrep'].includes(type)) {
     const incidents=(report.incidents||[]).filter(item=>item.status!=='CLOSED');
