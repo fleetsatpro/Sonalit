@@ -178,4 +178,82 @@ GRANT SELECT,INSERT ON public.sjm_vehicle_inspections TO sonalit_app;
 GRANT SELECT,INSERT,UPDATE ON public.sjm_operational_incidents TO sonalit_app;
 GRANT SELECT,INSERT ON public.sjm_incident_updates TO sonalit_app;
 
+CREATE TABLE IF NOT EXISTS public.sjm_daily_report_revisions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL,
+  journey_id UUID NOT NULL,
+  report_date DATE NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 999),
+  report_reference TEXT NOT NULL CHECK (length(trim(report_reference)) BETWEEN 3 AND 160),
+  task_update TEXT NOT NULL CHECK (length(trim(task_update)) BETWEEN 10 AND 5000),
+  issues TEXT CHECK (issues IS NULL OR length(issues)<=3000),
+  future_intentions TEXT NOT NULL CHECK (length(trim(future_intentions)) BETWEEN 10 AND 3000),
+  threat_posture TEXT CHECK (threat_posture IS NULL OR length(threat_posture)<=2500),
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','APPROVED','SUPERSEDED')),
+  author_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  approved_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  approved_at TIMESTAMPTZ,
+  UNIQUE (org_id,journey_id,report_date,id),
+  UNIQUE (org_id,journey_id,report_date,revision),
+  UNIQUE (org_id,journey_id,report_reference),
+  FOREIGN KEY (org_id,journey_id) REFERENCES public.sjm_journeys(org_id,id) ON DELETE RESTRICT,
+  CHECK ((status='APPROVED' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) OR status<>'APPROVED')
+);
+CREATE INDEX IF NOT EXISTS idx_sjm_daily_report_latest
+  ON public.sjm_daily_report_revisions(org_id,journey_id,report_date DESC,revision DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_daily_report_one_draft
+  ON public.sjm_daily_report_revisions(org_id,journey_id,report_date) WHERE status='DRAFT';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_daily_report_one_approved
+  ON public.sjm_daily_report_revisions(org_id,journey_id,report_date) WHERE status='APPROVED';
+
+CREATE OR REPLACE FUNCTION public.sjm_daily_report_revision_guard()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+BEGIN
+  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'SJM daily task report revisions are retained as an immutable audit history'; END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.org_id IS DISTINCT FROM OLD.org_id
+     OR NEW.journey_id IS DISTINCT FROM OLD.journey_id OR NEW.report_date IS DISTINCT FROM OLD.report_date
+     OR NEW.revision IS DISTINCT FROM OLD.revision OR NEW.day_number IS DISTINCT FROM OLD.day_number
+     OR NEW.report_reference IS DISTINCT FROM OLD.report_reference OR NEW.task_update IS DISTINCT FROM OLD.task_update
+     OR NEW.issues IS DISTINCT FROM OLD.issues OR NEW.future_intentions IS DISTINCT FROM OLD.future_intentions
+     OR NEW.threat_posture IS DISTINCT FROM OLD.threat_posture OR NEW.author_id IS DISTINCT FROM OLD.author_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'SJM daily task report content and revision identity are immutable';
+  END IF;
+  IF OLD.status='DRAFT' AND NEW.status='APPROVED' THEN
+    IF NEW.approved_by IS NULL OR NEW.approved_at IS NULL THEN
+      RAISE EXCEPTION 'Approving a daily task report requires a supervisor and timestamp';
+    END IF;
+  ELSIF OLD.status='DRAFT' AND NEW.status='SUPERSEDED' THEN
+    IF NEW.approved_by IS NOT NULL OR NEW.approved_at IS NOT NULL THEN
+      RAISE EXCEPTION 'A superseded daily report draft cannot acquire approval metadata';
+    END IF;
+  ELSIF OLD.status='APPROVED' AND NEW.status='SUPERSEDED' THEN
+    IF NEW.approved_by IS DISTINCT FROM OLD.approved_by OR NEW.approved_at IS DISTINCT FROM OLD.approved_at THEN
+      RAISE EXCEPTION 'Superseding an approved daily report must preserve its approval record';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Invalid SJM daily report revision state transition: % -> %',OLD.status,NEW.status;
+  END IF;
+  RETURN NEW;
+END
+$function$;
+DROP TRIGGER IF EXISTS trg_sjm_daily_report_revision_guard ON public.sjm_daily_report_revisions;
+CREATE TRIGGER trg_sjm_daily_report_revision_guard
+BEFORE UPDATE OR DELETE ON public.sjm_daily_report_revisions
+FOR EACH ROW EXECUTE FUNCTION public.sjm_daily_report_revision_guard();
+
+ALTER TABLE public.sjm_daily_report_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sjm_daily_report_revisions FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS sjm_org_isolation ON public.sjm_daily_report_revisions;
+CREATE POLICY sjm_org_isolation ON public.sjm_daily_report_revisions
+  USING (org_id=current_setting('app.current_org_id',true)::uuid)
+  WITH CHECK (org_id=current_setting('app.current_org_id',true)::uuid);
+DROP POLICY IF EXISTS tenant_isolation_hardening ON public.sjm_daily_report_revisions;
+CREATE POLICY tenant_isolation_hardening ON public.sjm_daily_report_revisions AS RESTRICTIVE FOR ALL
+  USING (org_id::text=NULLIF(current_setting('app.current_org_id',true),''))
+  WITH CHECK (org_id::text=NULLIF(current_setting('app.current_org_id',true),''));
+GRANT SELECT,INSERT,UPDATE ON public.sjm_daily_report_revisions TO sonalit_app;
+
 COMMIT;
