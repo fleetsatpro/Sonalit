@@ -7365,6 +7365,76 @@
           }
         }
       }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/": {
+      "get": {
+        "operationId": "get_api_v1_sjm_journeys_id_service_delivery",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/quotes": {
+      "post": {
+        "operationId": "post_api_v1_sjm_journeys_id_service_delivery_quotes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/quotes/{quoteId}": {
+      "patch": {
+        "operationId": "patch_api_v1_sjm_journeys_id_service_delivery_quotes_quoteId",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/quotes/{quoteId}/issue": {
+      "post": {
+        "operationId": "post_api_v1_sjm_journeys_id_service_delivery_quotes_quoteId_issue",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/quotes/{quoteId}/accept": {
+      "post": {
+        "operationId": "post_api_v1_sjm_journeys_id_service_delivery_quotes_quoteId_accept",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/service-orders/{orderId}/lines/{lineId}/events": {
+      "post": {
+        "operationId": "post_api_v1_sjm_journeys_id_service_delivery_service_orders_orderId_lines_lineId_events",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/sjm/journeys/{id}/service-delivery/service-orders/{orderId}/close": {
+      "post": {
+        "operationId": "post_api_v1_sjm_journeys_id_service_delivery_service_orders_orderId_close",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   }
 }

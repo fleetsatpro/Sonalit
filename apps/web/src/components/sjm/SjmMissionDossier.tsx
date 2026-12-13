@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api.js';
+import SjmServiceDelivery from './SjmServiceDelivery';
 import { localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../../lib/sjmJourneyTime.js';
-import { AlertTriangle, CheckCircle2, ClipboardList, FileCheck2, FileText, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardList, FileCheck2, FileText, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
 
 type ThreatLevel = 'NEGLIGIBLE'|'LOW'|'MODERATE'|'SUBSTANTIAL'|'SEVERE'|'CRITICAL';
 type MedicalProvider = {
@@ -94,6 +95,7 @@ const EMPTY_RISK:Dossier['threat_assessment']['risk_register'][number]={
 };
 const LOCATION_TYPES:ReadonlyArray<[string,string]>=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
 const DOSSIER_TABS=[
+  {id:'commercial' as const,label:'Commercial & delivery',Icon:ClipboardCheck},
   {id:'mandate' as const,label:'Task order & brief',Icon:ClipboardList},
   {id:'threat' as const,label:'Risk & locations',Icon:ShieldAlert},
   {id:'readiness' as const,label:'Vehicle readiness',Icon:Truck},
@@ -160,7 +162,7 @@ function DossierStatus({value}:{value:string}) {
 export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt,canManage,canOperate,readOnly}:Props) {
   const qc=useQueryClient();
   const base='/sjm/journeys/'+journeyId+'/mission-dossier';
-  const [tab,setTab]=useState<'mandate'|'threat'|'readiness'|'incidents'|'daily-report'>('mandate');
+  const [tab,setTab]=useState<'mandate'|'threat'|'readiness'|'incidents'|'daily-report'|'commercial'>('mandate');
   const [dossier,setDossier]=useState<Dossier>(EMPTY);
   const [inspectionDate,setInspectionDate]=useState(()=>localDateValue(plannedDepartureAt,timezone));
   const [inspectionVehicle,setInspectionVehicle]=useState('');
@@ -303,6 +305,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     <nav className="sjm-dossier-tabs" aria-label="Mission dossier sections">
       {DOSSIER_TABS.map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'is-active':''} onClick={()=>setTab(id)}><Icon size={15}/>{label}</button>)}
     </nav>
+    {tab==='commercial'&&<SjmServiceDelivery journeyId={journeyId} canManage={canManage} canOperate={canOperate} readOnly={readOnly} timezone={timezone}/>}
     {tab==='mandate'&&<div className="sjm-dossier-content">
       <Section eyebrow="01 / AUTHORISED SERVICE SCOPE" title="Task order" description="Record the client-authorised assignment and its reporting obligations. This record supplements, rather than replaces, the signed source order." icon={<ClipboardList size={17}/>}>
         <Field label="Task order number"><input className={inputClass} value={dossier.task_order.task_number} onChange={e=>patchTask('task_number',e.target.value)} disabled={!canManage||readOnly}/></Field>

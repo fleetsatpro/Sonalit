@@ -889,6 +889,7 @@ router.use((req,res,next)=>{if(!req.user?.org_id||!req.db||!req.dbTx)return res.
 router.use('/journeys/:id/evidence',require('./sjmEvidence'));
 router.use('/journeys/:id/travel-workspace',require('./sjmTravelWorkspace'));
 router.use('/journeys/:id/mission-dossier',require('./sjmMissionDossier'));
+router.use('/journeys/:id/service-delivery',require('./sjmServiceDelivery'));
 
 async function managementSnapshot(db,org,timezone) {
   const clock=await db('SELECT NOW() AS db_now',[]);
