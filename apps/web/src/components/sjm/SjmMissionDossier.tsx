@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api.js';
 import { AlertTriangle, CheckCircle2, ClipboardList, FileCheck2, MapPinned, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck, X } from 'lucide-react';
@@ -45,7 +46,13 @@ const CHECKS = [
   ['tracking_device','Tracking / personal safety device'],['maps_navigation','Maps and navigation'],['food_water','Food and water reserve'],
 ] as const;
 const THREAT_LEVELS:ThreatLevel[]=['NEGLIGIBLE','LOW','MODERATE','SUBSTANTIAL','SEVERE','CRITICAL'];
-const LOCATION_TYPES=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
+const LOCATION_TYPES:ReadonlyArray<[string,string]>=[['airport','Airport'],['lodging','Lodging'],['office','Office / meeting venue'],['hospital','Hospital / medical facility'],['police','Police'],['fire','Fire and rescue'],['embassy','Embassy / consulate'],['assembly_point','Assembly point'],['other','Other']];
+const DOSSIER_TABS=[
+  {id:'mandate' as const,label:'Task order & brief',Icon:ClipboardList},
+  {id:'threat' as const,label:'Threat & locations',Icon:ShieldAlert},
+  {id:'readiness' as const,label:'Vehicle readiness',Icon:Truck},
+  {id:'incidents' as const,label:'Incidents & SITREPs',Icon:AlertTriangle},
+];
 const EMPTY:Dossier={
   task_order:{task_number:'',agreement_reference:'',agreement_date:'',task_name:'',service:'',proposed_start_date:'',probable_end_date:'',estimated_duration_days:'',scope:'',deliverables:[{name:'Itinerary and movement update',recipient:'ROC',due_local_time:'18:00',notes:''},{name:'Daily Task Report',recipient:'ROC',due_local_time:'20:00',notes:''}],client_acceptance:{status:'PENDING',accepted_by:'',position:'',accepted_at:'',reference:''}},
   mission_profile:{client_point_of_contact:'',client_point_of_contact_role:'',client_point_of_contact_email:'',client_point_of_contact_phone:'',support_type:'',attire:'',task_lead_reference:'',command_post:'',mission_area:''},
@@ -54,10 +61,10 @@ const EMPTY:Dossier={
   communications_plan:{primary_method:'Sonalit Ops Comms',channel_reference:'',check_in_interval_minutes:'30',itinerary_update_time:'18:00',daily_report_time:'20:00',escalation_notes:''},
   future_intentions:'',
 };
-function Field({label,children,wide=false,hint}:{label:string;children:React.ReactNode;wide?:boolean;hint?:string}) {
+function Field({label,children,wide=false,hint}:{label:string;children:ReactNode;wide?:boolean;hint?:string}) {
   return <label className={'sjm-dossier-field'+(wide?' sjm-dossier-field--wide':'')}><span>{label}</span>{children}{hint&&<small>{hint}</small>}</label>;
 }
-function Section({eyebrow,title,description,icon,children}:{eyebrow:string;title:string;description:string;icon:React.ReactNode;children:React.ReactNode}) {
+function Section({eyebrow,title,description,icon,children}:{eyebrow:string;title:string;description:string;icon:ReactNode;children:ReactNode}) {
   return <section className="sjm-dossier-section"><header><span className="sjm-dossier-section__icon">{icon}</span><div><small>{eyebrow}</small><h3>{title}</h3><p>{description}</p></div></header><div className="sjm-dossier-grid">{children}</div></section>;
 }
 function LocalDate({value,timezone}:{value?:string|null;timezone:string}) {
@@ -148,12 +155,7 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
       <div><small>Incident records</small><strong>{visibleIncidents.length}</strong></div>
     </div>
     <nav className="sjm-dossier-tabs" aria-label="Mission dossier sections">
-      {[
-        ['mandate','Task order & mission brief',ClipboardList],
-        ['threat','Threat & locations',ShieldAlert],
-        ['readiness','Vehicle readiness',Truck],
-        ['incidents','Incidents & SITREPs',AlertTriangle],
-      ].map(([value,label,Icon]:any)=><button key={value} type="button" aria-pressed={tab===value} className={tab===value?'is-active':''} onClick={()=>setTab(value)}><Icon size={15}/>{label}</button>)}
+      {DOSSIER_TABS.map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} className={tab===id?'is-active':''} onClick={()=>setTab(id)}><Icon size={15}/>{label}</button>)}
     </nav>
     {tab==='mandate'&&<div className="sjm-dossier-content">
       <Section eyebrow="01 / AUTHORISED SERVICE SCOPE" title="Task order" description="Record the client-authorised assignment and its reporting obligations. This record supplements, rather than replaces, the signed source order." icon={<ClipboardList size={17}/>}>
@@ -221,7 +223,12 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
           <Field label="Name"><input className={inputClass} value={location.name} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,name:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
           <Field label="Full address" wide><input className={inputClass} value={location.address} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,address:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
           <Field label="Phone"><input className={inputClass} value={location.phone} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,phone:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
-          <Field label="Verification source"><input className={inputClass} value={location.verification_source} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,verification_source:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field></div>
+          <Field label="Phone"><input className={inputClass} value={location.phone} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,phone:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Latitude"><input className={inputClass} inputMode="decimal" value={location.latitude} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,latitude:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Longitude"><input className={inputClass} inputMode="decimal" value={location.longitude} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,longitude:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Verification source"><input className={inputClass} value={location.verification_source} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,verification_source:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Verified at"><input type="datetime-local" className={inputClass} value={location.verified_at?.slice(0,16)||''} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,verified_at:e.target.value?new Date(e.target.value).toISOString():''}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Location notes" wide><textarea className={inputClass} rows={2} value={location.notes} onChange={e=>setDossier(prev=>({...prev,key_locations:prev.key_locations.map((item,i)=>i===index?{...item,notes:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field></div>
         </div>)}
         <button type="button" className="sjm-dossier-add" onClick={()=>setDossier(prev=>({...prev,key_locations:[...prev.key_locations,{kind:'other',name:'',address:'',phone:'',latitude:'',longitude:'',verification_source:'',verified_at:'',notes:''}]}))} disabled={!canManage||readOnly}><Plus size={14}/> Add key location</button>
         <div className="sjm-dossier-repeat__head"><strong>Emergency and escalation contacts</strong><span>{dossier.emergency_contacts.length} saved</span></div>
@@ -230,6 +237,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
           <Field label="Name"><input className={inputClass} value={contact.name} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,name:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
           <Field label="Phone"><input className={inputClass} value={contact.phone} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,phone:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
           <Field label="Email"><input type="email" className={inputClass} value={contact.email} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,email:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Coverage hours"><input className={inputClass} value={contact.coverage_hours} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,coverage_hours:e.target.value}:item)}))} disabled={!canManage||readOnly}/></Field>
+          <Field label="Verified at"><input type="datetime-local" className={inputClass} value={contact.verified_at?.slice(0,16)||''} onChange={e=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.map((item,i)=>i===index?{...item,verified_at:e.target.value?new Date(e.target.value).toISOString():''}:item)}))} disabled={!canManage||readOnly}/></Field>
           <div className="sjm-dossier-remove"><button type="button" onClick={()=>setDossier(prev=>({...prev,emergency_contacts:prev.emergency_contacts.filter((_,i)=>i!==index)}))} disabled={!canManage||readOnly}>Remove contact</button></div>
         </div>)}
         <button type="button" className="sjm-dossier-add" onClick={()=>setDossier(prev=>({...prev,emergency_contacts:[...prev.emergency_contacts,{role:'',name:'',phone:'',email:'',coverage_hours:'',verified_at:''}]}))} disabled={!canManage||readOnly}><Plus size={14}/> Add emergency contact</button>
