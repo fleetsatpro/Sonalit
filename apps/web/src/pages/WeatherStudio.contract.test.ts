@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const page = readFileSync(new URL('./WeatherStudio.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../styles/weather-studio.css', import.meta.url), 'utf8');
 const router = readFileSync(new URL('../router.tsx', import.meta.url), 'utf8');
-const rail = readFileSync(new URL('../components/layout/Rail.tsx', import.meta.url), 'utf8');
+const navigation = readFileSync(new URL('../lib/navigation.ts', import.meta.url), 'utf8');
 const windField = readFileSync(new URL('../components/weather/WeatherFieldCanvas.tsx', import.meta.url), 'utf8');
 
 describe('Weather Studio evidence and interaction contract', () => {
@@ -75,7 +75,7 @@ describe('Weather Studio evidence and interaction contract', () => {
   it('is routed and discoverable through the app navigation', () => {
     expect(router).toContain("path:'/weather-studio'");
     expect(router).toContain("import('./pages/WeatherStudio.js')");
-    expect(rail).toContain("path:'/weather-studio',art:'nav-weather',label:'Weather Studio'");
+    expect(navigation).toContain("{ path: '/weather-studio', art: 'nav-weather', label: 'Weather Studio' }");
   });
 
   it('renders a bounded, source-derived wind-flow field without faking radar imagery', () => {
