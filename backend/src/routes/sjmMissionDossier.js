@@ -327,6 +327,17 @@ function validateIncidentCommandEvent(body) {
   return {value:output};
 }
 
+function hasPriorSocNotification(events, decisionAt) {
+  const decisionTime = Date.parse(decisionAt || '');
+  if (!Number.isFinite(decisionTime) || !Array.isArray(events)) return false;
+  return events.some(event =>
+    event?.event_type === 'NOTIFICATION_SENT' &&
+    event?.recipient_role === 'SOC' &&
+    Number.isFinite(Date.parse(event.occurred_at || '')) &&
+    Date.parse(event.occurred_at) <= decisionTime
+  );
+}
+
 function validateDailyTaskReport(body) {
   if(!body||typeof body!=='object'||Array.isArray(body))return {error:'invalid_report_body'};
   const reportDate=clean(body.report_date,10);
@@ -734,8 +745,18 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
       );
       return result.rows.length>0;
     };
-    if(incidentType==='vehicle_breakdown'&&body.event_type==='DECISION_RECORDED'&&body.decision_owner_role!=='TEAM_LEADER')
-      return {error:'team_leader_decision_required'};
+    if(incidentType==='vehicle_breakdown'&&body.event_type==='DECISION_RECORDED') {
+      if(body.decision_owner_role!=='TEAM_LEADER')return {error:'team_leader_decision_required'};
+      const socNotifications=await db(
+        "SELECT event_type,recipient_role,occurred_at FROM sjm_incident_command_events WHERE org_id=$1 AND journey_id=$2 AND incident_id=$3 AND event_type='NOTIFICATION_SENT' AND recipient_role='SOC' ORDER BY occurred_at DESC LIMIT 20",
+        [req.user.org_id,current.journey.id,req.params.incidentId],
+      );
+      // The SOP requires immediate SOC notification before the Team Leader
+      // chooses a recovery action. A later/backdated notification cannot satisfy
+      // this prerequisite; the final decision must still be communicated again.
+      if(!hasPriorSocNotification(socNotifications.rows,body.occurred_at))
+        return {error:'breakdown_soc_notification_required_before_decision'};
+    }
     if(incidentType==='road_traffic_collision'&&body.event_type==='NOTIFICATION_SENT') {
       if(body.recipient_role==='CLIENT_SECURITY_POC'&&!await hasNotification('SOC'))return {error:'soc_notification_required'};
       if(body.recipient_role==='DUTY_MANAGER'&&!await hasNotification('CLIENT_SECURITY_POC'))return {error:'client_security_notification_required'};
@@ -777,6 +798,7 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
   if(outcome?.error==='notification_not_found')return inputError(res,'notification_not_found','Acknowledgement must reference a notification previously recorded for this incident.',422);
   if(outcome?.error==='notification_already_acknowledged')return inputError(res,'notification_already_acknowledged','This notification already has a recorded acknowledgement.',409);
   if(outcome?.error==='team_leader_decision_required')return inputError(res,'team_leader_decision_required','For a vehicle breakdown, record the Team Leader as the final decision owner.',422);
+  if(outcome?.error==='breakdown_soc_notification_required_before_decision')return inputError(res,'breakdown_soc_notification_required_before_decision','Notify the SOC and record the notification before the Team Leader records a breakdown recovery decision.',409);
   if(outcome?.error==='soc_notification_required')return inputError(res,'soc_notification_required','Record the SOC notification before recording the client security point-of-contact notification.',409);
   if(outcome?.error==='client_security_notification_required')return inputError(res,'client_security_notification_required','Record the client security point-of-contact notification before the Duty Manager notification.',409);
   if(outcome?.error==='soc_manager_notification_required')return inputError(res,'soc_manager_notification_required','Record the SOC Manager notification before selecting a casualty evacuation destination.',409);
@@ -786,4 +808,4 @@ router.post('/incidents/:incidentId/command-events',asyncHandler(async(req,res)=
 }));
 
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,validateIncidentCommandEvent,hasPriorSocNotification,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
