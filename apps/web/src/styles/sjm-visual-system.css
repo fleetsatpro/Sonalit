@@ -1301,6 +1301,15 @@
 .sjm-console .sjm-dossier-error { border-color:rgba(255,118,103,.3); color:#ffb2a5; }
 .sjm-console .sjm-dossier-success { border-color:rgba(57,255,136,.2); color:#9beac0; }
 .sjm-console .sjm-dossier-footnote { padding:10px 12px; border-top:1px solid rgba(139,169,199,.11); color:#6f8399; font-size:9px; line-height:1.6; }
+.sjm-console .sjm-dossier-command-ledger { display:grid; gap:7px; padding:10px; border:1px solid rgba(99,151,191,.15); border-radius:6px; background:rgba(4,12,20,.42); }
+.sjm-console .sjm-dossier-command-ledger>strong { color:#c5d8e9; font:700 9px 'IBM Plex Mono',monospace; letter-spacing:.11em; text-transform:uppercase; }
+.sjm-console .sjm-dossier-command-ledger>article { display:grid; gap:5px; padding:9px 10px; border:1px solid rgba(139,169,199,.11); border-radius:4px; background:rgba(18,33,47,.48); }
+.sjm-console .sjm-dossier-command-ledger>article>small { color:#88a4bf; font:600 8px 'IBM Plex Mono',monospace; letter-spacing:.035em; }
+.sjm-console .sjm-dossier-command-ledger>article>p { color:#aebfd0; font-size:9px; line-height:1.5; overflow-wrap:anywhere; }
+.sjm-console .sjm-dossier-command-ledger .sjm-dossier-status { justify-self:start; }
+.sjm-console .sjm-dossier-update .sjm-dossier-grid { padding:10px; border:1px solid rgba(139,169,199,.11); border-radius:5px; background:rgba(3,10,17,.28); }
+.sjm-console .sjm-dossier-update .sjm-dossier-grid>button { min-height:34px; padding:0 12px; border:1px solid rgba(83,164,226,.3); border-radius:4px; background:rgba(35,107,166,.16); color:#c8e2f8; font-size:9px; font-weight:700; }
+.sjm-console .sjm-dossier-update .sjm-dossier-grid>button:disabled { opacity:.4; cursor:not-allowed; }
 @media (max-width: 760px) {
   .sjm-console .sjm-dossier-hero { grid-template-columns:1fr; padding:15px; }
   .sjm-console .sjm-dossier-hero__meta { grid-template-columns:1fr; }
