@@ -1033,3 +1033,22 @@ describe('SJM roster-change invalidation contract', () => {
     expect(source).toContain("type:'comms.sjm.roster_changed',channel_id:outcome.channelId,journey_id:j.id");
   });
 });
+
+
+describe('SJM BAO lifecycle and visibility boundaries',()=>{
+  test('BAO can read assigned mission context but cannot exercise management or movement authority',()=>{
+    const mission={
+      principal_reference:'GROUP-A',
+      airport_code:'NBO',terminal:'1A',airline:'KQ',flight_number:'KQ100',
+      flight_status:'delayed',flight_status_note:'Operator-observed status note',
+      meet_greet_instructions:'Coordinate arrival with the designated handler',
+    };
+    const view=journeyForDutyViewer(mission,[],{role:'operator'},['business_assurance_officer']);
+    expect(view.principal_reference).toBe('GROUP-A');
+    expect(view.flight_number).toBe('KQ100');
+    expect(view.meet_greet_instructions).toContain('designated handler');
+    expect(lifecycleAuthorityError({role:'operator'},['business_assurance_officer'],'start')?.error).toBe('driver_authority_required');
+    expect(lifecycleAuthorityError({role:'operator'},['business_assurance_officer'],'pause')?.error).toBe('field_duty_required');
+    expect(lifecycleAuthorityError({role:'operator'},['business_assurance_officer'],'hold')?.error).toBe('dispatcher_authority_required');
+  });
+});
