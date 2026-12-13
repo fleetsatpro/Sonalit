@@ -4,6 +4,7 @@ import { MapPin, ChevronRight, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { subscribe } from '../lib/centrifuge.js';
 import { useAuthStore } from '../stores/auth.js';
+import { isDeviceSeenRecently, isGpsFixFresh, latestTimestamp } from '../lib/gpsFreshness.js';
 
 const C = {
   bg:'#080C14', surf:'#0D1420', panel:'#111827', border:'#1E2D40',
@@ -31,22 +32,23 @@ interface FieldOfficer {
   // above, which nothing in production currently writes to. An officer only
   // appears on the live map once last_lat/last_lng are populated.
   last_lat?: number; last_lng?: number; last_speed?: number; last_seen?: string;
+  last_fix_at?: string; last_checkin_at?: string;
 }
 
-type FixState = 'no_device' | 'no_fix' | 'on_map';
+type FixState = 'no_device' | 'no_fix' | 'gps_stale' | 'device_offline' | 'on_map';
 
-// Every officer should have a linked device, and that device should be the
-// one showing on Live Fleet GPS — three distinct states so "why can't I see
-// them" always has a concrete, visible answer instead of one blank dash:
-//   no_device — field_officers.device_id is null, nothing to sync at all
-//   no_fix    — device linked, but it's never completed a GPS sync
-//   on_map    — linked and reporting; this is what the live map shows
-function officerFix(o: FieldOfficer): { lat?: number | undefined; lng?: number | undefined; at?: string | undefined; state: FixState } {
+// Heartbeat/device activity and GPS freshness are separate facts.
+function officerFix(o: FieldOfficer, now = Date.now()): {
+  lat?: number | undefined; lng?: number | undefined; at?: string | undefined; state: FixState;
+} {
   const lat = o.last_lat ?? o.gps_lat;
   const lng = o.last_lng ?? o.gps_lng;
-  const at = o.last_seen ?? o.last_gps_at ?? o.last_seen_at;
+  const at = o.last_fix_at ?? o.last_gps_at;
+  const lastActivity = latestTimestamp(o.last_seen, o.last_checkin_at);
   if (!o.device_id) return { state: 'no_device' };
+  if (!isDeviceSeenRecently(lastActivity, now)) return { lat, lng, at, state: 'device_offline' };
   if (lat == null || lng == null) return { at, state: 'no_fix' };
+  if (!isGpsFixFresh(at, now)) return { lat, lng, at, state: 'gps_stale' };
   return { lat, lng, at, state: 'on_map' };
 }
 
@@ -307,8 +309,8 @@ export default function FieldOfficers() {
   const [showEnroll, setShowEnroll] = useState(false);
   const [assignOfficer, setAssignOfficer] = useState<FieldOfficer | null>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     const params: Record<string, string> = {};
     if (filters.status) params['status'] = filters.status;
     api.get<{ data?: FieldOfficer[] } | FieldOfficer[]>('/field-officers', { params })
@@ -319,10 +321,32 @@ export default function FieldOfficers() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Re-evaluate device-presence age even when no location event arrives.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) load(true);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
   useEffect(() => {
     if (!user?.org_id) return;
-    return subscribe<{ type?: string; officer_id?: string; label?: string }>(`org#${user.org_id}`, (msg) => {
+    return subscribe<{
+      type?: string; officer_id?: string; label?: string; device_id?: string;
+      lat?: number; lng?: number; speed?: number; timestamp?: string; last_seen_at?: string;
+    }>(`org#${user.org_id}`, (msg) => {
       if (msg.type === 'officer:updated') load();
+      if (msg.type === 'location' && msg.device_id) {
+        const receivedAt = msg.last_seen_at ?? new Date().toISOString();
+        setOfficers(prev => prev.map(o => o.device_id === msg.device_id ? {
+          ...o,
+          ...(msg.lat != null && { last_lat: msg.lat }),
+          ...(msg.lng != null && { last_lng: msg.lng }),
+          ...(msg.speed != null && { last_speed: msg.speed }),
+          last_fix_at: msg.timestamp ?? o.last_fix_at,
+          last_seen: receivedAt,
+        } : o));
+      }
       if (msg.label) setLiveEvents(prev => [{ label: msg.label!, ts: new Date().toISOString() }, ...prev].slice(0, 20));
     });
   }, [user?.org_id, load]);
@@ -421,17 +445,19 @@ export default function FieldOfficers() {
                           <td style={{ padding: '8px 10px' }}><StatusPill status={o.status} /></td>
                           <td style={{ padding: '8px 10px', fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: C.mid }}>{o.assigned_zone || o.zone || '—'}</td>
                           <td style={{ padding: '8px 10px' }}>
-                            {fix.state === 'on_map' && (
+                            {(fix.state === 'on_map' || fix.state === 'gps_stale' || fix.state === 'device_offline') && fix.lat != null && fix.lng != null && (
                               <>
                                 <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 9, color: C.txt }}>{Number(fix.lat).toFixed(4)}, {Number(fix.lng).toFixed(4)}</div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 1 }}>
                                   <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 9, color: C.sub }}>{fmtRel(fix.at)}</span>
-                                  <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 8, fontWeight: 700, color: C.green, letterSpacing: '0.05em' }}>ON MAP</span>
+                                  <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 8, fontWeight: 700, letterSpacing: '0.05em', color: fix.state === 'on_map' ? C.green : fix.state === 'gps_stale' ? C.amber : C.red }}>
+                                    {fix.state === 'on_map' ? 'ON MAP' : fix.state === 'gps_stale' ? 'GPS STALE' : 'DEVICE OFFLINE'}
+                                  </span>
                                 </div>
                               </>
                             )}
                             {fix.state === 'no_fix' && (
-                              <span style={{ color: C.amber, fontSize: 9, fontFamily: 'JetBrains Mono, monospace' }} title="Device is linked but has never completed a GPS sync — won't appear on Live Fleet GPS until it does">NO FIX YET</span>
+                              <span style={{ color: C.amber, fontSize: 9, fontFamily: 'JetBrains Mono, monospace' }} title="Device is connected but has not supplied a valid GPS coordinate yet">NO FIX YET</span>
                             )}
                             {fix.state === 'no_device' && (
                               <span style={{ color: C.red, fontSize: 9, fontFamily: 'JetBrains Mono, monospace', fontWeight: 700 }} title="No Guardian device linked to this officer at all — link one via Assign">NO DEVICE</span>

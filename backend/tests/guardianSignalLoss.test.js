@@ -1,4 +1,9 @@
-const { processSignalLostRule } = require('../src/workers/guardianSignalLoss');
+const {
+  processSignalLostRule,
+  getSignalLostThresholdMinutes,
+  latestDeviceActivityAt,
+  isSignalLostDue,
+} = require('../src/workers/guardianSignalLoss');
 
 const orgId = '00000000-0000-0000-0000-000000000001';
 const device = {
@@ -26,6 +31,29 @@ function makeQuery({ existingAlert = false, recentCommand = false } = {}) {
   return { query, calls };
 }
 
+describe('Signal lost threshold and activity clock', () => {
+  const NOW = Date.parse('2026-12-10T14:00:00.000Z');
+  const ago = minutes => new Date(NOW - minutes * 60000).toISOString();
+
+  test('uses the configured threshold and safely defaults/clamps invalid values', () => {
+    expect(getSignalLostThresholdMinutes(15)).toBe(15);
+    expect(getSignalLostThresholdMinutes(null)).toBe(10);
+    expect(getSignalLostThresholdMinutes(0)).toBe(10);
+    expect(getSignalLostThresholdMinutes(2000)).toBe(1440);
+  });
+
+  test('uses the newest heartbeat, telemetry or GPS activity timestamp', () => {
+    const device = { last_seen: ago(40), telemetry_at: ago(18), last_checkin_at: ago(15) };
+    expect(latestDeviceActivityAt(device)).toBe(ago(15));
+  });
+
+  test('does not declare signal lost before the configured rule threshold', () => {
+    const device = { last_seen: ago(8), last_checkin_at: ago(8) };
+    expect(isSignalLostDue(device, 10, NOW)).toBe(false);
+    expect(isSignalLostDue(device, 5, NOW)).toBe(true);
+  });
+});
+
 describe('Guardian signal-loss action safety', () => {
   test('notify creates an operator alert and never inserts a physical command', async () => {
     const { query, calls } = makeQuery();
@@ -34,6 +62,27 @@ describe('Guardian signal-loss action safety', () => {
 
     expect(result).toMatchObject({ kind: 'alert', alertId: 'alert-new', created: true });
     expect(calls.some(call => /INSERT INTO alerts/i.test(call.sql))).toBe(true);
+    expect(calls.some(call => /INSERT INTO device_commands/i.test(call.sql))).toBe(false);
+  });
+
+  test('notify_admins creates an operator alert and does not issue a device command', async () => {
+    const { query, calls } = makeQuery();
+    const deviceWithActivity = {
+      ...device,
+      last_seen: '2026-12-10T13:20:00.000Z',
+      telemetry_at: '2026-12-10T13:40:00.000Z',
+      last_checkin_at: '2026-12-10T13:45:00.000Z',
+    };
+    const result = await processSignalLostRule({
+      query, orgId, device: deviceWithActivity,
+      rule: { ...rule, action: 'notify_admins', threshold: 15 },
+      logger: { info: jest.fn(), warn: jest.fn() },
+    });
+
+    expect(result).toMatchObject({ kind: 'alert', alertId: 'alert-new', created: true });
+    const insert = calls.find(call => /INSERT INTO alerts/i.test(call.sql));
+    expect(insert.params[3]).toContain('15 minutes');
+    expect(JSON.parse(insert.params[4]).lastSeen).toBe('2026-12-10T13:45:00.000Z');
     expect(calls.some(call => /INSERT INTO device_commands/i.test(call.sql))).toBe(false);
   });
 

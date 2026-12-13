@@ -3,6 +3,8 @@
 const {
   createPublicResearchFetcher,
   isPublicResearchAddress,
+  _resolvePublicAddressesForTests: resolvePublicAddresses,
+  _requestPublicOnceWithFetchForTests: requestPublicOnceWithFetch,
 } = require('../src/utils/publicResearchFetch');
 
 const PUBLIC_V4 = [{ address: '93.184.216.34', family: 4 }];
@@ -120,6 +122,98 @@ describe('public intelligence research fetch boundary', () => {
   });
 });
 
+
+describe('Cloudflare Worker-compatible research transport', () => {
+  test('resolves A and AAAA independently using the Worker-compatible DNS API', async () => {
+    const resolver = {
+      resolve4: jest.fn().mockResolvedValue(['93.184.216.34']),
+      resolve6: jest.fn().mockRejectedValue(Object.assign(new Error('no AAAA data'), { code: 'ENODATA' })),
+      lookup: jest.fn(),
+    };
+
+    await expect(resolvePublicAddresses('publisher.test', resolver)).resolves.toEqual(PUBLIC_V4);
+    expect(resolver.resolve4).toHaveBeenCalledWith('publisher.test');
+    expect(resolver.resolve6).toHaveBeenCalledWith('publisher.test');
+    expect(resolver.lookup).not.toHaveBeenCalled();
+  });
+
+  test('fails closed when either DNS family contains a private or reserved answer', async () => {
+    const resolver = {
+      resolve4: jest.fn().mockResolvedValue(['93.184.216.34']),
+      resolve6: jest.fn().mockResolvedValue(['fc00::1']),
+    };
+
+    await expect(resolvePublicAddresses('poisoned-source.test', resolver))
+      .rejects.toMatchObject({ failureClass: 'invalid_data' });
+    expect(resolver.resolve4).toHaveBeenCalledTimes(1);
+    expect(resolver.resolve6).toHaveBeenCalledTimes(1);
+  });
+
+  test('uses Cloudflare Fetch with manual redirects and revalidates each hostname', async () => {
+    const resolveAddresses = jest.fn(async host => host === 'publisher.test' ? PUBLIC_V4 : PUBLIC_V4_ALT);
+    const fetchImpl = jest.fn(async url => {
+      if (new URL(url).hostname === 'publisher.test') {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://cdn.test/security/report' },
+        });
+      }
+      return new Response('<article>Worker-fetched report</article>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    });
+
+    const fetchPublic = createPublicResearchFetcher({
+      resolveAddresses,
+      fetchImpl,
+      useFetchTransport: true,
+    });
+    const result = await fetchPublic('https://publisher.test/start');
+
+    expect(result.ok).toBe(true);
+    expect(result.url).toBe('https://cdn.test/security/report');
+    await expect(result.text()).resolves.toContain('Worker-fetched report');
+    expect(resolveAddresses.mock.calls.map(call => call[0])).toEqual(['publisher.test', 'cdn.test']);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      1,
+      'https://publisher.test/start',
+      expect.objectContaining({
+        method: 'GET',
+        redirect: 'manual',
+        headers: expect.objectContaining({ 'Accept-Encoding': 'identity' }),
+      }),
+    );
+  });
+
+  test('enforces the response byte ceiling while reading a Worker Fetch stream', async () => {
+    const fetchImpl = jest.fn(async () => new Response(Buffer.alloc(11, 65), { status: 200 }));
+    await expect(requestPublicOnceWithFetch(
+      new URL('https://publisher.test/large'),
+      { timeoutMs: 1000, maxBytes: 10 },
+      fetchImpl,
+    )).rejects.toThrow('exceeds the byte limit');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  test('maps Worker Fetch aborts to a bounded unavailable error', async () => {
+    const fetchImpl = jest.fn((_url, options) => new Promise((_, reject) => {
+      options.signal.addEventListener('abort', () => {
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      }, { once: true });
+    }));
+
+    await expect(requestPublicOnceWithFetch(
+      new URL('https://publisher.test/slow'),
+      { timeoutMs: 10, maxBytes: 1024 },
+      fetchImpl,
+    )).rejects.toMatchObject({
+      message: 'External research request timed out',
+      failureClass: 'unavailable',
+    });
+  });
+});
 
 describe('bounded compressed source responses',()=>{
   const zlib=require('node:zlib');

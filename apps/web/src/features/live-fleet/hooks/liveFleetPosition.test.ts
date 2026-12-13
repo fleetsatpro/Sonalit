@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_DEVICE_HEARTBEAT_GRACE_SECONDS,
   indexLatestGpsPositions,
+  latestDeviceActivityTimestamp,
   isRecentDeviceHeartbeat,
   isValidGpsPosition,
   mergeGpsSnapshotWithRealtime,
@@ -75,10 +77,23 @@ describe('Live Fleet GPS position integrity', () => {
     expect(secondsSinceGpsFix('2026-11-14T06:02:00.000Z', Date.parse('2026-11-14T06:00:00.000Z'))).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it('keeps heartbeat freshness separate from GPS fix age', () => {
+  it('keeps heartbeat freshness separate from GPS fix age and honors the 15-minute Android schedule', () => {
     const now = Date.parse('2026-11-14T06:00:00.000Z');
+    expect(DEFAULT_DEVICE_HEARTBEAT_GRACE_SECONDS).toBe(20 * 60);
     expect(isRecentDeviceHeartbeat('2026-11-14T05:59:00.000Z', now)).toBe(true);
+    expect(isRecentDeviceHeartbeat('2026-11-14T05:45:00.000Z', now)).toBe(true);
+    expect(isRecentDeviceHeartbeat('2026-11-14T05:40:00.000Z', now)).toBe(true);
+    expect(isRecentDeviceHeartbeat('2026-11-14T05:39:59.000Z', now)).toBe(false);
     expect(secondsSinceGpsFix('2026-11-14T05:00:00.000Z', now)).toBe(3600);
-    expect(isRecentDeviceHeartbeat('2026-11-14T05:50:00.000Z', now)).toBe(false);
+  });
+
+  it('uses the newest heartbeat or GPS-fix timestamp when counting device presence', () => {
+    const now = Date.parse('2026-11-14T06:00:00.000Z');
+    const latest = latestDeviceActivityTimestamp(
+      '2026-11-14T05:30:00.000Z',
+      '2026-11-14T05:59:00.000Z',
+    );
+    expect(latest).toBe('2026-11-14T05:59:00.000Z');
+    expect(isRecentDeviceHeartbeat(latest, now)).toBe(true);
   });
 });

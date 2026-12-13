@@ -60,4 +60,57 @@ describe('Guardian Cloudflare tenant/RLS boundary', () => {
     expect(guardian).toContain('module.exports.runDmsMonitorJob = runDmsMonitorJob');
     expect(guardian).toContain('module.exports.runPanicEscalationJob = runPanicEscalationJob');
   });
+
+  test('Guardian location ingestion commits the canonical GPS ledger and marker before realtime publish', () => {
+    const start = guardian.indexOf('async function processLocationBatch(device, points)');
+    const end = guardian.indexOf("\nrouter.post('/location/batch'", start);
+    const batch = guardian.slice(start, end);
+    expect(start).toBeGreaterThan(-1);
+    expect(batch).toContain('const persisted = await withOrg(device.org_id, async (client) =>');
+    expect(batch).toContain('INSERT INTO device_locations');
+    expect(batch).toContain('UPDATE guardian_devices');
+    expect(batch).toContain('await withOrg(device.org_id, async (client) =>');
+    expect(batch).not.toMatch(/\bawait query\s*\(/);
+    expect(batch.indexOf('const persisted = await withOrg')).toBeLessThan(batch.indexOf('publish(\u0060org#'));
+    expect(batch).toContain("publish('device:location'");
+  });
+
+  test('Guardian heartbeat version gate, health writes and command claim share one tenant transaction', () => {
+    const start = guardian.indexOf("router.post('/heartbeat'");
+    const end = guardian.indexOf("router.post('/commands/poll'", start);
+    const heartbeat = guardian.slice(start, end);
+    expect(heartbeat).toContain('withOrg(req.device.org_id, async (client) =>');
+    expect(heartbeat).toContain('const minCode = await getMinApkVersionCode()');
+    expect(heartbeat).toContain('INSERT INTO device_health');
+    expect(heartbeat).toContain('UPDATE guardian_devices');
+    expect(heartbeat).toContain('FOR UPDATE SKIP LOCKED');
+    expect(heartbeat).toContain('INSERT INTO device_command_events');
+    expect(heartbeat).toContain('last_checkin_at = NOW()');
+    expect(heartbeat).toContain('telemetry_at = NOW()');
+    expect(heartbeat).toContain('GUARDIAN_SIGNAL_LOST');
+    expect(heartbeat).toContain('UPDATE alerts');
+    expect(heartbeat).not.toMatch(/\bawait query\s*\(/);
+    expect(heartbeat.indexOf('upgradeRequired: true')).toBeLessThan(heartbeat.indexOf('INSERT INTO device_health'));
+  });
+
+  test('Guardian point location preserves the legacy unscoped realtime fallback after commit', () => {
+    const start = guardian.indexOf("router.post('/location'");
+    const end = guardian.indexOf('// Auto-burst on panic:', start);
+    const location = guardian.slice(start, end);
+    expect(location).toContain('withOrg(req.device.org_id, async (client) =>');
+    expect(location).toContain("publish('device:location'");
+    expect(location.indexOf('const result = await withOrg')).toBeLessThan(location.indexOf('publish('));
+  });
+
+  test('Guardian command polling records delivered events in the same transaction as its atomic claim', () => {
+    const start = guardian.indexOf("router.post('/commands/poll'");
+    const end = guardian.indexOf('function serializeCommandPayload', start);
+    const poll = guardian.slice(start, end);
+    expect(poll).toContain('withOrg(req.device.org_id, async (client) =>');
+    expect(poll).toContain('FOR UPDATE SKIP LOCKED');
+    expect(poll).toContain('INSERT INTO device_command_events');
+    expect(poll).not.toMatch(/\bawait query\s*\(/);
+  });
+
+
 });

@@ -14,7 +14,7 @@ interface SignalResp { devices: SigDevice[]; summary: Record<string, number>; sc
 const OK = { label: 'OK', ring: 'border-white/10', text: 'text-neutral-400', Icon: ShieldCheck };
 const STATE: Record<string, { label: string; ring: string; text: string; Icon: typeof ShieldCheck }> = {
   comms_blackout: { label: 'Comms blackout', ring: 'border-red-500/50', text: 'text-red-400', Icon: WifiOff },
-  gps_frozen: { label: 'GPS jammed', ring: 'border-orange-500/50', text: 'text-orange-400', Icon: SatelliteDish },
+  gps_frozen: { label: 'GPS stale', ring: 'border-orange-500/50', text: 'text-orange-400', Icon: SatelliteDish },
   no_data: { label: 'No data', ring: 'border-white/10', text: 'text-neutral-500', Icon: RadioTower },
   ok: OK,
 };
@@ -39,7 +39,7 @@ export default function SignalHealth() {
   const summary = data?.summary ?? {};
   const chips = [
     { key: 'comms_blackout', label: 'Comms blackout', cls: 'text-red-400' },
-    { key: 'gps_frozen', label: 'GPS jammed', cls: 'text-orange-400' },
+    { key: 'gps_frozen', label: 'GPS stale', cls: 'text-orange-400' },
     { key: 'ok', label: 'Healthy', cls: 'text-emerald-400' },
   ];
 
@@ -49,7 +49,7 @@ export default function SignalHealth() {
         <RadioTower className="text-cyan-400" />
         <div className="flex-1">
           <h1 className="text-xl font-bold text-white">Signal Integrity</h1>
-          <p className="text-sm text-neutral-400">Watches for the pre-hijack signatures — devices gone dark, or heartbeating with the GPS jammed.</p>
+          <p className="text-sm text-neutral-400">Watches for the pre-hijack signatures — devices gone dark, or heartbeating with the GPS stale.</p>
         </div>
         {isFetching && <Loader2 size={16} className="animate-spin text-neutral-500" />}
       </div>
@@ -67,7 +67,7 @@ export default function SignalHealth() {
       {flagged.length === 0 ? (
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] p-10 text-center">
           <ShieldCheck className="mx-auto mb-2 text-emerald-400" />
-          <p className="text-sm text-emerald-300">All devices reporting cleanly — no blackout or jamming signatures.</p>
+          <p className="text-sm text-emerald-300">All devices reporting cleanly — no blackout or stale-GPS signatures.</p>
         </div>
       ) : (
         <ul className="space-y-3">

@@ -4,7 +4,7 @@ import { api } from '../../../lib/api.js'
 import { subscribe } from '../../../lib/centrifuge.js'
 import { useAuthStore } from '../../../stores/auth.js'
 import type { LiveStatus, LiveVehicle, ConvoyGroup, StatusCounts } from '../types/fleet.js'
-import { indexLatestGpsPositions, isRecentDeviceHeartbeat, mergeGpsSnapshotWithRealtime, normalizeGpsPosition, preferNewerGpsPosition, secondsSinceGpsFix, type LiveGpsPosition } from './liveFleetPosition.js'
+import { indexLatestGpsPositions, isRecentDeviceHeartbeat, latestDeviceActivityTimestamp, mergeGpsSnapshotWithRealtime, normalizeGpsPosition, preferNewerGpsPosition, secondsSinceGpsFix, type LiveGpsPosition } from './liveFleetPosition.js'
 
 interface DashVehicle {
   id: string; registration: string; convoy_id: string | null
@@ -219,7 +219,7 @@ export function useLiveFleet() {
         }
         counts.all++
         counts[status]++
-        if (pos && pos.device_id !== v.id && isRecentDeviceHeartbeat(pos.last_seen_at, now)) counts.officers++
+        if (pos && pos.device_id !== v.id && isRecentDeviceHeartbeat(latestDeviceActivityTimestamp(pos.last_seen_at, pos.timestamp), now)) counts.officers++
         if (v.convoy_id) {
           if (!byConvoy.has(v.convoy_id)) byConvoy.set(v.convoy_id, [])
           byConvoy.get(v.convoy_id)!.push(lv)
@@ -265,7 +265,7 @@ export function useLiveFleet() {
         // mean actually reachable right now, not "has a device record with
         // any position ever", or the badge contradicts the OFFLINE label the
         // same officer's own marker shows a few pixels away.
-        if (lv.kind === 'guardian' && isRecentDeviceHeartbeat(pos.last_seen_at ?? pos.timestamp, now)) counts.officers++
+        if (lv.kind === 'guardian' && isRecentDeviceHeartbeat(latestDeviceActivityTimestamp(pos.last_seen_at, pos.timestamp), now)) counts.officers++
         standalone.push(lv)
       }
     }
@@ -307,7 +307,7 @@ export function useLiveFleet() {
         }
         counts.all++
         counts[status]++
-        if (isRecentDeviceHeartbeat(pos.last_seen_at ?? pos.timestamp, now)) counts.officers++
+        if (isRecentDeviceHeartbeat(latestDeviceActivityTimestamp(pos.last_seen_at, pos.timestamp), now)) counts.officers++
         officers.push(lv)
       }
     }

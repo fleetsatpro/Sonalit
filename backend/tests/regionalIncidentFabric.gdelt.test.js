@@ -14,16 +14,31 @@ describe('regional GDELT discovery query',()=>{
   let fetchGdelt;
   let buildGdeltQuery;
   let GDELT_QUERY_MAX_LENGTH;
+  let rotateSources;
+  let RSS_FEEDS;
 
   beforeEach(()=>{
     jest.resetModules();
     fetchMock=jest.fn();
     jest.spyOn(global,'fetch').mockImplementation(fetchMock);
-    ({fetchGdelt,buildGdeltQuery,GDELT_QUERY_MAX_LENGTH}=require('../src/utils/regionalIncidentFabric'));
+    ({fetchGdelt,buildGdeltQuery,GDELT_QUERY_MAX_LENGTH,rotateSources,RSS_FEEDS}=require('../src/utils/regionalIncidentFabric'));
   });
 
   afterEach(()=>{
     jest.restoreAllMocks();
+  });
+
+  test('rotates four interleaved RSS publishers per half-hour and covers the registry in sixteen buckets',()=>{
+    expect(RSS_FEEDS).toHaveLength(64);
+    const batches=Array.from({length:16},(_,bucket)=>rotateSources(RSS_FEEDS,4,bucket));
+    for(const batch of batches){
+      expect(batch).toHaveLength(4);
+      expect(new Set(batch.map(feed=>feed.name)).size).toBe(4);
+    }
+    expect(batches[0].map(feed=>RSS_FEEDS.indexOf(feed))).toEqual([0,16,32,48]);
+    const selectedIndexes=batches.flat().map(feed=>RSS_FEEDS.indexOf(feed));
+    expect(new Set(selectedIndexes).size).toBe(64);
+    expect(selectedIndexes.slice().sort((a,b)=>a-b)).toEqual(Array.from({length:64},(_,index)=>index));
   });
 
   test('query stays short and uses separate, non-nested geography and incident OR groups',()=>{
