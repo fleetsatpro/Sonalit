@@ -32,10 +32,11 @@ type Vehicle = {id:string;registration:string;make?:string|null;model?:string|nu
 type Inspection = {id:string;vehicle_id:string;registration:string;inspection_date:string;result:string;checklist:Record<string,string>;checked_at:string;notes?:string|null};
 type IncidentUpdate = {id:string;update_type:string;narrative:string;current_situation?:string|null;actions_recorded?:string|null;assistance_required?:string|null;next_update_at?:string|null;status_after_update:string;created_at:string};
 type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[]};
+type DailyReportRevision = {id:string;report_date:string;revision:number;day_number:number;report_reference:string;task_update:string;issues?:string|null;future_intentions:string;threat_posture?:string|null;status:string;created_at:string;approved_at?:string|null};
 type DossierResponse = {
   latest?:{id:string;revision:number;status:string;dossier:Dossier;created_at:string;approved_at?:string|null}|null;
   approved?:{id:string;revision:number;status:string;dossier:Dossier;approved_at?:string|null}|null;
-  vehicle_inspections:Inspection[]; incidents:Incident[]; assigned_vehicles:Vehicle[];
+  vehicle_inspections:Inspection[]; incidents:Incident[]; assigned_vehicles:Vehicle[]; daily_report_revisions:DailyReportRevision[];
   mission_dossier_required:boolean; duty_roles:string[];
 };
 type Props = {journeyId:string;timezone:string;plannedDepartureAt?:string|null;canManage:boolean;canOperate:boolean;readOnly:boolean};
@@ -90,7 +91,7 @@ function DossierStatus({value}:{value:string}) {
 export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt,canManage,canOperate,readOnly}:Props) {
   const qc=useQueryClient();
   const base='/sjm/journeys/'+journeyId+'/mission-dossier';
-  const [tab,setTab]=useState<'mandate'|'threat'|'readiness'|'incidents'>('mandate');
+  const [tab,setTab]=useState<'mandate'|'threat'|'readiness'|'incidents'|'daily-report'>('mandate');
   const [dossier,setDossier]=useState<Dossier>(EMPTY);
   const [inspectionDate,setInspectionDate]=useState(()=>localDateValue(plannedDepartureAt,timezone));
   const [inspectionVehicle,setInspectionVehicle]=useState('');
@@ -99,6 +100,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const [incidentDraft,setIncidentDraft]=useState({incident_type:'security_concern',severity:'MODERATE',title:'',occurred_at:localDateTimeInputInTimezone(new Date().toISOString(),timezone),location_label:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:''});
   const [updateTarget,setUpdateTarget]=useState('');
   const [updateDraft,setUpdateDraft]=useState({narrative:'',current_situation:'',actions_recorded:'',assistance_required:'',next_update_at:'',status:'MONITORING'});
+  const [dailyReportDate,setDailyReportDate]=useState(()=>localDateTimeInputInTimezone(new Date().toISOString(),timezone).slice(0,10));
+  const [dailyReportDraft,setDailyReportDraft]=useState({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:''});
   const dataQ=useQuery<{data:DossierResponse}>({queryKey:['sjm-mission-dossier',journeyId],queryFn:async()=>(await api.get(base)).data,enabled:Boolean(journeyId),staleTime:10000});
   const record=dataQ.data?.data;
   useEffect(()=>{
@@ -130,6 +133,10 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     },
     onSuccess:async()=>{setIncidentDraft({...incidentDraft,title:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:''});await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});},
   });
+  const saveDailyReport=useMutation({
+    mutationFn:async()=>(await api.post(base+'/daily-reports',{...dailyReportDraft,report_date:dailyReportDate,day_number:Number(dailyReportDraft.day_number)})).data,
+    onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
+  });
   const addIncidentUpdate=useMutation({
     mutationFn:async()=>{
       const next_update_at=updateDraft.next_update_at?localDateTimeToIsoInTimezone(updateDraft.next_update_at,timezone):null;
@@ -144,7 +151,16 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const patchComms=(key:keyof Dossier['communications_plan'],value:string)=>setDossier(prev=>({...prev,communications_plan:{...prev.communications_plan,[key]:value}}));
   const updateTextList=(key:'concerns'|'recommendations',index:number,value:string)=>patchThreat(key,dossier.threat_assessment[key].map((item,i)=>i===index?value:item));
   const addTextList=(key:'concerns'|'recommendations')=>patchThreat(key,[...dossier.threat_assessment[key],'']);
-  const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error;
+  const activeDailyReport=useMemo(()=>record?.daily_report_revisions?.filter(item=>item.report_date===dailyReportDate).sort((a,b)=>b.revision-a.revision)[0]||null,[record?.daily_report_revisions,dailyReportDate]);
+  const approveDailyReport=useMutation({
+    mutationFn:async()=>(await api.post(base+'/daily-reports/'+activeDailyReport?.id+'/approve')).data,
+    onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
+  });
+  useEffect(()=>{
+    if(activeDailyReport) setDailyReportDraft({day_number:String(activeDailyReport.day_number),task_update:activeDailyReport.task_update,issues:activeDailyReport.issues||'',future_intentions:activeDailyReport.future_intentions,threat_posture:activeDailyReport.threat_posture||''});
+    else setDailyReportDraft({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:''});
+  },[activeDailyReport?.id,dailyReportDate]);
+  const saveError=saveDossier.error||approveDossier.error||saveInspection.error||openIncident.error||addIncidentUpdate.error||saveDailyReport.error||approveDailyReport.error;
   const releaseTimeHelp='Local time in '+timezone+'. These are reporting targets, not proof of external message delivery.';
   const visibleInspections=record?.vehicle_inspections||[];
   const visibleIncidents=record?.incidents||[];
