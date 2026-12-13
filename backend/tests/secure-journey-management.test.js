@@ -854,6 +854,67 @@ describe('SJM validation and evidence boundaries', () => {
     ]) expect(csv).not.toContain(privateMarker);
   });
 
+  test('keeps detailed mission contacts and key-site information inside the controlled pre-trip dossier', () => {
+    const report={
+      report_type:'daily',
+      report_title:'Daily Travel Report',
+      report_date:'2026-12-13',
+      generated_at:'2026-12-13T17:00:00.000Z',
+      client_profile:{enabled_sections:['summary','mission_dossier']},
+      journey:{id:'journey-sjm-privacy',reference:'SJM-PRIVACY-QA',title:'Synthetic mission',status:'in_progress'},
+      mission_dossier:{
+        future_intentions:'Review the movement programme at the next operational brief.',
+        threat_assessment:{
+          reference:'THREAT-QA-01',level:'MODERATE',
+          assessed_at:'2026-12-13T07:00:00.000Z',
+          review_due_at:'2026-12-14T07:00:00.000Z',
+          summary:'Synthetic risk narrative for report privacy testing.',
+        },
+        task_order:{task_number:'SJM-QA-01',task_name:'Synthetic client task',service:'Secure travel management',scope:'Private task order scope.'},
+        communications_plan:{itinerary_update_time:'18:00',daily_report_time:'20:00'},
+      },
+      key_locations:[{
+        kind:'hospital',name:'PRIVATE_KEY_SITE_NAME_QA',address:'PRIVATE_KEY_SITE_ADDRESS_QA',
+        phone:'+254700000111',latitude:-1.2,longitude:36.8,
+        verification_source:'Verified test record',verified_at:'2026-12-13T07:00:00.000Z',
+      }],
+      emergency_contacts:[{
+        role:'Duty operations lead',name:'PRIVATE_EMERGENCY_CONTACT_QA',
+        phone:'+254700000222',email:'private@example.invalid',
+        coverage_hours:'24/7',verified_at:'2026-12-13T07:00:00.000Z',
+      }],
+      incidents:[{
+        incident_ref:'SJM-INC-QA',incident_type:'communications_failure',
+        severity:'LOW',status:'MONITORING',title:'Synthetic incident',
+        occurred_at:'2026-12-13T15:00:00.000Z',location_label:'Not recorded',
+        updates:[{update_type:'SITREP',narrative:'Communications restored; monitoring continues.',created_at:'2026-12-13T16:00:00.000Z',status_after_update:'MONITORING'}],
+      }],
+      summary:{safety_gate:'GO',event_count:1,open_incident_count:1},
+    };
+    const dailyFocus=JSON.stringify(reportFocusSections(report));
+    expect(dailyFocus).toContain('MODERATE');
+    expect(dailyFocus).toContain('Review the movement programme');
+    expect(dailyFocus).toContain('Communications restored');
+    for(const marker of ['PRIVATE_KEY_SITE_NAME_QA','PRIVATE_KEY_SITE_ADDRESS_QA','PRIVATE_EMERGENCY_CONTACT_QA','+254700000222','private@example.invalid']) {
+      expect(dailyFocus).not.toContain(marker);
+    }
+
+    const preTrip={...report,report_type:'pre_trip_brief'};
+    const preTripFocus=JSON.stringify(reportFocusSections(preTrip));
+    expect(preTripFocus).toContain('PRIVATE_KEY_SITE_NAME_QA');
+    expect(preTripFocus).toContain('PRIVATE_KEY_SITE_ADDRESS_QA');
+    expect(preTripFocus).toContain('PRIVATE_EMERGENCY_CONTACT_QA');
+    expect(preTripFocus).toContain('+254700000222');
+
+    const dailyCsv=toCsv(report);
+    for(const marker of ['PRIVATE_KEY_SITE_NAME_QA','PRIVATE_KEY_SITE_ADDRESS_QA','PRIVATE_EMERGENCY_CONTACT_QA','+254700000222','private@example.invalid']) {
+      expect(dailyCsv).not.toContain(marker);
+    }
+    const preTripCsv=toCsv(preTrip);
+    expect(preTripCsv).toContain('PRIVATE_KEY_SITE_NAME_QA');
+    expect(preTripCsv).toContain('PRIVATE_EMERGENCY_CONTACT_QA');
+  });
+
   test('report CSV respects client section policy for optional stop, event and telemetry evidence', () => {
     const csv=toCsv({
       report_type:'daily',report_title:'Daily Travel Report',report_date:'2026-10-27',generated_at:'2026-10-27T15:00:00Z',
