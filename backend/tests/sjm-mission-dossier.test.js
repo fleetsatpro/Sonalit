@@ -1,6 +1,6 @@
 'use strict';
 
-const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, eventTimeNotFuture, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, eventTimeNotFuture, eventTimeAtOrAfter, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -210,6 +210,13 @@ describe('SJM incident command and acknowledgement validation',()=>{
     expect(eventTimeNotFuture('2026-12-13T12:05:00Z',now)).toBe(true);
     expect(eventTimeNotFuture('2026-12-13T12:05:01Z',now)).toBe(false);
     expect(eventTimeNotFuture('invalid',now)).toBe(false);
+  });
+
+  test('does not allow an acknowledgement timestamp to precede its notification',()=>{
+    expect(eventTimeAtOrAfter('2026-12-13T12:00:30Z','2026-12-13T12:00:29Z')).toBe(true);
+    expect(eventTimeAtOrAfter('2026-12-13T12:00:29Z','2026-12-13T12:00:30Z')).toBe(false);
+    expect(eventTimeAtOrAfter('2026-12-13T12:00:30Z','2026-12-13T12:00:30Z')).toBe(true);
+    expect(eventTimeAtOrAfter('invalid','2026-12-13T12:00:30Z')).toBe(false);
   });
 
   test('requires an acknowledgement to reference a valid prior notification identifier',()=>{
