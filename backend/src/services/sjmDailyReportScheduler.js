@@ -109,7 +109,7 @@ function startSjmDailyReportScheduler({isActive=()=>true}={}) {
     const result=await runScheduledDailyReports({orgIds,now:new Date()});
     if(result.generated||result.errors)logger.info({ ...result },'SJM scheduled daily report run finished');
   });
-  logger.info({organisations:orgIds.length},'SJM scheduled daily report generation registered (15-minute due scan, client-local schedule)');
+  logger.info({organisations:orgIds.length},'SJM scheduled daily report generation registered (15-minute due scan, mission-local schedule with client-profile fallback)');
   return task;
 }
 module.exports={configuredOrgIds,localClock,shouldGenerateForToday,runScheduledDailyReports,startSjmDailyReportScheduler};
