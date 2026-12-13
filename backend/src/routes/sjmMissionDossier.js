@@ -74,6 +74,7 @@ function validateDossier(input) {
   const profile=input.mission_profile&&typeof input.mission_profile==='object'?input.mission_profile:{};
   const threat=input.threat_assessment&&typeof input.threat_assessment==='object'?input.threat_assessment:{};
   const communications=input.communications_plan&&typeof input.communications_plan==='object'?input.communications_plan:{};
+  const medicalInput=input.medical_evacuation_plan&&typeof input.medical_evacuation_plan==='object'?input.medical_evacuation_plan:{};
   const acceptance=task.client_acceptance&&typeof task.client_acceptance==='object'?task.client_acceptance:{};
   const deliverables=list(task.deliverables,30,item=>{
     if(!item||typeof item!=='object')return null;
@@ -185,6 +186,38 @@ function validateDossier(input) {
     risk_register:riskRegister||[],
     assessed_by_reference:clean(threat.assessed_by_reference,120)||null,
   };
+  const normaliseMedicalProvider=raw=>{
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+    const name=clean(raw.name,160),location=clean(raw.location,300),phoneNumber=clean(raw.phone,48);
+    const emailAddress=clean(raw.email,254),verificationSource=clean(raw.verification_source,240);
+    const verifiedAt=validDateTime(raw.verified_at)?new Date(raw.verified_at).toISOString():null;
+    if(name.length<2||location.length<3||(!phoneNumber&&!emailAddress)||
+      (phoneNumber&&!phone(phoneNumber))||(emailAddress&&!email(emailAddress))||
+      !verificationSource||!verifiedAt||Date.parse(verifiedAt)>Date.now()+5*60*1000)return null;
+    return {name,location,phone:phoneNumber||null,email:emailAddress||null,
+      verification_source:verificationSource,verified_at:verifiedAt,coverage_notes:clean(raw.coverage_notes,600)||null};
+  };
+  const primaryProvider=normaliseMedicalProvider(medicalInput.primary_provider);
+  const alternativeProvider=normaliseMedicalProvider(medicalInput.alternative_provider);
+  const airAmbulanceProvider=normaliseMedicalProvider(medicalInput.air_ambulance_provider);
+  const evacuationPointInput=medicalInput.nearest_evacuation_point&&typeof medicalInput.nearest_evacuation_point==='object'?medicalInput.nearest_evacuation_point:{};
+  const pointName=clean(evacuationPointInput.name,160),pointKind=String(evacuationPointInput.kind||'').toUpperCase();
+  const pointLocation=clean(evacuationPointInput.location,300),pointSource=clean(evacuationPointInput.verification_source,240);
+  const pointVerifiedAt=validDateTime(evacuationPointInput.verified_at)?new Date(evacuationPointInput.verified_at).toISOString():null;
+  const evacuationPoint=['MEDICAL_FACILITY','AIRSTRIP'].includes(pointKind)&&pointName.length>=2&&pointLocation.length>=3&&
+    pointSource&&pointVerifiedAt&&Date.parse(pointVerifiedAt)<=Date.now()+5*60*1000
+      ?{name:pointName,kind:pointKind,location:pointLocation,verification_source:pointSource,verified_at:pointVerifiedAt,
+        phone:phone(evacuationPointInput.phone)?clean(evacuationPointInput.phone,48)||null:null}
+      :null;
+  const medicalPlan={
+    primary_provider:primaryProvider,
+    alternative_provider:alternativeProvider,
+    air_ambulance_provider:airAmbulanceProvider,
+    nearest_evacuation_point:evacuationPoint,
+    response_notes:clean(medicalInput.response_notes,1800),
+  };
+  const hasSocEscalationContact=Array.isArray(contacts)&&contacts.some(contact=>/\bsoc\b/i.test(contact.role));
+  const medicalPlanComplete=Boolean(primaryProvider&&alternativeProvider&&airAmbulanceProvider&&evacuationPoint&&medicalPlan.response_notes.length>=10&&hasSocEscalationContact);
   const comms={
     primary_method:clean(communications.primary_method,80)||null,
     channel_reference:clean(communications.channel_reference,160)||null,
@@ -205,6 +238,8 @@ function validateDossier(input) {
   if(threatAssessment.assessed_at&&threatAssessment.review_due_at&&Date.parse(threatAssessment.review_due_at)<=Date.parse(threatAssessment.assessed_at))missing.push('Threat assessment review date after the assessment date');
   if(!Array.isArray(locations)||locations.length===0)missing.push('At least one valid key location with source and verification timestamp');
   if(!Array.isArray(contacts)||contacts.length===0)missing.push('At least one emergency contact with a verification timestamp');
+  if(!hasSocEscalationContact)missing.push('A verified SOC escalation contact');
+  if(!medicalPlanComplete)missing.push('Verified primary and alternative medical providers, air-ambulance provider, nearest suitable facility or airstrip, and casualty coordination notes');
   if(!Array.isArray(sources)||sources.length===0)missing.push('At least one dated threat-assessment source');
   if(!riskRegisterComplete)missing.push('A non-empty risk register is required; every entry must have a unique reference, matching dated source, controls, treatment owner and residual assessment');
   if(threatAssessment.assessed_at&&Date.parse(threatAssessment.assessed_at)>Date.now()+5*60*1000)missing.push('Threat assessment timestamp cannot be in the future');
@@ -212,7 +247,8 @@ function validateDossier(input) {
   if(profile.client_point_of_contact_phone&&!phone(profile.client_point_of_contact_phone))missing.push('Valid client point-of-contact phone number');
   return {
     value:{task_order:taskOrder,mission_profile:missionProfile,threat_assessment:threatAssessment,
-      key_locations:locations||[],emergency_contacts:contacts||[],communications_plan:comms,future_intentions:futureIntentions},
+      key_locations:locations||[],emergency_contacts:contacts||[],medical_evacuation_plan:medicalPlan,
+      communications_plan:comms,future_intentions:futureIntentions},
     missing,
   };
 }
