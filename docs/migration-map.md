@@ -137,8 +137,7 @@ any v4 code that replaces a v3 artifact is merged.
 | ExecutivePage | /executive | apps/web/src/pages/Executive.tsx | |
 | DevicesPage | /devices | apps/web/src/pages/Devices.tsx | CFO linking inline |
 | GuardianPage | /guardian | apps/web/src/pages/Guardian.tsx | |
-| AIDecisionPage | /ai | apps/web/src/pages/AIDecision.tsx | SSE streaming |
-| CopilotPage | /copilot | apps/web/src/pages/Copilot.tsx | RAG copilot |
+| CopilotPage | /copilot | apps/web/src/pages/Copilot.tsx | Canonical AI workspace; /ai and /ai-decisions redirect here |
 | SettingsPage | /settings | apps/web/src/pages/Settings.tsx | |
 | WarRoom (component) | embedded in IncidentCenter | apps/web/src/components/WarRoom.tsx | WebRTC + Centrifugo |
 
