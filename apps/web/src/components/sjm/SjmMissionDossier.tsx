@@ -71,7 +71,7 @@ const RISK_CATEGORIES:ReadonlyArray<[string,string]>=[
 const RISK_LIKELIHOODS=['RARE','UNLIKELY','POSSIBLE','LIKELY','ALMOST_CERTAIN'];
 const RISK_IMPACTS=['INSIGNIFICANT','MINOR','MODERATE','MAJOR','SEVERE'];
 const RISK_TREATMENT_STATES=['OPEN','IN_PROGRESS','ACCEPTED','CLOSED'];
-const EMPTY_RISK={
+const EMPTY_RISK:Dossier['threat_assessment']['risk_register'][number]={
   reference:'RISK-01',category:'road_security',scenario:'',area_or_route:'',exposed_parties:'',
   likelihood:'POSSIBLE',impact:'MODERATE',inherent_level:'',existing_controls:'',
   further_treatment:'',control_owner:'',residual_level:'',treatment_status:'OPEN',
@@ -207,7 +207,12 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   const patchProfile=(key:keyof Dossier['mission_profile'],value:string)=>setDossier(prev=>({...prev,mission_profile:{...prev.mission_profile,[key]:value}}));
   const patchThreat=(key:keyof Dossier['threat_assessment'],value:unknown)=>setDossier(prev=>({...prev,threat_assessment:{...prev.threat_assessment,[key]:value}}));
   const patchRisk=(index:number,key:keyof Dossier['threat_assessment']['risk_register'][number],value:string)=>patchThreat('risk_register',dossier.threat_assessment.risk_register.map((item,i)=>i===index?{...item,[key]:value}:item));
-  const addRisk=()=>patchThreat('risk_register',[...dossier.threat_assessment.risk_register,{...EMPTY_RISK,reference:'RISK-'+String(dossier.threat_assessment.risk_register.length+1).padStart(2,'0')}]);
+  const addRisk=()=>{
+    const existing=new Set(dossier.threat_assessment.risk_register.map(item=>item.reference));
+    let number=1;
+    while(existing.has('RISK-'+String(number).padStart(2,'0')))number++;
+    patchThreat('risk_register',[...dossier.threat_assessment.risk_register,{...EMPTY_RISK,reference:'RISK-'+String(number).padStart(2,'0')}]);
+  };
   const patchComms=(key:keyof Dossier['communications_plan'],value:string)=>setDossier(prev=>({...prev,communications_plan:{...prev.communications_plan,[key]:value}}));
   const updateTextList=(key:'concerns'|'recommendations',index:number,value:string)=>patchThreat(key,dossier.threat_assessment[key].map((item,i)=>i===index?value:item));
   const addTextList=(key:'concerns'|'recommendations')=>patchThreat(key,[...dossier.threat_assessment[key],'']);
