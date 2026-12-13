@@ -36,15 +36,13 @@ async function runForOrganisation(orgId,now) {
     let generated=0,skipped=0;
     for(const profile of profiles.rows) {
       const timezone=profile.report_timezone||'Africa/Nairobi';
-      if(!shouldGenerateForToday(now,profile.daily_report_local_time,timezone)){skipped++;continue;}
-      let reportDate;
-      try { reportDate=dateInTimezone(now,timezone); }
-      catch (error) { logger.warn({org_id:orgId,client_id:profile.client_id,error:error.message},'SJM daily report skipped: invalid client timezone');continue; }
       const journeys=await db(
-        'SELECT j.*,c.name AS client_name,c.company AS client_company '+
+        'SELECT j.*,c.name AS client_name,c.company AS client_company,d.dossier AS mission_dossier '+
         'FROM sjm_journeys j '+
         'LEFT JOIN sjm_clients c ON c.id=j.client_id AND c.org_id=j.org_id AND c.deleted_at IS NULL '+
+        'LEFT JOIN LATERAL (SELECT r.dossier FROM sjm_mission_dossier_revisions r WHERE r.org_id=j.org_id AND r.journey_id=j.id AND r.status=\'APPROVED\' ORDER BY r.revision DESC LIMIT 1) d ON true '+
         'WHERE j.org_id=$1 AND j.client_id=$2 AND j.deleted_at IS NULL '+
+
         'AND (j.status IN (\'approved\',\'ready_to_depart\',\'in_progress\',\'paused\',\'exception\',\'arrival_pending_verification\') '+
         'OR (j.status=\'closed\' AND j.closed_at IS NOT NULL AND (j.closed_at AT TIME ZONE $3)::date=$4::date)) '+
         'AND (j.started_at IS NOT NULL OR j.planned_departure_at IS NULL OR (j.planned_departure_at AT TIME ZONE $3)::date <= $4::date) '+
@@ -52,6 +50,13 @@ async function runForOrganisation(orgId,now) {
         [orgId,profile.client_id,timezone,reportDate],
       );
       for(const journey of journeys.rows) {
+        const missionComms=journey.mission_dossier?.communications_plan||{};
+        const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'18:00';
+        const missionTimezone=journey.timezone||timezone;
+        if(!shouldGenerateForToday(now,reportLocalTime,missionTimezone)){skipped++;continue;}
+        let reportDate;
+        try { reportDate=dateInTimezone(now,missionTimezone); }
+        catch (error) { logger.warn({org_id:orgId,journey_id:journey.id,error:error.message},'SJM daily report skipped: invalid mission timezone');continue; }
         const snapshot=await reportSnapshot(db,orgId,journey,'daily',reportDate);
         const inserted=await db(
           'INSERT INTO sjm_reports (org_id,journey_id,report_type,report_date,schema_version,data,generated_by,generation_source) '+
