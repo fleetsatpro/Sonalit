@@ -24,8 +24,8 @@ function validDossier(overrides={}) {
       recommendations:['Review the assessment before each operational period.'],
       sources:[{label:'Country risk update',url:'https://example.test/risk',observed_at:now.toISOString()}],
     },
-    key_locations:[{kind:'hospital',name:'Verified medical facility',address:'Address independently confirmed',phone:'+254700000000',verification_source:'Direct verification'}],
-    emergency_contacts:[{role:'Operations desk',name:'Duty officer',phone:'+254700000001',email:'desk@example.test'}],
+    key_locations:[{kind:'hospital',name:'Verified medical facility',address:'Address independently confirmed',phone:'+254700000000',verification_source:'Direct verification',verified_at:now.toISOString()}],
+    emergency_contacts:[{role:'Operations desk',name:'Duty officer',phone:'+254700000001',email:'desk@example.test',verified_at:now.toISOString()}],
     communications_plan:{primary_method:'Sonalit Ops Comms',itinerary_update_time:'18:00',daily_report_time:'20:00'},
     future_intentions:'Review the next movement plan at the daily briefing.',
     ...overrides,
@@ -46,7 +46,7 @@ describe('SJM mission dossier validation',()=>{
     const input=validDossier({
       task_order:{task_number:'',task_name:'',service:'',proposed_start_date:'2026-12-14',probable_end_date:'2026-12-13',scope:'',deliverables:[{name:'Daily report',due_local_time:'25:00'}]},
       threat_assessment:{level:'UNKNOWN',assessed_at:new Date().toISOString(),review_due_at:new Date(Date.now()-1000).toISOString(),summary:''},
-      key_locations:[],emergency_contacts:[],
+      key_locations:[],emergency_contacts:[],threat_assessment:{level:'UNKNOWN',assessed_at:new Date().toISOString(),review_due_at:new Date(Date.now()-1000).toISOString(),summary:'',sources:[]},
     });
     const result=validateDossier(input);
     expect(result.missing).toEqual(expect.arrayContaining([
