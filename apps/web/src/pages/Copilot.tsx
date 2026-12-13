@@ -311,6 +311,11 @@ export default function Copilot() {
     const userMsg: ChatMessage = { id: `user-${Date.now()}`, role: 'user', content: text, timestamp: Date.now() };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setLastActionOutcome(null);
+    setCreatedOperations([]);
+    setAgentFindings([]);
+    setFeedbackDecisionId(null);
+    setFeedbackSent(null);
     setIsLoading(true);
     const history = historyRef.current.slice(-6);
     try {
