@@ -1,6 +1,6 @@
 'use strict';
 
-const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, eventTimeNotFuture, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -203,6 +203,13 @@ describe('SJM incident command and acknowledgement validation',()=>{
     expect(result.error).toBeUndefined();
     expect(result.value.event_type).toBe('NOTIFICATION_SENT');
     expect(result.value.recipient_role).toBe('SOC');
+  });
+
+  test('rejects incident command records timestamped in the future beyond clock skew',()=>{
+    const now=Date.parse('2026-12-13T12:00:00Z');
+    expect(eventTimeNotFuture('2026-12-13T12:05:00Z',now)).toBe(true);
+    expect(eventTimeNotFuture('2026-12-13T12:05:01Z',now)).toBe(false);
+    expect(eventTimeNotFuture('invalid',now)).toBe(false);
   });
 
   test('requires an acknowledgement to reference a valid prior notification identifier',()=>{
