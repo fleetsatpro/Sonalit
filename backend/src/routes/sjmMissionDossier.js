@@ -21,6 +21,7 @@ const VEHICLE_CHECKS = Object.freeze([
   'network_coverage','tracking_device','maps_navigation','food_water','roadside_safety',
 ]);
 const CHECK_STATES = new Set(['PASS','HOLD','NOT_APPLICABLE']);
+const NOT_APPLICABLE_CHECKS = new Set(['stretcher_if_required','satellite_communications']);
 
 function clean(value, max=500) {
   return typeof value==='string' ? value.trim().slice(0,max) : '';
@@ -179,12 +180,29 @@ function validateDossier(input) {
   };
 }
 function validateInspection(body) {
-  if(!body||typeof body!=='object'||!VEHICLE_CHECKS.every(key=>CHECK_STATES.has(String(body.checklist?.[key]||''))))return null;
+  if(!body||typeof body!=='object'||Array.isArray(body)||
+    !VEHICLE_CHECKS.every(key=>CHECK_STATES.has(String(body.checklist?.[key]||''))))return null;
   if(!localDate(body.inspection_date))return null;
-  const notes=clean(body.notes,2000);
+  const reasonInput=body.not_applicable_reasons;
+  if(reasonInput!=null&&(typeof reasonInput!=='object'||Array.isArray(reasonInput)))return null;
+  const reasons={};
+  for(const [key,value] of Object.entries(reasonInput||{})) {
+    if(!NOT_APPLICABLE_CHECKS.has(key)||body.checklist[key]!=='NOT_APPLICABLE')return null;
+    const reason=clean(value,400);
+    if(reason.length<5)return null;
+    reasons[key]=reason;
+  }
   const checklist=Object.fromEntries(VEHICLE_CHECKS.map(key=>[key,String(body.checklist[key])]));
-  const result=VEHICLE_CHECKS.every(key=>['PASS','NOT_APPLICABLE'].includes(checklist[key]))?'PASS':'HOLD';
-  return {inspection_date:body.inspection_date,checklist,result,notes:notes||null};
+  for(const key of NOT_APPLICABLE_CHECKS) {
+    if(checklist[key]==='NOT_APPLICABLE'&&!reasons[key])return null;
+  }
+  if(VEHICLE_CHECKS.some(key=>checklist[key]==='NOT_APPLICABLE'&&!NOT_APPLICABLE_CHECKS.has(key)))return null;
+  const notes=clean(body.notes,2000);
+  const result=VEHICLE_CHECKS.every(key=>
+    checklist[key]==='PASS'||
+    (NOT_APPLICABLE_CHECKS.has(key)&&checklist[key]==='NOT_APPLICABLE'&&Boolean(reasons[key]))
+  )?'PASS':'HOLD';
+  return {inspection_date:body.inspection_date,checklist,not_applicable_reasons:reasons,result,notes:notes||null};
 }
 
 function validateDailyTaskReport(body) {
@@ -261,7 +279,7 @@ router.get('/',asyncHandler(async(req,res)=>{
       db('SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 1',[org,journeyId]),
       db("SELECT id,revision,status,dossier,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,journeyId]),
       db("SELECT id,revision,status,created_at,approved_at FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY revision DESC LIMIT 30",[org,journeyId]),
-      db('SELECT i.id,i.vehicle_id,v.registration,i.inspection_date,i.result,i.checklist,i.notes,i.checked_by,i.checked_at,u.name AS checked_by_name FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id LEFT JOIN users u ON u.id=i.checked_by WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 40',[org,journeyId]),
+      db('SELECT i.id,i.vehicle_id,v.registration,i.inspection_date,i.result,i.checklist,i.not_applicable_reasons,i.notes,i.checked_by,i.checked_at,u.name AS checked_by_name FROM sjm_vehicle_inspections i JOIN vehicles v ON v.id=i.vehicle_id AND v.org_id=i.org_id LEFT JOIN users u ON u.id=i.checked_by WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.inspection_date DESC,i.checked_at DESC LIMIT 40',[org,journeyId]),
       db('SELECT id,incident_ref,incident_type,severity,status,title,occurred_at,location_label,created_at,updated_at FROM sjm_operational_incidents WHERE org_id=$1 AND journey_id=$2 ORDER BY created_at DESC LIMIT 50',[org,journeyId]),
       db("SELECT v.id,v.registration,v.make,v.model,v.color,v.type FROM sjm_journey_assets a JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.asset_type='vehicle' AND a.removed_at IS NULL ORDER BY a.sort_order,v.registration",[org,journeyId]),
       db("SELECT id,report_date::text AS report_date,revision,day_number,report_reference,activity_log,task_update,issues,future_intentions,threat_posture,status,author_id,created_at,approved_by,approved_at FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 ORDER BY report_date DESC,revision DESC LIMIT 60",[org,journeyId]),
@@ -283,6 +301,7 @@ router.get('/',asyncHandler(async(req,res)=>{
 
 router.post('/',managerOnly,asyncHandler(async(req,res)=>{
   const validated=validateDossier(req.body?.dossier);
+  if(!validated?.value)return inputError(res,'invalid_mission_dossier','Provide a valid mission dossier object before saving a revision.',422);
   const org=req.user.org_id;
   const outcome=await req.dbTx(async client=>{
     const db=(sql,params)=>client.query(sql,params);
@@ -290,7 +309,9 @@ router.post('/',managerOnly,asyncHandler(async(req,res)=>{
     if(!current||!manager(req.user))return {error:'journey_not_found'};
     if(terminal(current.journey.status))return {error:'journey_terminal'};
     const next=await db('SELECT COALESCE(MAX(revision),0)+1 AS revision FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2',[org,current.journey.id]);
-    await db("UPDATE sjm_mission_dossier_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND status IN ('APPROVED','DRAFT')",[org,current.journey.id]);
+    // Keep the last approved revision effective while a replacement is being drafted.
+    // The approved revision is superseded atomically only when the new draft is approved.
+    await db("UPDATE sjm_mission_dossier_revisions SET status='SUPERSEDED' WHERE org_id=$1 AND journey_id=$2 AND status='DRAFT'",[org,current.journey.id]);
     const saved=await db(
       "INSERT INTO sjm_mission_dossier_revisions (org_id,journey_id,revision,status,dossier,created_by) VALUES ($1,$2,$3,'DRAFT',$4,$5) RETURNING id,revision,status,dossier,created_at",
       [org,current.journey.id,next.rows[0].revision,JSON.stringify(validated.value),req.user.id],
@@ -433,8 +454,8 @@ router.post('/vehicle-inspections',asyncHandler(async(req,res)=>{
     );
     if(!assignment.rows.length)return {error:'vehicle_not_assigned'};
     const saved=await db(
-      'INSERT INTO sjm_vehicle_inspections (org_id,journey_id,vehicle_id,inspection_date,checklist,result,notes,checked_by) VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8) RETURNING id,vehicle_id,inspection_date,checklist,result,notes,checked_at',
-      [req.user.org_id,current.journey.id,req.body.vehicle_id,body.inspection_date,JSON.stringify(body.checklist),body.result,body.notes,req.user.id],
+      'INSERT INTO sjm_vehicle_inspections (org_id,journey_id,vehicle_id,inspection_date,checklist,not_applicable_reasons,result,notes,checked_by) VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8,$9) RETURNING id,vehicle_id,inspection_date,checklist,not_applicable_reasons,result,notes,checked_at',
+      [req.user.org_id,current.journey.id,req.body.vehicle_id,body.inspection_date,JSON.stringify(body.checklist),JSON.stringify(body.not_applicable_reasons),body.result,body.notes,req.user.id],
     );
     await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'vehicle_inspection_recorded',$4,$5,'operator')",
       [req.user.org_id,current.journey.id,req.user.id,'Vehicle pre-departure inspection '+body.result,JSON.stringify({vehicle_id:req.body.vehicle_id,inspection_id:saved.rows[0].id,inspection_date:body.inspection_date,result:body.result,classification:'INTERNAL_OPERATIONS'})]);
@@ -451,7 +472,13 @@ router.post('/incidents',asyncHandler(async(req,res)=>{
   const type=String(req.body?.incident_type||''),severity=String(req.body?.severity||'').toUpperCase();
   const title=clean(req.body?.title,180),narrative=clean(req.body?.narrative,4000);
   const occurredAt=validDateTime(req.body?.occurred_at)?new Date(req.body.occurred_at).toISOString():null;
-  if(!INCIDENT_TYPES.has(type)||!SEVERITIES.has(severity)||title.length<3||narrative.length<10||!occurredAt)return inputError(res,'invalid_incident','Provide an incident type, severity, title, occurrence time and an initial factual update.');
+  const nextUpdateRaw=req.body?.next_update_at;
+  const hasNextUpdate=nextUpdateRaw!==undefined&&nextUpdateRaw!==null&&nextUpdateRaw!=='';
+  const nextUpdateAt=hasNextUpdate&&validDateTime(nextUpdateRaw)?new Date(nextUpdateRaw).toISOString():null;
+  if(!INCIDENT_TYPES.has(type)||!SEVERITIES.has(severity)||title.length<3||narrative.length<10||!occurredAt)
+    return inputError(res,'invalid_incident','Provide an incident type, severity, title, occurrence time and an initial factual update.');
+  if(hasNextUpdate&&!nextUpdateAt)
+    return inputError(res,'invalid_next_update_at','The next SITREP due time must be a valid timestamp with an explicit UTC offset.',422);
   const outcome=await req.dbTx(async client=>{
     const db=(sql,params)=>client.query(sql,params);
     const current=await access(db,req,'FOR UPDATE');
@@ -465,7 +492,7 @@ router.post('/incidents',asyncHandler(async(req,res)=>{
     );
     await db(
       "INSERT INTO sjm_incident_updates (org_id,journey_id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id) VALUES ($1,$2,$3,'INITIAL',$4,$5,$6,$7,$8,'OPEN',$9)",
-      [req.user.org_id,current.journey.id,incident.rows[0].id,narrative,clean(req.body?.current_situation,2000)||null,clean(req.body?.actions_recorded,2000)||null,clean(req.body?.assistance_required,1200)||null,validDateTime(req.body?.next_update_at)?new Date(req.body.next_update_at).toISOString():null,req.user.id],
+      [req.user.org_id,current.journey.id,incident.rows[0].id,narrative,clean(req.body?.current_situation,2000)||null,clean(req.body?.actions_recorded,2000)||null,clean(req.body?.assistance_required,1200)||null,nextUpdateAt,req.user.id],
     );
     await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'operational_incident_opened',$4,$5,'operator')",
       [req.user.org_id,current.journey.id,req.user.id,'Operational incident '+ref+' opened',JSON.stringify({incident_ref:ref,incident_type:type,severity,classification:'INTERNAL_OPERATIONS'})]);
@@ -481,8 +508,13 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
   const updateType=String(req.body?.update_type||'SITREP').toUpperCase();
   const narrative=clean(req.body?.narrative,4000);
   const requestedStatus=String(req.body?.status||'').toUpperCase();
+  const nextUpdateRaw=req.body?.next_update_at;
+  const hasNextUpdate=nextUpdateRaw!==undefined&&nextUpdateRaw!==null&&nextUpdateRaw!=='';
+  const nextUpdateAt=hasNextUpdate&&validDateTime(nextUpdateRaw)?new Date(nextUpdateRaw).toISOString():null;
   if(!['SITREP','STATUS_CHANGE','RESOLUTION'].includes(updateType)||narrative.length<10||
     (requestedStatus&&!INCIDENT_STATES.has(requestedStatus)))return inputError(res,'invalid_incident_update','Provide a valid SITREP narrative and optional incident status.');
+  if(hasNextUpdate&&!nextUpdateAt)
+    return inputError(res,'invalid_next_update_at','The next SITREP due time must be a valid timestamp with an explicit UTC offset.',422);
   const outcome=await req.dbTx(async client=>{
     const db=(sql,params)=>client.query(sql,params);
     const current=await access(db,req,'FOR UPDATE');
@@ -498,7 +530,7 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
     if(status==='RESOLVED'&&!['RESOLUTION','STATUS_CHANGE'].includes(updateType))return {error:'resolution_update_type_required'};
     const saved=await db(
       'INSERT INTO sjm_incident_updates (org_id,journey_id,incident_id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,update_type,narrative,current_situation,actions_recorded,assistance_required,next_update_at,status_after_update,author_id,created_at',
-      [req.user.org_id,current.journey.id,incident.id,updateType,narrative,clean(req.body?.current_situation,2000)||null,clean(req.body?.actions_recorded,2000)||null,clean(req.body?.assistance_required,1200)||null,validDateTime(req.body?.next_update_at)?new Date(req.body.next_update_at).toISOString():null,status,req.user.id],
+      [req.user.org_id,current.journey.id,incident.id,updateType,narrative,clean(req.body?.current_situation,2000)||null,clean(req.body?.actions_recorded,2000)||null,clean(req.body?.assistance_required,1200)||null,nextUpdateAt,status,req.user.id],
     );
     await db('UPDATE sjm_operational_incidents SET status=$1,updated_at=NOW() WHERE id=$2 AND org_id=$3 AND journey_id=$4',[status,incident.id,req.user.org_id,current.journey.id]);
     await db("INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,'operational_incident_update',$4,$5,'operator')",
@@ -516,4 +548,4 @@ router.post('/incidents/:incidentId/updates',asyncHandler(async(req,res)=>{
 }));
 
 module.exports=router;
-module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,VEHICLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
+module.exports.__test={validateDossier,validateInspection,validateDailyTaskReport,VEHICLE_CHECKS,NOT_APPLICABLE_CHECKS,THREAT_LEVELS,LOCATION_TYPES,INCIDENT_TYPES};
