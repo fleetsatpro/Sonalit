@@ -499,7 +499,7 @@ describe('SJM validation and evidence boundaries', () => {
       title: 'Existing client report',
       sections: ['summary', 'itinerary', 'stops', 'summary'],
     });
-    expect(legacy.version).toBe(2);
+    expect(legacy.version).toBe(3);
     expect(legacy.title).toBe('Existing client report');
     expect(legacy.sections).toEqual(['summary', 'itinerary', 'stops', ...TRAVEL_DOSSIER_SECTIONS]);
 
