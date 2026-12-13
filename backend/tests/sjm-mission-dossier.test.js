@@ -1,6 +1,6 @@
 'use strict';
 
-const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, eventTimeNotFuture, eventTimeAtOrAfter, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
+const { __test: { validateDossier, validateInspection, validateDailyTaskReport, validateIncidentCommandEvent, hasPriorSocNotification, eventTimeNotFuture, eventTimeAtOrAfter, missionDossierRevisionForViewer, VEHICLE_CHECKS, NOT_APPLICABLE_CHECKS } } = require('../src/routes/sjmMissionDossier');
 
 function validDossier(overrides={}) {
   const now=new Date();
@@ -210,6 +210,16 @@ describe('SJM incident command and acknowledgement validation',()=>{
     expect(eventTimeNotFuture('2026-12-13T12:05:00Z',now)).toBe(true);
     expect(eventTimeNotFuture('2026-12-13T12:05:01Z',now)).toBe(false);
     expect(eventTimeNotFuture('invalid',now)).toBe(false);
+  });
+
+  test('keeps unapproved dossier drafts visible only to managers',()=>{
+    const draft={id:'draft-r3',revision:3,status:'DRAFT'};
+    const approved={id:'approved-r2',revision:2,status:'APPROVED'};
+    expect(missionDossierRevisionForViewer({role:'dispatcher'},draft,approved)).toEqual(draft);
+    expect(missionDossierRevisionForViewer({role:'admin'},draft,approved)).toEqual(draft);
+    expect(missionDossierRevisionForViewer({role:'driver'},draft,approved)).toEqual(approved);
+    expect(missionDossierRevisionForViewer({role:'business_assurance_officer'},draft,approved)).toEqual(approved);
+    expect(missionDossierRevisionForViewer({role:'driver'},draft,null)).toBeNull();
   });
 
   test('does not allow an acknowledgement timestamp to precede its notification',()=>{
