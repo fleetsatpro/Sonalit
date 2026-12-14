@@ -68,7 +68,7 @@ describe('geocode', () => {
 
     test('a non-array Nominatim body is empty, not a crash', async () => {
       const fetchImpl = async () => ({ ok: true, json: async () => ({ error: 'rate limited' }) });
-      await expect(geocode('x', { fetchImpl })).resolves.toEqual({ results: [], provider: null });
+      await expect(geocode('x', { fetchImpl })).resolves.toEqual({ results: [], provider: null, status: 'NO_MATCHES' });
     });
   });
 
@@ -94,6 +94,24 @@ describe('geocode', () => {
     expect(provider).toBe('nominatim');
   });
 
+  test('distinguishes an empty successful Mapbox response from a provider outage', async () => {
+    const result = await geocode('JFK Terminal 4', {
+      mapboxToken: 'tok',
+      allowNominatimFallback: false,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ features: [] }) }),
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'NO_MATCHES' });
+  });
+
+  test('reports a non-success Mapbox response as unavailable, not no matches', async () => {
+    const result = await geocode('JFK Terminal 4', {
+      mapboxToken: 'tok',
+      allowNominatimFallback: false,
+      fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ features: [] }) }),
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'UNAVAILABLE' });
+  });
+
   test('disables the public Nominatim fallback for autocomplete callers', async () => {
     const calls = [];
     const fetchImpl = async (url) => {
@@ -105,7 +123,7 @@ describe('geocode', () => {
       allowNominatimFallback: false,
       fetchImpl,
     });
-    expect(result).toEqual({ results: [], provider: null });
+    expect(result).toEqual({ results: [], provider: null, status: 'NO_MATCHES' });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain('api.mapbox.com');
   });
@@ -116,14 +134,14 @@ describe('geocode', () => {
       allowNominatimFallback: false,
       fetchImpl: async () => { called = true; throw new Error('unexpected network call'); },
     });
-    expect(result).toEqual({ results: [], provider: null });
+    expect(result).toEqual({ results: [], provider: null, status: 'NOT_CONFIGURED' });
     expect(called).toBe(false);
   });
 
   test('both providers failing → empty, not a throw', async () => {
     const fetchImpl = async () => { throw new Error('network'); };
     await expect(geocode('x', { mapboxToken: 'tok', fetchImpl }))
-      .resolves.toEqual({ results: [], provider: null });
+      .resolves.toEqual({ results: [], provider: null, status: 'UNAVAILABLE' });
   });
 
   test('rejects missing Mapbox coordinates instead of converting null to zero', async () => {
