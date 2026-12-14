@@ -661,19 +661,19 @@ export default function SecureJourneyManagement(){
    ...(intakeMode==='edit'?{acknowledge_route_authorization_invalidation:editAcknowledged}:{})
   };
  };
- const create=useMutation({mutationFn:async()=> (await api.post('/sjm/journeys',buildJourneyPayload())).data.data as Journey,onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setSelectedId(j.id);setWorkspaceTab('travel');await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
+ const create=useMutation({mutationFn:async()=> (await api.post('/sjm/journeys',buildJourneyPayload())).data.data as Journey,onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setSelectedId(j.id);setWorkspaceTab('travel');await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
  const updateJourney=useMutation({mutationFn:async()=>{
   const source=detailQ.data?.data;
   if(!journey||!source)throw new Error('Reload the journey details before editing.');
   if(!isSupervisor)throw new Error('Only admin/dispatcher roles may revise a journey.');
   if(!['requested','planning'].includes(source.status))throw new Error('This journey is no longer editable. Refresh its current status.');
   return (await api.patch('/sjm/journeys/'+source.id,buildJourneyPayload())).data.data as Journey;
- },onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setSelectedId(j.id);await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
+ },onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setSelectedId(j.id);await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
  const resetIntake=()=>{
-  setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);create.reset();updateJourney.reset();
+  setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');create.reset();updateJourney.reset();
  };
  const openCreate=()=>{
-  setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);create.reset();updateJourney.reset();setShowCreate(true);
+  setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');create.reset();updateJourney.reset();setShowCreate(true);
  };
  const startEdit=()=>{
   const source=detailQ.data?.data;
