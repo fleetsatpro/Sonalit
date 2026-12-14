@@ -255,15 +255,29 @@ function airportLocationCandidates(query,index) {
   });
 }
 function mergeLocationCandidates(airports,places,limit=8) {
-  const output=[],seen=new Set();
-  for(const item of [...(airports||[]),...(places||[])]) {
+  const output=[],seenAirports=new Set(),seenPlaces=new Set(),airportCoordinates=new Set();
+  const max=Math.max(1,Math.min(8,Number(limit)||8));
+  for(const item of airports||[]) {
     const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,180);
     if(!name||!validCoordinate(lat,lng))continue;
-    const key=lat.toFixed(5)+','+lng.toFixed(5);
-    if(seen.has(key))continue;
-    seen.add(key);
-    output.push({...item,name,lat,lng,kind:item.kind==='airport'?'airport':'place'});
-    if(output.length>=Math.max(1,Math.min(8,Number(limit)||8)))break;
+    const coordinate=lat.toFixed(5)+','+lng.toFixed(5);
+    const identity=[item.iata,item.icao,name.toLowerCase()].map(value=>String(value||'').trim().toUpperCase()).join('|');
+    if(seenAirports.has(identity))continue;
+    seenAirports.add(identity);
+    airportCoordinates.add(coordinate);
+    output.push({...item,name,lat,lng,kind:'airport'});
+    if(output.length>=max)return output;
+  }
+  for(const item of places||[]) {
+    const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,180);
+    if(!name||!validCoordinate(lat,lng))continue;
+    const coordinate=lat.toFixed(5)+','+lng.toFixed(5);
+    // Prefer a verified airport record over an overlapping generic place pin,
+    // while retaining distinct airport-code candidates at identical points.
+    if(airportCoordinates.has(coordinate)||seenPlaces.has(coordinate))continue;
+    seenPlaces.add(coordinate);
+    output.push({...item,name,lat,lng,kind:'place'});
+    if(output.length>=max)break;
   }
   return output;
 }
