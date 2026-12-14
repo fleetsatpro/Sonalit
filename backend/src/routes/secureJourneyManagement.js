@@ -257,7 +257,7 @@ function airportLocationCandidates(query,index) {
 function mergeLocationCandidates(airports,places,limit=8) {
   const output=[],seen=new Set();
   for(const item of [...(airports||[]),...(places||[])]) {
-    const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,240);
+    const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,180);
     if(!name||!validCoordinate(lat,lng))continue;
     const key=lat.toFixed(5)+','+lng.toFixed(5);
     if(seen.has(key))continue;
