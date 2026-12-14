@@ -530,8 +530,15 @@ describe('SJM validation and evidence boundaries', () => {
     expect(validateStop({name:'Existing checkpoint',stop_type:'checkpoint',lat:1,lng:2,planned_arrival_at:departure,planned_departure_at:arrival})).toBeNull();
     expect(validateJourney({...valid,planned_departure_at:new Date('invalid')})).toMatch(/times must be valid ISO dates/);
   });
-  test('validates stop type, coordinate pairs and stop limit', () => {
-    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2})).toBeNull(); expect(validateStop({name:'Border',lat:1})).toMatch(/supplied together/); expect(validateStop({name:'Unlocated checkpoint'})).toMatch(/coordinates are required/); expect(validateStop({name:'Border',stop_type:'fictional'})).toMatch(/not supported/); expect(validateJourney({...valid,stops:Array.from({length:31},(_,i)=>({name:'Stop '+i}))})).toMatch(/at most 23 stops/);
+  test('validates stop type, coordinate pairs, instructions and stop limit', () => {
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2})).toBeNull();
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:'x'.repeat(1200)})).toBeNull();
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:'x'.repeat(1201)})).toMatch(/no longer than 1200 characters/);
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:{unsafe:true}})).toMatch(/must be text/);
+    expect(validateStop({name:'Border',lat:1})).toMatch(/supplied together/);
+    expect(validateStop({name:'Unlocated checkpoint'})).toMatch(/coordinates are required/);
+    expect(validateStop({name:'Border',stop_type:'fictional'})).toMatch(/not supported/);
+    expect(validateJourney({...valid,stops:Array.from({length:31},(_,i)=>({name:'Stop '+i}))})).toMatch(/at most 23 stops/);
   });
   test('blocks absent, unrouted, blocked and unresolved human-review evidence', () => {
     expect(approvalGate(null,null,null).code).toBe('ROUTED_EVIDENCE_REQUIRED'); expect(approvalGate({route_status:'unrouted',safety_gate:'GO'},null,null).ok).toBe(false);
