@@ -35,7 +35,7 @@ async function fromMapbox(q, limit, opts, fetchImpl) {
   const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?${params}`;
 
   const resp = await fetchImpl(url, { headers: { 'User-Agent': UA }, ...(opts.signal ? { signal: opts.signal } : {}) });
-  if (!resp.ok) return [];
+  if (!resp.ok) throw new Error('Mapbox geocoding failed with HTTP '+resp.status+'.');
   const json = await resp.json();
   const feats = Array.isArray(json.features) ? json.features : [];
   return feats
@@ -54,7 +54,7 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
   }
 
   const resp = await fetchImpl(`${NOMINATIM_URL}?${params}`, { headers: { 'User-Agent': UA }, ...(opts.signal ? { signal: opts.signal } : {}) });
-  if (!resp.ok) return [];
+  if (!resp.ok) throw new Error('Nominatim geocoding failed with HTTP '+resp.status+'.');
   const json = await resp.json();
   if (!Array.isArray(json)) return [];
   return json.filter(r => r && r.lat != null && r.lon != null && String(r.lat).trim() !== '' && String(r.lon).trim() !== '').map(r => ({
@@ -68,12 +68,13 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
  * Resolve a place name to candidate coordinates.
  * @param {string} query
  * @param {{mapboxToken?:string, limit?:number, proximity?:{lat:number,lng:number}, fetchImpl?:Function}} opts
- * @returns {Promise<{results:Array<{name:string,lat:number,lng:number}>, provider:string|null}>}
+ * @returns {Promise<{results:Array<{name:string,lat:number,lng:number}>, provider:string|null, status:'AVAILABLE'|'NO_MATCHES'|'NOT_CONFIGURED'|'UNAVAILABLE'|'EMPTY_QUERY'}>}
  */
 async function geocode(query, opts = {}) {
   const fetchImpl = opts.fetchImpl || globalThis.fetch;
   const q = (query || '').trim();
-  if (!fetchImpl || !q) return { results: [], provider: null };
+  if (!q) return { results: [], provider: null, status: 'EMPTY_QUERY' };
+  if (!fetchImpl) return { results: [], provider: null, status: 'UNAVAILABLE' };
 
   const limit = clampLimit(opts.limit);
   const providers = [];
@@ -81,7 +82,9 @@ async function geocode(query, opts = {}) {
   // Public Nominatim does not support autocomplete. Callers serving type-ahead
   // queries must explicitly disable the one-off geocoding fallback.
   if (opts.allowNominatimFallback !== false) providers.push({ name: 'nominatim', run: fromNominatim });
+  if (!providers.length) return { results: [], provider: null, status: 'NOT_CONFIGURED' };
 
+  let providerResponded = false;
   for (const prov of providers) {
     // Give each provider its own timeout so a slow Mapbox attempt cannot
     // leave the Nominatim fallback with an already-aborted signal.
@@ -96,10 +99,11 @@ async function geocode(query, opts = {}) {
     try {
       const found = await prov.run(q, limit, requestOptions, fetchImpl);
       const results = found.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng));
-      if (results.length) return { results, provider: prov.name };
+      providerResponded = true;
+      if (results.length) return { results, provider: prov.name, status: 'AVAILABLE' };
     } catch { /* try the next provider */ }
   }
-  return { results: [], provider: null };
+  return { results: [], provider: null, status: providerResponded ? 'NO_MATCHES' : 'UNAVAILABLE' };
 }
 
 module.exports = { geocode };
