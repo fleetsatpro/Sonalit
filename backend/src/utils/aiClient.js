@@ -1520,6 +1520,9 @@ function rankProviders(providers,params={}){
     .map((provider,index)=>({provider,index,hinted:hints.has(provider.name)}))
     .sort((a,b)=>{
       if(a.hinted!==b.hinted)return a.hinted?-1:1;
+      // Explicit operator hints must always win; the configured public Gateway
+      // remains the default primary ahead of free fallback lanes when no hint applies.
+      if(Boolean(a.provider.preferred)!==Boolean(b.provider.preferred))return a.provider.preferred?-1:1;
       if(Boolean(params.preferFreeProviders)&&Boolean(a.provider.free)!==Boolean(b.provider.free))return a.provider.free?-1:1;
       const ah=providerRadar.routingScore(a.provider.name),bh=providerRadar.routingScore(b.provider.name);
       if(ah!==bh)return bh-ah;
