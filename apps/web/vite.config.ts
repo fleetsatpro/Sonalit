@@ -28,7 +28,6 @@ function clientPhoneValidationTransform(): Plugin {
   };
 }
 
-
 function previewApiCspPlugin(): Plugin {
   return {
     name: 'sonalit-preview-api-csp',
