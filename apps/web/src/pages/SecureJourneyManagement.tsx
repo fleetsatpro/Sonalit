@@ -353,12 +353,12 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
  const [activeIndex,setActiveIndex]=useState(0);
  const [debouncedQuery,setDebouncedQuery]=useState('');
  useEffect(()=>{
-  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),350);
+  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),1000);
   return ()=>window.clearTimeout(timer);
  },[value]);
  const lookup=useQuery<LocationSearchPayload>({
   queryKey:['sjm-location-search',debouncedQuery],
-  enabled:open&&debouncedQuery.length>=2,
+  enabled:open&&debouncedQuery.length>=3,
   queryFn:async({signal})=>(await api.get<LocationSearchPayload>('/sjm/journeys/location-search',{params:{q:debouncedQuery,limit:8},signal})).data,
   retry:false,
   staleTime:60_000,
@@ -366,7 +366,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
   refetchInterval:query=>open&&query.state.data?.data.airport_reference_status==='PENDING'?5000:false,
  });
  const results=lookup.data?.data.results||[];
- const listVisible=open&&debouncedQuery.length>=2;
+ const listVisible=open&&debouncedQuery.length>=3;
  useEffect(()=>setActiveIndex(0),[debouncedQuery,results.length]);
  const choose=(item:LocationSuggestion)=>{onSelect(item);setOpen(false);};
  const onKeyDown=(event:KeyboardEvent<HTMLInputElement>)=>{
