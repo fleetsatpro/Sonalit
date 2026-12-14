@@ -460,7 +460,7 @@ function IntakeMapPicker({onPick,selectedPoint,focusPoint}:{onPick:(point:{lat:n
    if(!mapRef.current||!focusPoint)return;
    mapRef.current.flyTo({center:[focusPoint.lng,focusPoint.lat],zoom:14,duration:550});
   },[focusPoint?.lat,focusPoint?.lng]);
- return <div className="overflow-hidden rounded-md border border-emerald-300/15 bg-[#07111d]">
+ return <div data-testid="sjm-intake-map-picker" data-focus-lat={focusPoint?.lat??''} data-focus-lng={focusPoint?.lng??''} className="overflow-hidden rounded-md border border-emerald-300/15 bg-[#07111d]">
   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/20 px-3 py-2.5"><div><p className="font-mono text-[11px] font-semibold  tracking-[.16em] text-emerald-200">Refine selected location</p><p className="mt-1 text-[11px] text-slate-500">Choose a suggested airport or place first, then click to fine-tune its exact point.</p></div><span className="rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[11px] text-slate-500">Choose on map</span></div>
   <div ref={containerRef} className="h-[260px] w-full bg-[#07111d] sm:h-[340px]"/>
   <div className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-5 text-slate-600">Selecting a result fills its name and coordinates. Map clicks refine coordinates without changing the selected place name.</div>
