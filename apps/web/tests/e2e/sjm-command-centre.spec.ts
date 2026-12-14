@@ -2552,7 +2552,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await expect(page.getByText(/UTC 2026-12-15T09:00:00\.000Z/)).toBeVisible();
     await expect(page.getByText(/UTC 2026-12-15T05:00:00\.000Z/)).toBeVisible();
     await expect(page.getByText('Delta · DL 123')).toBeVisible();
-    await expect(page.getByText('Terminal 4')).toBeVisible();
+    await expect(page.getByText('Terminal 4', { exact: true }).last()).toBeVisible();
     await expect(page.getByText('Meet at Terminal 4 arrivals; verify the booking reference before handover.')).toBeVisible();
     await expect(page.getByText('Use the secure service-area entrance; call the duty officer on arrival.')).toBeVisible();
 
