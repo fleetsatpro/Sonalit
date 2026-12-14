@@ -2544,6 +2544,12 @@ test.describe('SJM command-centre responsive smoke', () => {
     await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
     await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
     await expect(page.getByTestId('sjm-intake-map-picker')).toHaveAttribute('data-focus-lat', '-3.396');
+
+    // A removed stop must not carry its old instructions into a newly added
+    // stop at the same position. Re-enter the instructions on the new record
+    // before checking review and the create payload.
+    await expect(stopInstructions).toHaveValue('');
+    await stopInstructions.fill('Use the secure service-area entrance; call the duty officer on arrival.');
     await page.getByRole('button', { name: /Continue to Review/ }).click();
     await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
     await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
