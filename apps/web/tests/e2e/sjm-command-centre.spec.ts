@@ -2477,6 +2477,13 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByRole('button', { name: 'New journey', exact: true }).first().click();
     await page.getByRole('textbox', { name: 'Journey title' }).fill('JFK to Nairobi controlled transfer');
     await page.getByRole('textbox', { name: 'Journey purpose and constraints' }).fill('E2E-only journey intake validation for airport place selection.');
+    await page.getByLabel('Service type').selectOption('airport_departure');
+    await page.getByLabel('Principal / booking reference (avoid full name)').fill('E2E-BKG-100');
+    await page.getByLabel('Airport code (IATA / ICAO)').fill('JFK');
+    await page.getByLabel('Terminal').fill('Terminal 4');
+    await page.getByLabel('Airline').fill('Delta');
+    await page.getByLabel('Flight number').fill('DL 123');
+    await page.getByLabel('Scheduled flight time · journey timezone').fill('2026-12-15T08:00');
     await page.getByRole('button', { name: /Continue to Route/ }).click();
 
     const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
@@ -2524,6 +2531,12 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByRole('button', { name: /Continue to Review/ }).click();
     await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
     await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
+    await expect(page.getByText('Voi checkpoint, Voi, Taita-Taveta County, Kenya')).toBeVisible();
+    await expect(page.getByText(/UTC 2026-12-15T07:00:00\.000Z/)).toBeVisible();
+    await expect(page.getByText(/UTC 2026-12-15T09:00:00\.000Z/)).toBeVisible();
+    await expect(page.getByText(/UTC 2026-12-15T05:00:00\.000Z/)).toBeVisible();
+    await expect(page.getByText('Delta · DL 123')).toBeVisible();
+    await expect(page.getByText('Terminal 4')).toBeVisible();
 
     await page.getByRole('button', { name: 'Create journey request' }).click();
     await expect.poll(() => stub.getJourneyCreatePayload()).not.toBeNull();
@@ -2535,6 +2548,12 @@ test.describe('SJM command-centre responsive smoke', () => {
     expect(submitted.destination_lat).toBe(-1.3192);
     expect(submitted.destination_lng).toBe(36.9278);
     expect(submitted.timezone).toBe('Africa/Nairobi');
+    expect(submitted.service_type).toBe('airport_departure');
+    expect(submitted.principal_reference).toBe('E2E-BKG-100');
+    expect(submitted.airport_code).toBe('JFK');
+    expect(submitted.airline).toBe('Delta');
+    expect(submitted.flight_number).toBe('DL 123');
+    expect(submitted.flight_scheduled_at).toBe('2026-12-15T05:00:00.000Z');
     expect(submitted.stops).toHaveLength(1);
     expect(submitted.stops[0]).toMatchObject({ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556 });
   });
