@@ -15,8 +15,7 @@ if (process.env.VERCEL_ENV !== 'preview') {
 
 const configuredApi = process.env.VITE_API_BASE_URL;
 if (!configuredApi) {
-  console.log('[preview-csp] skipped: VITE_API_BASE_URL is not configured');
-  process.exit(0);
+  throw new Error('[preview-csp] VITE_API_BASE_URL is required for preview builds; refusing production API fallback');
 }
 
 let apiUrl;
@@ -28,7 +27,7 @@ try {
 
 if (
   apiUrl.protocol !== 'https:' ||
-  !apiUrl.hostname.endsWith('.vercel.app') ||
+  !apiUrl.hostname.endsWith('-onyari-s-projects.vercel.app') ||
   !apiUrl.hostname.startsWith('sonalit-api-recovery-') ||
   apiUrl.username ||
   apiUrl.password ||
