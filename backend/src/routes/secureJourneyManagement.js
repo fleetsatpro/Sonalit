@@ -259,7 +259,7 @@ function mergeLocationCandidates(airports,places,limit=8) {
   for(const item of [...(airports||[]),...(places||[])]) {
     const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,240);
     if(!name||!validCoordinate(lat,lng))continue;
-    const key=lat.toFixed(4)+','+lng.toFixed(4);
+    const key=lat.toFixed(5)+','+lng.toFixed(5);
     if(seen.has(key))continue;
     seen.add(key);
     output.push({...item,name,lat,lng,kind:item.kind==='airport'?'airport':'place'});
@@ -1278,13 +1278,13 @@ router.get('/journeys',authorize('admin','dispatcher','operator','analyst'),asyn
 // duplicate code remains a visible choice rather than an automatic guess.
 router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHandler(async(req,res)=>{
   const query=txt(req.query.q,120);
-  if(query.length<2)return res.json({data:{query,results:[],airport_reference_status:'NOT_REQUESTED',places_provider:null}});
+  if(query.length<3)return res.json({data:{query,results:[],airport_reference_status:'NOT_REQUESTED',places_provider:null}});
   const parsedLimit=Number.parseInt(String(req.query.limit||'8'),10);
   const limit=Number.isInteger(parsedLimit)?Math.max(1,Math.min(8,parsedLimit)):8;
   const rawLat=Number(req.query.lat),rawLng=Number(req.query.lng);
   const proximity=Number.isFinite(rawLat)&&Number.isFinite(rawLng)&&rawLat>=-90&&rawLat<=90&&rawLng>=-180&&rawLng<=180
     ?{lat:rawLat,lng:rawLng}:undefined;
-  const exactCode=/^[A-Za-z0-9]{3,4}$/.test(query);
+  const exactCode=/^[A-Za-z]{3,4}$/.test(query);
   const [placeOutcome,airportOutcome]=await Promise.all([
     geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity})
       .then(value=>({status:'READY',value})).catch(()=>({status:'UNAVAILABLE',value:null})),
