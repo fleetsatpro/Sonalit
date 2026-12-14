@@ -9,7 +9,7 @@ import { createOperationalDeviceMarker, setOperationalMarkerDensity } from '../l
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { DARK_STREET_STYLE, STREET_STYLE, SAT_STYLE } from '../lib/mapStyles.js';
 import { toCoordinatePair as mapCoord } from '../lib/coordinatePair.js';
-import { localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../lib/sjmJourneyTime.js';
+import { localDateTimeCandidatesInTimezone, localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../lib/sjmJourneyTime.js';
 import { correlateJourneyFlight, resolveAirspaceDisplayStatus } from '../lib/sjmAirspaceMatch.js';
 import { useAuthStore } from '../stores/auth.js';
 import SjmTravellerProgramme from '../components/sjm/SjmTravellerProgramme.js';
@@ -19,9 +19,11 @@ import { Activity, AlertTriangle, ArrowLeft, ArrowRight, ArrowUpRight, CalendarC
 
 type Status='requested'|'planning'|'assessment_pending'|'ready_for_review'|'approved'|'ready_to_depart'|'in_progress'|'paused'|'exception'|'arrival_pending_verification'|'closed'|'cancelled'|'aborted'|'on_hold';
 type Point={lat:number;lng:number;name?:string;label?:string};
+type IntakeTimeChoice=''|'earlier'|'later';
 type LocationSuggestion={name:string;lat:number;lng:number;kind:'airport'|'place';source?:string;iata?:string|null;icao?:string|null;municipality?:string|null;country_code?:string|null};
 type LocationSearchPayload={data:{query:string;results:LocationSuggestion[];airport_reference_status?:string;places_provider?:string|null}};
 function coordinatePoint(lat:unknown,lng:unknown):Point|null{const pair=mapCoord(lat,lng);return pair?{lat:pair[1],lng:pair[0]}:null;}
+function utcOffsetLabel(offsetMinutes:number):string{const sign=offsetMinutes>=0?'+':'−';const absolute=Math.abs(offsetMinutes);return 'UTC'+sign+String(Math.floor(absolute/60)).padStart(2,'0')+':'+String(absolute%60).padStart(2,'0');}
 type Stop={id:string;sequence:number;name:string;stop_type:string;lat?:number|null;lng?:number|null;planned_arrival_at?:string|null;planned_departure_at?:string|null;duration_minutes?:number|null;stop_status:'planned'|'reached'|'skipped';confirmed_at?:string|null;confirmation_source?:string|null;instructions?:string|null};
 type EventRow={id:string;event_type:string;summary:string;detail:Record<string,unknown>;source:string;created_at:string};
 type Assessment={route_status?:string;safety_gate?:string;overall_risk_score?:number;routing_provider?:string;ai_summary?:string;risk_zone_count?:number;recommended_route?:{blocked?:boolean;distance_km?:number;estimated_duration_minutes?:number;waypoints?:Point[];risk_factors?:string[]}};
@@ -452,7 +454,7 @@ export default function SecureJourneyManagement(){
  const [showCreate,setShowCreate]=useState(false);
  const [intakeMode,setIntakeMode]=useState<'create'|'edit'>('create');
  const [editAcknowledged,setEditAcknowledged]=useState(false);
- const [editBaseline,setEditBaseline]=useState<{journeyId:string;timezone:string;departureInput:string;departureAt:string|null;arrivalInput:string;arrivalAt:string|null}|null>(null);
+ const [editBaseline,setEditBaseline]=useState<{journeyId:string;timezone:string;departureInput:string;departureAt:string|null;arrivalInput:string;arrivalAt:string|null;flightInput:string;flightAt:string|null}|null>(null);
  const [workspaceTab,setWorkspaceTab]=useState<'overview'|'command'|'travel'|'dossier'|'timeline'|'itinerary'|'evidence'|'resources'|'airspace'|'reports'>('overview');
  const [airspaceAreaCentre,setAirspaceAreaCentre]=useState<{latitude:number;longitude:number}|null>(null);
  useEffect(()=>setAirspaceAreaCentre(null),[selectedId]);
@@ -460,6 +462,9 @@ export default function SecureJourneyManagement(){
  const [lastGeneratedReport,setLastGeneratedReport]=useState<{id:string;report_date:string;report_type:string}|null>(null);
  const [reportDownloadError,setReportDownloadError]=useState('');
  const [form,setForm]=useState({...EMPTY});
+ const [departureTimeChoice,setDepartureTimeChoice]=useState<IntakeTimeChoice>('');
+ const [arrivalTimeChoice,setArrivalTimeChoice]=useState<IntakeTimeChoice>('');
+ const [flightTimeChoice,setFlightTimeChoice]=useState<IntakeTimeChoice>('');
  const [stopDrafts,setStopDrafts]=useState<StopDraft[]>([]);
  const [intakeStep,setIntakeStep]=useState<0|1|2|3>(0);
  const [intakePickTarget,setIntakePickTarget]=useState<IntakePickTarget>(null);
@@ -470,13 +475,24 @@ export default function SecureJourneyManagement(){
   const [flightStatusDraft,setFlightStatusDraft]=useState('scheduled');
   const [flightStatusNote,setFlightStatusNote]=useState('');
 
+ const departureTimeCandidates=useMemo(()=>localDateTimeCandidatesInTimezone(form.planned_departure_at,form.timezone),[form.planned_departure_at,form.timezone]);
+ const arrivalTimeCandidates=useMemo(()=>localDateTimeCandidatesInTimezone(form.planned_arrival_at,form.timezone),[form.planned_arrival_at,form.timezone]);
+ const flightTimeCandidates=useMemo(()=>form.flight_scheduled_at?localDateTimeCandidatesInTimezone(form.flight_scheduled_at,form.timezone):[],[form.flight_scheduled_at,form.timezone]);
+ const timeBaselineMatches=intakeMode==='edit'&&editBaseline?.journeyId===selectedId&&editBaseline.timezone===form.timezone;
+ const flightTimeUnchanged=timeBaselineMatches&&form.flight_scheduled_at===editBaseline?.flightInput;
+ const departureTimeUnchanged=timeBaselineMatches&&form.planned_departure_at===editBaseline?.departureInput;
+ const arrivalTimeUnchanged=timeBaselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput;
  const intakeStepIssue=useMemo(()=>{
   if(intakeStep===3&&intakeMode==='edit'&&!editAcknowledged)return 'Acknowledge that this revision invalidates the prior route assessment and release authorisations.';
   if(intakeStep===0){
    if(!form.title.trim())return 'Add a clear journey title.';
    if(!form.purpose.trim())return 'Record the operational purpose and constraints.';
    try{new Intl.DateTimeFormat('en',{timeZone:form.timezone}).format(new Date())}catch{return 'Choose a valid IANA reporting timezone, for example Africa/Nairobi.'}
-   if(form.flight_scheduled_at&&!localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone))return 'The scheduled flight time is invalid or does not exist in the selected timezone.';
+   if(form.flight_scheduled_at&&!flightTimeUnchanged){
+    if(!flightTimeCandidates.length)return 'The scheduled flight time is invalid or does not exist in the selected timezone.';
+    if(flightTimeCandidates.length>1&&!flightTimeChoice)return 'The scheduled flight time occurs twice because of a clock change. Choose the first or second occurrence.';
+    if(!localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone,flightTimeChoice||undefined))return 'Choose a valid occurrence for the scheduled flight time.';
+   }
    return null;
   }
   if(intakeStep===1){
@@ -484,8 +500,12 @@ export default function SecureJourneyManagement(){
    if(!mapCoord(form.origin_lat,form.origin_lng))return 'Choose an origin suggestion, click the map, or enter both coordinates manually.';
    if(!mapCoord(form.destination_lat,form.destination_lng))return 'Choose a destination suggestion, click the map, or enter both coordinates manually.';
    try{
-    const departure=localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone);
-    const arrival=localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone);
+    if(!departureTimeUnchanged&&!departureTimeCandidates.length)return 'Choose a real planned departure time in the selected timezone; this clock time may be skipped by a daylight-saving change.';
+    if(!departureTimeUnchanged&&departureTimeCandidates.length>1&&!departureTimeChoice)return 'The departure clock time occurs twice. Choose its first or second occurrence.';
+    if(!arrivalTimeUnchanged&&!arrivalTimeCandidates.length)return 'Choose a real planned arrival time in the selected timezone; this clock time may be skipped by a daylight-saving change.';
+    if(!arrivalTimeUnchanged&&arrivalTimeCandidates.length>1&&!arrivalTimeChoice)return 'The arrival clock time occurs twice. Choose its first or second occurrence.';
+    const departure=departureTimeUnchanged?editBaseline?.departureAt:localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone,departureTimeChoice||undefined);
+    const arrival=arrivalTimeUnchanged?editBaseline?.arrivalAt:localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone,arrivalTimeChoice||undefined);
     if(!departure||!arrival)return 'Set both planned departure and planned arrival times.';
     if(Date.parse(arrival)<=Date.parse(departure))return 'Planned arrival must be after planned departure.';
    }catch(error){return errorText(error,'Check the selected timezone and movement window.')}
@@ -497,7 +517,7 @@ export default function SecureJourneyManagement(){
    return null;
   }
   return null;
- },[intakeStep,form,stopDrafts,intakeMode,editAcknowledged]);
+ },[intakeStep,form,stopDrafts,intakeMode,editAcknowledged,departureTimeCandidates,arrivalTimeCandidates,flightTimeCandidates,departureTimeChoice,arrivalTimeChoice,flightTimeChoice,departureTimeUnchanged,arrivalTimeUnchanged,flightTimeUnchanged,editBaseline]);
  const applyIntakeMapPoint=(point:{lat:number;lng:number})=>{
   const lat=point.lat.toFixed(6),lng=point.lng.toFixed(6);
   if(intakePickTarget==='origin')setForm(prev=>({...prev,origin_lat:lat,origin_lng:lng}));
@@ -633,10 +653,10 @@ export default function SecureJourneyManagement(){
   return {...form,
    origin_lat:Number(form.origin_lat),origin_lng:Number(form.origin_lng),
    destination_lat:Number(form.destination_lat),destination_lng:Number(form.destination_lng),
-   planned_departure_at:baselineMatches&&form.planned_departure_at===editBaseline?.departureInput?editBaseline.departureAt:localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone),
-   planned_arrival_at:baselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput?editBaseline.arrivalAt:localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone),
+   planned_departure_at:baselineMatches&&form.planned_departure_at===editBaseline?.departureInput?editBaseline.departureAt:localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone,departureTimeChoice||undefined),
+   planned_arrival_at:baselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput?editBaseline.arrivalAt:localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone,arrivalTimeChoice||undefined),
    client_id:form.client_id||null,
-   flight_scheduled_at:form.flight_scheduled_at?localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone):null,airport_code:form.airport_code.trim().toUpperCase()||null,flight_number:form.flight_number.trim().toUpperCase()||null,principal_reference:form.principal_reference.trim()||null,terminal:form.terminal.trim()||null,airline:form.airline.trim()||null,meet_greet_instructions:form.meet_greet_instructions.trim()||null,
+   flight_scheduled_at:baselineMatches&&form.flight_scheduled_at===editBaseline?.flightInput?editBaseline.flightAt:form.flight_scheduled_at?localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone,flightTimeChoice||undefined):null,airport_code:form.airport_code.trim().toUpperCase()||null,flight_number:form.flight_number.trim().toUpperCase()||null,principal_reference:form.principal_reference.trim()||null,terminal:form.terminal.trim()||null,airline:form.airline.trim()||null,meet_greet_instructions:form.meet_greet_instructions.trim()||null,
    stops:stopDrafts.map(s=>({name:s.name,stop_type:s.stop_type,lat:s.lat===''?null:Number(s.lat),lng:s.lng===''?null:Number(s.lng),instructions:s.instructions||null,planned_arrival_at:s.planned_arrival_at||null,planned_departure_at:s.planned_departure_at||null,duration_minutes:s.duration_minutes??null})),
    ...(intakeMode==='edit'?{acknowledge_route_authorization_invalidation:editAcknowledged}:{})
   };
@@ -662,7 +682,7 @@ export default function SecureJourneyManagement(){
   const departureInput=localDateTimeInputInTimezone(source.planned_departure_at,timezone);
   const arrivalInput=localDateTimeInputInTimezone(source.planned_arrival_at,timezone);
   setIntakeMode('edit');setEditAcknowledged(false);setIntakeStep(0);setIntakePickTarget(null);
-  setEditBaseline({journeyId:source.id,timezone,departureInput,departureAt:source.planned_departure_at||null,arrivalInput,arrivalAt:source.planned_arrival_at||null});
+  setEditBaseline({journeyId:source.id,timezone,departureInput,departureAt:source.planned_departure_at||null,arrivalInput,arrivalAt:source.planned_arrival_at||null,flightInput:localDateTimeInputInTimezone(source.flight_scheduled_at,timezone),flightAt:source.flight_scheduled_at||null});
   setForm({title:source.title||'',purpose:source.purpose||'',client_id:source.client_id||'',service_type:source.service_type||'executive_transfer',principal_reference:source.principal_reference||'',airport_code:source.airport_code||'',terminal:source.terminal||'',airline:source.airline||'',flight_number:source.flight_number||'',flight_scheduled_at:localDateTimeInputInTimezone(source.flight_scheduled_at,timezone),meet_greet_instructions:source.meet_greet_instructions||'',transport_mode:source.transport_mode||'road',origin_label:source.origin_label||'',origin_lat:String(source.origin_lat??''),origin_lng:String(source.origin_lng??''),destination_label:source.destination_label||'',destination_lat:String(source.destination_lat??''),destination_lng:String(source.destination_lng??''),planned_departure_at:departureInput,planned_arrival_at:arrivalInput,timezone});
   setStopDrafts((source.stops||[]).map(s=>({name:s.name,stop_type:s.stop_type,lat:s.lat==null?'':String(s.lat),lng:s.lng==null?'':String(s.lng),instructions:s.instructions||'',planned_arrival_at:s.planned_arrival_at||null,planned_departure_at:s.planned_departure_at||null,duration_minutes:s.duration_minutes??null})));
   create.reset();updateJourney.reset();setShowCreate(true);
