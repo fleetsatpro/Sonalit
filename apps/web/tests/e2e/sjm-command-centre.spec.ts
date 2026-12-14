@@ -110,9 +110,31 @@ type SjmApiStubOptions = {
 async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
   let flightStatusObservation = { flight_status: journey.flight_status, flight_status_source: journey.flight_status_source, flight_status_observed_at: journey.flight_status_observed_at, flight_status_note: journey.flight_status_note };
   const flightStatusUpdates: Array<{flight_status:string;note:string|null}> = [];
+  let journeyCreatePayload: Record<string, unknown> | null = null;
   await page.route('**/api/v1/sjm/**', async (route) => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
+    if (pathname === '/api/v1/sjm/journeys/location-search' && route.request().method() === 'GET') {
+      const query = url.searchParams.get('q')?.trim().toUpperCase() || '';
+      const candidates = query === 'JFK'
+        ? [{ name: 'John F. Kennedy International Airport (JFK / KJFK) · Queens, US', lat: 40.6413, lng: -73.7781, kind: 'airport', source: 'OurAirports', iata: 'JFK', icao: 'KJFK' }]
+        : query === 'NBO'
+          ? [{ name: 'Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE', lat: -1.3192, lng: 36.9278, kind: 'airport', source: 'OurAirports', iata: 'NBO', icao: 'HKJK' }]
+          : [];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { query, results: candidates, airport_reference_status: candidates.length ? 'RESOLVED' : 'NOT_FOUND', places_provider: 'fixture' } }),
+      });
+    }
+    if (pathname === '/api/v1/sjm/journeys' && route.request().method() === 'POST') {
+      journeyCreatePayload = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { ...journey, ...journeyCreatePayload, id: JOURNEY_ID, reference: 'SJM-E2E-CREATED', status: 'requested' } }),
+      });
+    }
     if (pathname === '/api/v1/sjm/airspace') {
       return route.fulfill({
         status: 200,
@@ -327,7 +349,7 @@ async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
       }),
     }),
   );
-  return { flightStatusUpdates };
+  return { flightStatusUpdates, getJourneyCreatePayload: () => journeyCreatePayload };
 }
 
 async function stubFieldSjmApi(page: Page, detail: Record<string, unknown> = { ...journey, duty_roles: ['driver'] }) {
