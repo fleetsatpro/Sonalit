@@ -120,7 +120,9 @@ async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
         ? [{ name: 'John F. Kennedy International Airport (JFK / KJFK) · Queens, US', lat: 40.6413, lng: -73.7781, kind: 'airport', source: 'OurAirports', iata: 'JFK', icao: 'KJFK' }]
         : query === 'NBO'
           ? [{ name: 'Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE', lat: -1.3192, lng: 36.9278, kind: 'airport', source: 'OurAirports', iata: 'NBO', icao: 'HKJK' }]
-          : [];
+          : query === 'VOI CHECKPOINT'
+            ? [{ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556, kind: 'place', source: 'fixture' }]
+            : [];
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -2503,6 +2505,13 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByLabel('Planned departure · local time').fill('2026-12-15T10:00');
     await page.getByLabel('Planned arrival · local time').fill('2026-12-15T12:00');
     await page.getByRole('button', { name: /Continue to Stops/ }).click();
+    await page.getByRole('button', { name: /Add stop/ }).click();
+    const stopName = page.getByRole('combobox', { name: 'Stop 1 name' });
+    await stopName.fill('Voi checkpoint');
+    await expect(page.getByRole('option', { name: /Voi checkpoint, Voi/ })).toBeVisible();
+    await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
+    await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
+    await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
     await page.getByRole('button', { name: /Continue to Review/ }).click();
     await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
     await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
@@ -2517,7 +2526,8 @@ test.describe('SJM command-centre responsive smoke', () => {
     expect(submitted.destination_lat).toBe(-1.3192);
     expect(submitted.destination_lng).toBe(36.9278);
     expect(submitted.timezone).toBe('Africa/Nairobi');
-    expect(submitted.stops).toEqual([]);
+    expect(submitted.stops).toHaveLength(1);
+    expect(submitted.stops[0]).toMatchObject({ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556 });
   });
 
 
