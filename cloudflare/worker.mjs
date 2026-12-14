@@ -5,7 +5,7 @@ import { createSharedInitializer } from "./requestLifecycle.mjs";
 export { SonalitRealtime } from "./realtime.mjs";
 
 const API_PORT = 3000;
-const WORKER_BUILD_ID = "sonalit-sjm-main-20261214";
+const WORKER_BUILD_ID = "sonalit-sjm-main-20261214-r2";
 const QUEUE_BINDINGS = {
   gps: "GPS_QUEUE",
   alert: "ALERT_QUEUE",

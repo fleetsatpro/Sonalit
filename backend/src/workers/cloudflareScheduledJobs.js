@@ -28,11 +28,21 @@ async function runPartitionArchive() {
   return summary;
 }
 
-async function runCfoEodFinalization() {
+async function runCfoEodFinalization(env = {}) {
   const { isCfoModuleEnabled } = require('../utils/cfoFlag');
   if (!await isCfoModuleEnabled()) return { skipped: true, reason: 'cfo_module_disabled', queued: 0 };
-  const { convoyReportQueue } = require('../config/queue').getQueues();
-  if (!convoyReportQueue) return { skipped: true, reason: 'convoy_report_queue_unavailable', queued: 0 };
+
+  const isCloudflareRuntime = String(process.env.SONALIT_RUNTIME_PLATFORM || '').toLowerCase() === 'cloudflare'
+    || String(process.env.CLOUDFLARE_WORKERS || '').toLowerCase() === 'true'
+    || String(process.env.RUNTIME_PROVIDER || '').toLowerCase() === 'cloudflare-workers';
+  const cloudflareQueue = isCloudflareRuntime ? env?.CONVOY_REPORT_QUEUE : null;
+  const bullQueue = isCloudflareRuntime ? null : require('../config/queue').getQueues().convoyReportQueue;
+  if (isCloudflareRuntime && typeof cloudflareQueue?.send !== 'function') {
+    return { skipped: true, reason: 'cloudflare_convoy_report_queue_unavailable', queued: 0 };
+  }
+  if (!isCloudflareRuntime && typeof bullQueue?.add !== 'function') {
+    return { skipped: true, reason: 'convoy_report_queue_unavailable', queued: 0 };
+  }
 
   const { rows: orgs } = await globalQuery(
     'SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id',
@@ -61,11 +71,22 @@ async function runCfoEodFinalization() {
       [orgId],
     ));
     for (const row of rows) {
-      await convoyReportQueue.add(
-        'generateReport',
-        { convoy_id: row.convoy_id, report_date: row.report_date },
-        { jobId: `genReport:${orgId}:${row.convoy_id}:${row.report_date}`, removeOnComplete: { count: 200 } },
-      );
+      const reportData = { convoy_id: row.convoy_id, report_date: row.report_date };
+      const jobId = `genReport:${orgId}:${row.convoy_id}:${row.report_date}`;
+      if (isCloudflareRuntime) {
+        await cloudflareQueue.send({
+          id: jobId,
+          name: 'generateReport',
+          data: reportData,
+          enqueuedAt: new Date().toISOString(),
+        }, { contentType: 'json' });
+      } else {
+        await bullQueue.add(
+          'generateReport',
+          reportData,
+          { jobId, removeOnComplete: { count: 200 } },
+        );
+      }
       queued++;
     }
   }

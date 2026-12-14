@@ -233,7 +233,7 @@ async function processQueueJob(queueName, message, env = {}) {
       }
       if (job.name === 'scheduledRecount') return reports.handleScheduledRecount();
       if (job.name === 'convoy:eod-finalization') {
-        return require('./cloudflareScheduledJobs').runCfoEodFinalization();
+        return require('./cloudflareScheduledJobs').runCfoEodFinalization(env);
       }
       throw new Error(`Unsupported convoy report job: ${job.name}`);
     }
