@@ -2531,4 +2531,48 @@ test.describe('SJM command-centre responsive smoke', () => {
   });
 
 
+  test('requires an explicit occurrence for repeated DST local times before journey submission', async ({ page }) => {
+    await seedAuth(page);
+    const stub = await stubSjmApi(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/sjm', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Journey operations' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'New journey', exact: true }).first().click();
+    await page.getByRole('textbox', { name: 'Journey title' }).fill('Paris repeated-hour validation');
+    await page.getByRole('textbox', { name: 'Journey purpose and constraints' }).fill('E2E validation of explicit timezone-fold selection.');
+    await page.getByLabel('Time zone').fill('Europe/Paris');
+    await page.getByLabel('Scheduled flight time · journey timezone').fill('2027-10-31T02:30');
+    const flightOccurrence = page.getByLabel('Repeated scheduled flight time · choose occurrence');
+    await expect(flightOccurrence).toBeVisible();
+    await flightOccurrence.selectOption('later');
+    await page.getByRole('button', { name: /Continue to Route/ }).click();
+
+    const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
+    await origin.fill('JFK');
+    await page.getByRole('option', { name: /John F\. Kennedy International Airport/ }).click();
+    const destination = page.getByRole('combobox', { name: 'Destination / arrival point name' });
+    await destination.fill('NBO');
+    await page.getByRole('option', { name: /Jomo Kenyatta International Airport/ }).click();
+
+    await page.getByLabel('Planned departure · local time').fill('2027-10-31T02:30');
+    await page.getByLabel('Planned arrival · local time').fill('2027-10-31T02:30');
+    const departureOccurrence = page.getByLabel('Repeated departure time · choose occurrence');
+    const arrivalOccurrence = page.getByLabel('Repeated arrival time · choose occurrence');
+    await expect(departureOccurrence).toBeVisible();
+    await expect(arrivalOccurrence).toBeVisible();
+    await departureOccurrence.selectOption('earlier');
+    await arrivalOccurrence.selectOption('later');
+
+    await page.getByRole('button', { name: /Continue to Stops/ }).click();
+    await page.getByRole('button', { name: /Continue to Review/ }).click();
+    await page.getByRole('button', { name: 'Create journey request' }).click();
+    await expect.poll(() => stub.getJourneyCreatePayload()).not.toBeNull();
+    const submitted = stub.getJourneyCreatePayload()!;
+    expect(submitted.planned_departure_at).toBe('2027-10-31T00:30:00.000Z');
+    expect(submitted.planned_arrival_at).toBe('2027-10-31T01:30:00.000Z');
+    expect(submitted.flight_scheduled_at).toBe('2027-10-31T01:30:00.000Z');
+  });
+
+
 });
