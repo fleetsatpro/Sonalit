@@ -90,6 +90,7 @@ function validDateOnly(v) { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(
 function validateStop(s) {
   if (!s || typeof s!=='object' || Array.isArray(s)) return 'Each stop must be an object.';
   if (!txt(s.name,160)) return 'Every stop needs a name.';
+  if (s.instructions!=null&&(typeof s.instructions!=='string'||s.instructions.length>1200)) return 'Stop instructions must be text no longer than 1200 characters.';
   if (!STOP_TYPES.includes(s.stop_type || 'checkpoint')) return 'Stop type is not supported.';
   if ((s.lat==null)!==(s.lng==null)) return 'Stop latitude and longitude must be supplied together.';
   if (s.lat==null || s.lng==null) return 'Stop coordinates are required so the routed itinerary includes this stop.';
