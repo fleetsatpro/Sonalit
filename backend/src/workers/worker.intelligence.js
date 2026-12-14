@@ -1,4 +1,5 @@
 require('dotenv').config();
+const isCloudflareRuntime = String(process.env.SONALIT_RUNTIME_PLATFORM || '').toLowerCase() === 'cloudflare';
 const { runNewsMesh } = require('../utils/intelligenceNewsMesh');
 const { runCollectionFabric } = require('../utils/collectionFabric');
 const { runRegionalIncidentSweep } = require('../utils/regionalIncidentFabric');
@@ -313,10 +314,23 @@ async function shutdown(signal) {
   process.exit(0);
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+if (!isCloudflareRuntime) {
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}
 
-(async () => {
+// Queue handlers are imported by the Cloudflare queue processor. Export only the
+// explicit event handlers; keep the existing worker lifecycle and leader startup.
+module.exports = {
+  evaluateSpatialEye,
+  runPublicationRecovery,
+  runPublicationBoundary,
+};
+
+if (!isCloudflareRuntime) {
+  // The Cloudflare scheduled/queue pipeline calls the exported functions directly;
+  // only the standalone Node worker owns this advisory-leader/timer lifecycle.
+  (async () => {
   logger.info(`Intelligence worker online; collection cadence=${intervalMs / 60000}m; spatial cadence=${spatialIntervalMs / 1000}s; news mesh + synthesis agents enabled`);
   // Do not publish a startup readiness snapshot until persisted circuit state is hydrated.
   await startFabricHydration();
@@ -400,4 +414,5 @@ process.on('SIGINT', () => shutdown('SIGINT'));
     logger.error(`Intelligence advisory leader loop stopped unexpectedly: ${error.message}`);
     if (!stopping) void shutdown('LEADER_LOOP_FAILURE');
   });
-})();
+  })();
+}

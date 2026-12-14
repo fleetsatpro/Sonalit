@@ -6,7 +6,7 @@ const telegramMtproto=require('./telegramMtproto');
 const logger=require('./logger');
 const { plainText, incidentCategory, assessIncidentSeverity, securityRelevance } = require('./intelligenceTriage');
 
-const TIMEOUT_MS=15000,MAX_ITEMS=100;
+const TIMEOUT_MS=15000,MAX_ITEMS=100,RSS_MAX_AGE_DAYS=14;
 const INCIDENT_TERMS=['protest','protests','rally','demonstration','fire','explosion','gunfire','shooting','attack','attacked','ambush','kidnapping','abduction','IED','bomb','accident','crash','collision','traffic','roadblock','unrest','riot','robbery','flooding','flood','landslide','earthquake','storm','curfew','clash','murder','killed','missing','closure','closed','shutdown','outage','derailment','tanker','spill','border','crossing','strike','evacuation','warning','alert'];
 const INCIDENT_QUERY=INCIDENT_TERMS.map(v=>`"${v}"`).join(' OR ');
 
@@ -72,17 +72,18 @@ const RSS_FEEDS=[
  {name:'Nile Post Uganda',url:GOOGLE_RSS('site:nilepost.co.ug Uganda incident OR police'),country_code:'UG',reliability:68},
  {name:'Uganda Police',url:GOOGLE_RSS('site:upf.go.ug Uganda police'),country_code:'UG',reliability:90},
 
- {name:'Mwananchi Tanzania',url:GOOGLE_RSS('site:mwananchi.co.tz Tanzania security OR accident OR protest'),country_code:'TZ',reliability:80,gl:'TZ',hl:'en-TZ'},
- {name:'The Citizen Tanzania',url:GOOGLE_RSS('site:thecitizen.co.tz Tanzania security OR accident OR protest','TZ','en-TZ'),country_code:'TZ',reliability:80},
+ {name:'Mwananchi Tanzania',url:GOOGLE_RSS('site:mwananchi.co.tz Tanzania security OR accident OR protest','TZ','en-TZ'),country_code:'TZ',reliability:80},
+ {name:'The Citizen Tanzania',url:'https://www.thecitizen.co.tz/tanzania/rss.xml',fallback_url:GOOGLE_RSS('site:thecitizen.co.tz Tanzania security OR accident OR protest','TZ','en-TZ'),country_code:'TZ',reliability:82},
  {name:'Daily News Tanzania',url:GOOGLE_RSS('site:dailynews.co.tz Tanzania incident OR security','TZ','en-TZ'),country_code:'TZ',reliability:76},
  {name:'IPP Media Tanzania',url:GOOGLE_RSS('site:ippmedia.com Tanzania incident OR security','TZ','en-TZ'),country_code:'TZ',reliability:72},
  {name:'TanzaniaInvest',url:'https://tanzaniainvest.com/feed',country_code:'TZ',reliability:65},
 
- {name:'New Times Rwanda',url:GOOGLE_RSS('site:newtimes.co.rw Rwanda police OR security OR accident','RW','en-RW'),country_code:'RW',reliability:80},
- {name:'Kigali Today Rwanda',url:GOOGLE_RSS('site:kigalitoday.com Rwanda incident OR police','RW','en-RW'),country_code:'RW',reliability:76},
- {name:'Taarifa Rwanda',url:GOOGLE_RSS('site:taarifa.rw Rwanda security OR accident','RW','en-RW'),country_code:'RW',reliability:70},
- {name:'Rwanda Today',url:GOOGLE_RSS('site:rwandatoday.africa Rwanda incident OR security','RW','en-RW'),country_code:'RW',reliability:68},
- {name:'Rwanda National Police',url:GOOGLE_RSS('site:police.gov.rw Rwanda police OR road safety OR crime','RW','en-RW'),country_code:'RW',reliability:92},
+ {name:'New Times Rwanda',url:'https://www.newtimes.co.rw/rssFeed/14',fallback_url:GOOGLE_RSS('site:newtimes.co.rw Rwanda police OR security OR accident','KE','en-KE'),country_code:'RW',reliability:82},
+ {name:'RealRwanda',url:'https://realrwanda.rw/en/rss/category/rwanda',fallback_url:GOOGLE_RSS('site:realrwanda.rw Rwanda news OR security OR incident','KE','en-KE'),country_code:'RW',reliability:72},
+ {name:'TheUpdate Rwanda Security',url:'https://theupdate.co.rw/rss/category/security',fallback_url:GOOGLE_RSS('site:theupdate.co.rw Rwanda security OR incident','KE','en-KE'),country_code:'RW',reliability:74},
+ {name:'RFI Rwanda',url:'https://www.rfi.fr/en/tag/rwanda/rss',fallback_url:GOOGLE_RSS('Rwanda security OR incident OR politics','KE','en-KE'),country_code:'RW',reliability:82},
+ {name:'Kigali Today Rwanda',url:GOOGLE_RSS('site:kigalitoday.com Rwanda incident OR police','KE','en-KE'),country_code:'RW',reliability:76},
+ {name:'Rwanda National Police',url:GOOGLE_RSS('site:police.gov.rw Rwanda police OR road safety OR crime','KE','en-KE'),country_code:'RW',reliability:92},
 
  {name:'IWACU Burundi',url:GOOGLE_RSS('site:iwacu-burundi.org Burundi security OR incident','BI','fr'),country_code:'BI',reliability:76},
  {name:'Radio Isanganiro Burundi',url:'https://isanganiro.org/feed',country_code:'BI',reliability:68},
@@ -179,7 +180,15 @@ async function fetchRss(feed){
       throw new Error(`${sourceName} returned HTML instead of RSS/XML`);
     }
     const x=xmlParser.parse(text),raw=x?.rss?.channel?.item||x?.feed?.entry||[],items=Array.isArray(raw)?raw:[raw];
-    const parsed=items.slice(0,MAX_ITEMS).map(i=>{const title=clean(rssText(i.title),700),body=clean(rssText(i.description)||rssText(i.summary)||rssText(i.content)||title,7000),link=rssLink(i.link),published=parseDate(rssText(i.pubDate)||rssText(i.published)||rssText(i.updated));return{external_id:i.guid?`rss:${rssText(i.guid)}`:(i.id?`rss:${rssText(i.id)}`:(link?`rss:${sha(link)}`:null)),title,body,text:body,url:link,published_at:published,language:rssText(i.language)||null,country_code:feed.country_code,credibility:feed.reliability,raw_metadata:{feed:feed.name,feed_url:url,primary_feed_url:feed.url,fallback_used:url!==feed.url}};}).filter(i=>detectCountry(`${i.title} ${i.body}`,null)!==null);
+    const parsed=items.slice(0,MAX_ITEMS).map(i=>{const title=clean(rssText(i.title),700),body=clean(rssText(i.description)||rssText(i.summary)||rssText(i.content)||title,7000),link=rssLink(i.link),published=parseDate(rssText(i.pubDate)||rssText(i.published)||rssText(i.updated));return{external_id:i.guid?`rss:${rssText(i.guid)}`:(i.id?`rss:${rssText(i.id)}`:(link?`rss:${sha(link)}`:null)),title,body,text:body,url:link,published_at:published,language:rssText(i.language)||null,country_code:feed.country_code,credibility:feed.reliability,raw_metadata:{feed:feed.name,feed_url:url,primary_feed_url:feed.url,fallback_used:url!==feed.url}};}).filter(i=>{
+      if(detectCountry(`${i.title} ${i.body}`,null)===null)return false;
+      if(!i.published_at)return false;
+      const publishedMs=Date.parse(i.published_at);
+      const nowMs=Date.now();
+      return Number.isFinite(publishedMs)&&
+        publishedMs>=nowMs-RSS_MAX_AGE_DAYS*24*60*60*1000&&
+        publishedMs<=nowMs+5*60*1000;
+    });
     if(url===feed.url&&feed.fallback_url&&parsed.length===0){
       throw new Error(`${sourceName} primary feed returned no usable regional items`);
     }
@@ -203,4 +212,4 @@ async function runRegionalIncidentSweep(orgId){return runWithOrgContext(orgId, a
  return{region:'EAST_AFRICA',duration_ms:Date.now()-started,results,totalSeen:results.reduce((s,r)=>s+(r.seen||0),0),totalInserted:results.reduce((s,r)=>s+(r.inserted||0),0),totalAlerts:results.reduce((s,r)=>s+(r.alerts||0),0)};
 });}
 async function runRegionalIncidentSweepAll(){const{rows:orgs}=await globalQuery('SELECT org_id FROM public.sonalit_list_active_org_ids() ORDER BY org_id');const results=[];for(const{org_id}of orgs){try{results.push(await runRegionalIncidentSweep(org_id));}catch(e){logger.warn(`Regional Incident Fabric: org=${org_id} failed: ${e.message}`);results.push({region:'EAST_AFRICA',status:'failed',error:e.message});}}return results;}
-module.exports={runRegionalIncidentSweep,runRegionalIncidentSweepAll,EA_CODES,EA_COUNTRIES,X_ACCOUNT_MONITORS,RSS_FEEDS,DEFAULT_TELEGRAM,category,severity,detectCountry,fetchRss,fetchGdelt,buildGdeltQuery,GDELT_QUERY_MAX_LENGTH};
+module.exports={runRegionalIncidentSweep,runRegionalIncidentSweepAll,EA_CODES,EA_COUNTRIES,X_ACCOUNT_MONITORS,RSS_FEEDS,DEFAULT_TELEGRAM,category,severity,detectCountry,fetchRss,fetchGdelt,buildGdeltQuery,GDELT_QUERY_MAX_LENGTH,RSS_MAX_AGE_DAYS};
