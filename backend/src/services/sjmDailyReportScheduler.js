@@ -18,6 +18,10 @@ function localClock(now,timezone) {
   const value=type=>parts.find(p=>p.type===type)?.value||'00';
   return {date,minute:Number(value('hour'))*60+Number(value('minute'))};
 }
+function reportTimezoneForJourney(journey,profileTimezone) {
+  const fallback=profileTimezone||'Africa/Nairobi';
+  return journey?.mission_dossier ? (journey.timezone||fallback) : fallback;
+}
 function shouldGenerateForToday(now,time,timezone) {
   try {
     const local=localClock(now,timezone);
@@ -51,7 +55,7 @@ async function runForOrganisation(orgId,now) {
       for(const journey of journeys.rows) {
         const missionComms=journey.mission_dossier?.communications_plan||{};
         const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'20:00';
-        const missionTimezone=journey.timezone||timezone;
+        const missionTimezone=reportTimezoneForJourney(journey,timezone);
         if(!shouldGenerateForToday(now,reportLocalTime,missionTimezone)){skipped++;continue;}
         let reportDate,plannedDate,taskEndDate,closedDate;
         try {
@@ -115,4 +119,4 @@ function startSjmDailyReportScheduler({isActive=()=>true}={}) {
   logger.info({organisations:orgIds.length},'SJM scheduled daily report generation registered (15-minute due scan, mission-local schedule with client-profile fallback)');
   return task;
 }
-module.exports={configuredOrgIds,localClock,shouldGenerateForToday,runScheduledDailyReports,startSjmDailyReportScheduler};
+module.exports={configuredOrgIds,localClock,reportTimezoneForJourney,shouldGenerateForToday,runScheduledDailyReports,startSjmDailyReportScheduler};
