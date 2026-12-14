@@ -34,7 +34,7 @@ async function fromMapbox(q, limit, opts, fetchImpl) {
   }
   const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?${params}`;
 
-  const resp = await fetchImpl(url, { headers: { 'User-Agent': UA } });
+  const resp = await fetchImpl(url, { headers: { 'User-Agent': UA }, ...(opts.signal ? { signal: opts.signal } : {}) });
   if (!resp.ok) return [];
   const json = await resp.json();
   const feats = Array.isArray(json.features) ? json.features : [];
@@ -53,7 +53,7 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
     params.set('viewbox', `${lng - 3},${lat + 3},${lng + 3},${lat - 3}`);
   }
 
-  const resp = await fetchImpl(`${NOMINATIM_URL}?${params}`, { headers: { 'User-Agent': UA } });
+  const resp = await fetchImpl(`${NOMINATIM_URL}?${params}`, { headers: { 'User-Agent': UA }, ...(opts.signal ? { signal: opts.signal } : {}) });
   if (!resp.ok) return [];
   const json = await resp.json();
   if (!Array.isArray(json)) return [];
@@ -76,13 +76,15 @@ async function geocode(query, opts = {}) {
   if (!fetchImpl || !q) return { results: [], provider: null };
 
   const limit = clampLimit(opts.limit);
+  const signal = opts.signal || (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(9000) : undefined);
+  const requestOptions = signal ? { ...opts, signal } : opts;
   const providers = [];
   if (opts.mapboxToken) providers.push({ name: 'mapbox', run: fromMapbox });
   providers.push({ name: 'nominatim', run: fromNominatim });
 
   for (const prov of providers) {
     try {
-      const found = await prov.run(q, limit, opts, fetchImpl);
+      const found = await prov.run(q, limit, requestOptions, fetchImpl);
       const results = found.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng));
       if (results.length) return { results, provider: prov.name };
     } catch { /* try the next provider */ }
