@@ -9,7 +9,7 @@ import { createOperationalDeviceMarker, setOperationalMarkerDensity } from '../l
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { DARK_STREET_STYLE, STREET_STYLE, SAT_STYLE } from '../lib/mapStyles.js';
 import { toCoordinatePair as mapCoord } from '../lib/coordinatePair.js';
-import { localDateTimeInputInTimezone } from '../lib/sjmJourneyTime.js';
+import { localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../lib/sjmJourneyTime.js';
 import { correlateJourneyFlight, resolveAirspaceDisplayStatus } from '../lib/sjmAirspaceMatch.js';
 import { useAuthStore } from '../stores/auth.js';
 import SjmTravellerProgramme from '../components/sjm/SjmTravellerProgramme.js';
@@ -425,8 +425,8 @@ export default function SecureJourneyManagement(){
    if(!mapCoord(form.origin_lat,form.origin_lng))return 'Set a valid origin latitude/longitude pair. The map picker can capture it.';
    if(!mapCoord(form.destination_lat,form.destination_lng))return 'Set a valid destination latitude/longitude pair. The map picker can capture it.';
    try{
-    const departure=localDateTimeInTimezone(form.planned_departure_at,form.timezone);
-    const arrival=localDateTimeInTimezone(form.planned_arrival_at,form.timezone);
+    const departure=localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone);
+    const arrival=localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone);
     if(!departure||!arrival)return 'Set both planned departure and planned arrival times.';
     if(Date.parse(arrival)<=Date.parse(departure))return 'Planned arrival must be after planned departure.';
    }catch(error){return errorText(error,'Check the selected timezone and movement window.')}
@@ -564,10 +564,10 @@ export default function SecureJourneyManagement(){
   return {...form,
    origin_lat:Number(form.origin_lat),origin_lng:Number(form.origin_lng),
    destination_lat:Number(form.destination_lat),destination_lng:Number(form.destination_lng),
-   planned_departure_at:baselineMatches&&form.planned_departure_at===editBaseline?.departureInput?editBaseline.departureAt:localDateTimeInTimezone(form.planned_departure_at,form.timezone),
-   planned_arrival_at:baselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput?editBaseline.arrivalAt:localDateTimeInTimezone(form.planned_arrival_at,form.timezone),
+   planned_departure_at:baselineMatches&&form.planned_departure_at===editBaseline?.departureInput?editBaseline.departureAt:localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone),
+   planned_arrival_at:baselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput?editBaseline.arrivalAt:localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone),
    client_id:form.client_id||null,
-   flight_scheduled_at:form.flight_scheduled_at?localDateTimeInTimezone(form.flight_scheduled_at,form.timezone):null,airport_code:form.airport_code.trim().toUpperCase()||null,flight_number:form.flight_number.trim().toUpperCase()||null,principal_reference:form.principal_reference.trim()||null,terminal:form.terminal.trim()||null,airline:form.airline.trim()||null,meet_greet_instructions:form.meet_greet_instructions.trim()||null,
+   flight_scheduled_at:form.flight_scheduled_at?localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone):null,airport_code:form.airport_code.trim().toUpperCase()||null,flight_number:form.flight_number.trim().toUpperCase()||null,principal_reference:form.principal_reference.trim()||null,terminal:form.terminal.trim()||null,airline:form.airline.trim()||null,meet_greet_instructions:form.meet_greet_instructions.trim()||null,
    stops:stopDrafts.map(s=>({name:s.name,stop_type:s.stop_type,lat:s.lat===''?null:Number(s.lat),lng:s.lng===''?null:Number(s.lng),instructions:s.instructions||null,planned_arrival_at:s.planned_arrival_at||null,planned_departure_at:s.planned_departure_at||null,duration_minutes:s.duration_minutes??null})),
    ...(intakeMode==='edit'?{acknowledge_route_authorization_invalidation:editAcknowledged}:{})
   };
