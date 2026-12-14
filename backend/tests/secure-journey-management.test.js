@@ -223,6 +223,17 @@ describe('SJM validation and evidence boundaries', () => {
     expect(layer).toBeDefined();
   });
 
+  test('keeps SJM autocomplete off public Nominatim and polls airport data without repeating place lookups', () => {
+    const source=fs.readFileSync(path.join(__dirname, '../src/routes/secureJourneyManagement.js'), 'utf8');
+    const start=source.indexOf("router.get('/journeys/location-search'");
+    const end=source.indexOf("\nrouter.post('/journeys',",start);
+    const route=source.slice(start,end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(route).toContain('allowNominatimFallback:false');
+    expect(route).toContain('airport_reference_only');
+    expect(route).toContain("status:'SKIPPED'");
+  });
+
   test('registers the authenticated location-search route before the dynamic journey detail route', () => {
     const searchIndex=sjmRouter.stack.findIndex(layer => layer.route?.path === '/journeys/location-search' && layer.route.methods?.get === true);
     const detailIndex=sjmRouter.stack.findIndex(layer => layer.route?.path === '/journeys/:id' && layer.route.methods?.get === true);

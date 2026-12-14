@@ -78,7 +78,9 @@ async function geocode(query, opts = {}) {
   const limit = clampLimit(opts.limit);
   const providers = [];
   if (opts.mapboxToken) providers.push({ name: 'mapbox', run: fromMapbox });
-  providers.push({ name: 'nominatim', run: fromNominatim });
+  // Public Nominatim does not support autocomplete. Callers serving type-ahead
+  // queries must explicitly disable the one-off geocoding fallback.
+  if (opts.allowNominatimFallback !== false) providers.push({ name: 'nominatim', run: fromNominatim });
 
   for (const prov of providers) {
     // Give each provider its own timeout so a slow Mapbox attempt cannot

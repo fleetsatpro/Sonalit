@@ -6758,6 +6758,16 @@
         }
       }
     },
+    "/api/v1/sjm/journeys/location-search": {
+      "get": {
+        "operationId": "get_api_v1_sjm_journeys_location_search",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/sjm/journeys/{id}": {
       "get": {
         "operationId": "get_api_v1_sjm_journeys_id",

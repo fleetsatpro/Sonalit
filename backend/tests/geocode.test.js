@@ -93,6 +93,32 @@ describe('geocode', () => {
     expect(provider).toBe('nominatim');
   });
 
+  test('disables the public Nominatim fallback for autocomplete callers', async () => {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => ({ features: [] }) };
+    };
+    const result = await geocode('JFK', {
+      mapboxToken: 'tok',
+      allowNominatimFallback: false,
+      fetchImpl,
+    });
+    expect(result).toEqual({ results: [], provider: null });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('api.mapbox.com');
+  });
+
+  test('does not call public Nominatim when autocomplete has no configured provider', async () => {
+    let called = false;
+    const result = await geocode('JFK', {
+      allowNominatimFallback: false,
+      fetchImpl: async () => { called = true; throw new Error('unexpected network call'); },
+    });
+    expect(result).toEqual({ results: [], provider: null });
+    expect(called).toBe(false);
+  });
+
   test('both providers failing → empty, not a throw', async () => {
     const fetchImpl = async () => { throw new Error('network'); };
     await expect(geocode('x', { mapboxToken: 'tok', fetchImpl }))

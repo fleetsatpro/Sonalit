@@ -1299,9 +1299,14 @@ router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHand
   const proximity=Number.isFinite(rawLat)&&Number.isFinite(rawLng)&&rawLat>=-90&&rawLat<=90&&rawLng>=-180&&rawLng<=180
     ?{lat:rawLat,lng:rawLng}:undefined;
   const exactCode=/^[A-Za-z]{3,4}$/.test(query);
+  // Pending airport-reference retries must not repeat external place-provider
+  // requests. The first autocomplete request resolves places once; subsequent
+  // status polls only resolve the shared airport index.
+  const airportReferenceOnly=exactCode&&String(req.query.airport_reference_only||'').toLowerCase()==='true';
   const [placeOutcome,airportOutcome]=await Promise.all([
-    geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity})
-      .then(value=>({status:'READY',value})).catch(()=>({status:'UNAVAILABLE',value:null})),
+    airportReferenceOnly?Promise.resolve({status:'SKIPPED',value:null})
+      :geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity,allowNominatimFallback:false})
+        .then(value=>({status:'READY',value})).catch(()=>({status:'UNAVAILABLE',value:null})),
     exactCode?airportReferenceForSearch():Promise.resolve({status:'NOT_REQUESTED',index:null}),
   ]);
   const places=placeOutcome.value?(placeOutcome.value.results||[]).map(item=>({...item,kind:'place',source:placeOutcome.value.provider||'geocoder'})):[];

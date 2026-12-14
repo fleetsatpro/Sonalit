@@ -355,15 +355,35 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
  const [searchActive,setSearchActive]=useState(false);
  const [activeIndex,setActiveIndex]=useState(0);
  const [debouncedQuery,setDebouncedQuery]=useState('');
+ const queryClient=useQueryClient();
  useEffect(()=>{
   if(!searchActive){setDebouncedQuery('');return;}
-  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),1000);
+  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),450);
   return ()=>window.clearTimeout(timer);
  },[value,searchActive]);
+ const queryKey=['sjm-location-search',debouncedQuery] as const;
  const lookup=useQuery<LocationSearchPayload>({
-  queryKey:['sjm-location-search',debouncedQuery],
+  queryKey,
   enabled:open&&debouncedQuery.length>=3,
-  queryFn:async({signal})=>(await api.get<LocationSearchPayload>('/sjm/journeys/location-search',{params:{q:debouncedQuery,limit:8},signal})).data,
+  queryFn:async({signal})=>{
+   const cached=queryClient.getQueryData<LocationSearchPayload>(queryKey);
+   const airportReferenceOnly=/^[A-Za-z0-9]{3,4}$/.test(debouncedQuery)&&cached?.data.airport_reference_status==='PENDING';
+   const response=(await api.get<LocationSearchPayload>('/sjm/journeys/location-search',{
+    params:{q:debouncedQuery,limit:8,...(airportReferenceOnly?{airport_reference_only:'true'}:{})},signal,
+   })).data;
+   if(!airportReferenceOnly)return response;
+   const airports=response.data.results.filter(item=>item.kind==='airport');
+   const airportCoordinates=new Set(airports.map(item=>Number(item.lat).toFixed(5)+','+Number(item.lng).toFixed(5)));
+   const seenPlaces=new Set<string>();
+   const places=(cached?.data.results||[]).filter(item=>{
+    if(item.kind!=='place')return false;
+    const coordinate=Number(item.lat).toFixed(5)+','+Number(item.lng).toFixed(5);
+    if(airportCoordinates.has(coordinate)||seenPlaces.has(coordinate))return false;
+    seenPlaces.add(coordinate);
+    return true;
+   });
+   return {...response,data:{...response.data,results:[...airports,...places],places_provider:cached?.data.places_provider??null}};
+  },
   retry:false,
   staleTime:60_000,
   gcTime:5*60_000,
