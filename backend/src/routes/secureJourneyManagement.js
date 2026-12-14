@@ -218,6 +218,17 @@ function validateJourney(b) {
   const serviceError=validateServiceDetails(b);if(serviceError)return serviceError;
   return null;
 }
+async function airportReferenceForSearch(timeoutMs=5000) {
+  let timer=null;
+  try {
+    return await Promise.race([
+      loadAirportReferenceIndex().then(index=>({status:'READY',index})).catch(()=>({status:'UNAVAILABLE',index:null})),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve({status:'PENDING',index:null}),timeoutMs);}),
+    ]);
+  } finally {
+    if(timer)clearTimeout(timer);
+  }
+}
 function airportLocationCandidates(query,index) {
   const code=String(query||'').trim().toUpperCase();
   if(!/^[A-Z0-9]{3,4}$/.test(code)||!index)return [];
@@ -1274,17 +1285,20 @@ router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHand
   const proximity=Number.isFinite(rawLat)&&Number.isFinite(rawLng)&&rawLat>=-90&&rawLat<=90&&rawLng>=-180&&rawLng<=180
     ?{lat:rawLat,lng:rawLng}:undefined;
   const exactCode=/^[A-Za-z0-9]{3,4}$/.test(query);
-  const [placeOutcome,airportOutcome]=await Promise.allSettled([
-    geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity}),
-    exactCode?loadAirportReferenceIndex():Promise.resolve(null),
+  const [placeOutcome,airportOutcome]=await Promise.all([
+    geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity})
+      .then(value=>({status:'READY',value})).catch(()=>({status:'UNAVAILABLE',value:null})),
+    exactCode?airportReferenceForSearch():Promise.resolve({status:'NOT_REQUESTED',index:null}),
   ]);
-  const places=placeOutcome.status==='fulfilled'?(placeOutcome.value.results||[]).map(item=>({...item,kind:'place',source:placeOutcome.value.provider||'geocoder'})):[];
-  const airportIndex=airportOutcome.status==='fulfilled'?airportOutcome.value:null;
+  const places=placeOutcome.value?(placeOutcome.value.results||[]).map(item=>({...item,kind:'place',source:placeOutcome.value.provider||'geocoder'})):[];
+  const airportIndex=airportOutcome.index;
   const airports=airportIndex?airportLocationCandidates(query,airportIndex):[];
-  const airportReferenceStatus=!exactCode?'NOT_REQUESTED':airportOutcome.status==='rejected'?'UNAVAILABLE':resolveAirportCode(query,airportIndex).status;
+  const airportReferenceStatus=airportOutcome.status==='PENDING'?'PENDING'
+    :airportOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
+      :!exactCode?'NOT_REQUESTED':resolveAirportCode(query,airportIndex).status;
   const results=mergeLocationCandidates(airports,places,limit);
-  res.setHeader('Cache-Control','private, max-age=60');
-  res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.status==='fulfilled'?placeOutcome.value.provider:null}});
+  res.setHeader('Cache-Control','private, max-age=30');
+  res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.value?.provider||null}});
 }));
 router.post('/journeys',authorize('admin','dispatcher'),asyncHandler(async(req,res)=>{
   const invalid=validateJourney(req.body);if(invalid)return res.status(400).json({error:'invalid_journey',message:invalid});
@@ -1811,4 +1825,4 @@ router.get('/reports/:reportId/download',authorize('admin','dispatcher','operato
 
 module.exports=router;
 module.exports.__scheduler={reportSnapshot,dateInTimezone,reportTimezoneForJourney};
-module.exports.__test={validCoordinate,validateStop,validateJourney,airportLocationCandidates,mergeLocationCandidates,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
+module.exports.__test={validCoordinate,validateStop,validateJourney,airportReferenceForSearch,airportLocationCandidates,mergeLocationCandidates,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
