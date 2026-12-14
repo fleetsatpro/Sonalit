@@ -2520,6 +2520,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByRole('button', { name: /Continue to Stops/ }).click();
     await page.getByRole('button', { name: /Add stop/ }).click();
     const stopName = page.getByRole('combobox', { name: 'Stop 1 name' });
+    await expect(stopName).toHaveAttribute('maxlength', '180');
     await stopName.fill('Voi checkpoint');
     await expect(page.getByRole('option', { name: /Voi checkpoint, Voi/ })).toBeVisible();
     await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
