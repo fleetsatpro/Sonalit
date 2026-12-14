@@ -76,13 +76,21 @@ async function geocode(query, opts = {}) {
   if (!fetchImpl || !q) return { results: [], provider: null };
 
   const limit = clampLimit(opts.limit);
-  const signal = opts.signal || (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(9000) : undefined);
-  const requestOptions = signal ? { ...opts, signal } : opts;
   const providers = [];
   if (opts.mapboxToken) providers.push({ name: 'mapbox', run: fromMapbox });
   providers.push({ name: 'nominatim', run: fromNominatim });
 
   for (const prov of providers) {
+    // Give each provider its own timeout so a slow Mapbox attempt cannot
+    // leave the Nominatim fallback with an already-aborted signal.
+    let signal = opts.signal;
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      const timeoutSignal = AbortSignal.timeout(9000);
+      signal = signal && typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([signal, timeoutSignal])
+        : signal || timeoutSignal;
+    }
+    const requestOptions = signal ? { ...opts, signal } : opts;
     try {
       const found = await prov.run(q, limit, requestOptions, fetchImpl);
       const results = found.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng));
