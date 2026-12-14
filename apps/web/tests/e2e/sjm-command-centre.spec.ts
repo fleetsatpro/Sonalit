@@ -126,7 +126,7 @@ async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ data: { query, results: candidates, airport_reference_status: candidates.length ? 'RESOLVED' : 'NOT_FOUND', places_provider: 'fixture' } }),
+        body: JSON.stringify({ data: { query, results: candidates, airport_reference_status: candidates.length ? 'RESOLVED' : 'NOT_FOUND', places_provider: candidates.length ? 'fixture' : null, places_status: candidates.length ? 'AVAILABLE' : 'NOT_CONFIGURED' } }),
       });
     }
     if (pathname === '/api/v1/sjm/journeys' && route.request().method() === 'POST') {
@@ -2496,6 +2496,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await origin.fill('JFK Terminal 4');
     await expect(page.getByLabel('Origin latitude')).toHaveValue('');
     await expect(page.getByLabel('Origin longitude')).toHaveValue('');
+    await expect(page.getByText(/Place suggestions are not configured on this environment/)).toBeVisible();
     await origin.fill('JFK');
     await page.getByRole('option', { name: /John F\. Kennedy International Airport/ }).click();
 
