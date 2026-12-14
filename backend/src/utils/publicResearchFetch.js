@@ -231,6 +231,101 @@ function requestPublicOnce(url, addresses, { timeoutMs, maxBytes }) {
   });
 }
 
+function isCloudflareWorkerRuntime() {
+  const env = typeof process !== 'undefined' && process.env ? process.env : {};
+  return [
+    env.CLOUDFLARE_WORKERS,
+    env.SONALIT_RUNTIME_PLATFORM,
+    env.RUNTIME_PROVIDER,
+    env.SONALIT_RUNTIME_PROVIDER,
+  ].some(value => {
+    const marker = String(value || '').trim().toLowerCase();
+    return marker === 'true' || marker === '1' || marker.includes('cloudflare');
+  });
+}
+
+async function requestPublicOnceWithWorkerFetch(url, { timeoutMs, maxBytes, fetchImpl = globalThis.fetch }) {
+  if (typeof fetchImpl !== 'function') {
+    throw researchError('Worker public fetch is unavailable', 'unavailable');
+  }
+
+  let response;
+  try {
+    response = await fetchImpl(url.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,application/rss+xml,application/atom+xml,application/json;q=0.8,*/*;q=0.1',
+        'User-Agent': 'Sonalit-Intelligence-Research/1.0',
+      },
+    });
+  } catch (error) {
+    const name = String(error && error.name || '');
+    const message = name === 'AbortError' || name === 'TimeoutError'
+      ? 'External research request timed out'
+      : 'External research request failed: ' + String(error && error.name || 'fetch_error').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+    throw researchError(message, 'unavailable');
+  }
+
+  const status = Number(response && response.status || 0);
+  const headers = response && response.headers || {};
+  if (REDIRECT_STATUS.has(status)) {
+    try { await response.body?.cancel?.(); } catch (_) {}
+    return { status, headers, body: Buffer.alloc(0) };
+  }
+
+  const declaredLength = Number(headerValue(headers, 'content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    try { await response.body?.cancel?.(); } catch (_) {}
+    throw researchError('External research response exceeds the byte limit');
+  }
+
+  const chunks = [];
+  let bytes = 0;
+  const reader = response.body && typeof response.body.getReader === 'function'
+    ? response.body.getReader()
+    : null;
+  try {
+    if (reader) {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        const chunk = Buffer.from(part.value || []);
+        bytes += chunk.length;
+        if (bytes > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          throw researchError('External research response exceeds the byte limit');
+        }
+        chunks.push(chunk);
+      }
+    } else {
+      const buffer = Buffer.from(await response.arrayBuffer());
+      bytes = buffer.length;
+      if (bytes > maxBytes) throw researchError('External research response exceeds the byte limit');
+      chunks.push(buffer);
+    }
+  } catch (error) {
+    if (error && error.failureClass) throw error;
+    const name = String(error && error.name || '');
+    if (name === 'AbortError' || name === 'TimeoutError') {
+      throw researchError('External research request timed out', 'unavailable');
+    }
+    throw researchError(
+      'External research response could not be read: ' +
+        String(error && error.name || 'stream_error').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48),
+      'unavailable',
+    );
+  } finally {
+    try { reader?.releaseLock?.(); } catch (_) {}
+  }
+
+  // Workers Fetch transparently decodes supported content encodings. The
+  // reader limit above therefore caps the decoded body, not merely wire bytes.
+  return { status, headers, body: Buffer.concat(chunks, bytes) };
+}
+
 function withTimeout(promise, timeoutMs) {
   let timer;
   return Promise.race([
@@ -241,7 +336,7 @@ function withTimeout(promise, timeoutMs) {
   ]).finally(() => clearTimeout(timer));
 }
 
-function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses, requestOnce = requestPublicOnce } = {}) {
+function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses, requestOnce = requestPublicOnce, fetchImpl = globalThis.fetch, useWorkerFetch = isCloudflareWorkerRuntime } = {}) {
   return async function safeFetchPublicResearch(rawUrl, options = {}) {
     const candidateTimeout = Number(options.timeoutMs);
     const timeoutMs = Number.isFinite(candidateTimeout)
@@ -271,10 +366,10 @@ function createPublicResearchFetcher({ resolveAddresses = resolvePublicAddresses
 
       const requestRemainingMs = deadline - Date.now();
       if (requestRemainingMs <= 0) throw researchError('External research request timed out', 'unavailable');
-      const response = await requestOnce(parsed.url, addresses, {
-        timeoutMs: requestRemainingMs,
-        maxBytes,
-      });
+      const requestOptions = { timeoutMs: requestRemainingMs, maxBytes };
+      const response = useWorkerFetch()
+        ? await requestPublicOnceWithWorkerFetch(parsed.url, { ...requestOptions, fetchImpl })
+        : await requestOnce(parsed.url, addresses, requestOptions);
       const status = Number(response && response.status || 0);
       const headers = response && response.headers || {};
       if (REDIRECT_STATUS.has(status)) {

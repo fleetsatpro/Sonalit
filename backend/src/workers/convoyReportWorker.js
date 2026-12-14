@@ -8,7 +8,17 @@
  * Job names on convoyArchive queue:
  *   generateArchive — builds full-convoy archive PDF on convoy completion
  */
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+// Local dotenv files are only available in Node deployments. Cloudflare Worker
+// configuration is injected through env bindings before this module is imported.
+if (process.env.SONALIT_RUNTIME_PLATFORM !== 'cloudflare'
+  && process.env.CLOUDFLARE_WORKERS !== 'true'
+  && process.env.RUNTIME_PROVIDER !== 'cloudflare-workers'
+  && typeof __dirname !== 'undefined') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
+const IS_CLOUDFLARE_WORKER = process.env.SONALIT_RUNTIME_PLATFORM === 'cloudflare'
+  || process.env.CLOUDFLARE_WORKERS === 'true'
+  || process.env.RUNTIME_PROVIDER === 'cloudflare-workers';
 const path = require('path');
 const fs = require('fs');
 const { Worker } = require('bullmq');
@@ -254,15 +264,22 @@ async function handleGenerateReport({ convoy_id, report_date, force }) {
     pdfUrl = await uploadToR2(key, pdfBuffer, 'application/pdf');
     logger.info(`[convoyReport] PDF uploaded to R2: ${pdfUrl}`);
   } catch (uploadErr) {
-    logger.warn(`[convoyReport] R2 unavailable (${uploadErr.message}) — storing PDF locally`);
-    try {
-      const reportsDir = path.resolve(__dirname, '../../data/reports', orgId, convoy_id);
-      fs.mkdirSync(reportsDir, { recursive: true });
-      fs.writeFileSync(path.join(reportsDir, `${report_date}.pdf`), pdfBuffer);
-      logger.info(`[convoyReport] PDF saved locally for ${convoy_id}/${report_date}`);
-    } catch (fsErr) {
-      generationError = `R2: ${uploadErr.message}; local: ${fsErr.message}`;
-      logger.error(`[convoyReport] local PDF save also failed: ${fsErr.message}`);
+    if (IS_CLOUDFLARE_WORKER) {
+      // Workers have no writable filesystem. The PDF bytes are still offered
+      // to the existing pdf_data database column in the update below.
+      generationError = `R2: ${uploadErr.message}; local filesystem unavailable in Cloudflare Workers`;
+      logger.error(`[convoyReport] R2 upload failed in Workers; relying on database PDF storage: ${uploadErr.message}`);
+    } else {
+      logger.warn(`[convoyReport] R2 unavailable (${uploadErr.message}) — storing PDF locally`);
+      try {
+        const reportsDir = path.resolve(__dirname, '../../data/reports', orgId, convoy_id);
+        fs.mkdirSync(reportsDir, { recursive: true });
+        fs.writeFileSync(path.join(reportsDir, `${report_date}.pdf`), pdfBuffer);
+        logger.info(`[convoyReport] PDF saved locally for ${convoy_id}/${report_date}`);
+      } catch (fsErr) {
+        generationError = `R2: ${uploadErr.message}; local: ${fsErr.message}`;
+        logger.error(`[convoyReport] local PDF save also failed: ${fsErr.message}`);
+      }
     }
   }
 
@@ -353,13 +370,19 @@ async function handleGenerateArchive({ convoy_id }) {
     pdfUrl = await uploadToR2(key, pdfBuffer, 'application/pdf');
     logger.info(`[convoyArchive] Archive PDF uploaded to R2: ${pdfUrl}`);
   } catch (uploadErr) {
-    logger.warn(`[convoyArchive] R2 unavailable (${uploadErr.message}) — saving locally`);
-    try {
-      const archiveDir = path.resolve(__dirname, '../../data/reports', orgId, convoy_id);
-      fs.mkdirSync(archiveDir, { recursive: true });
-      fs.writeFileSync(path.join(archiveDir, 'archive.pdf'), pdfBuffer);
-    } catch (fsErr) {
-      logger.error(`[convoyArchive] Local save also failed: ${fsErr.message}`);
+    if (IS_CLOUDFLARE_WORKER) {
+      // There is no local filesystem fallback in Workers. Keep the archive
+      // record honest (null URL) and surface the storage failure for retry.
+      logger.error(`[convoyArchive] R2 upload failed; local filesystem unavailable in Cloudflare Workers: ${uploadErr.message}`);
+    } else {
+      logger.warn(`[convoyArchive] R2 unavailable (${uploadErr.message}) — saving locally`);
+      try {
+        const archiveDir = path.resolve(__dirname, '../../data/reports', orgId, convoy_id);
+        fs.mkdirSync(archiveDir, { recursive: true });
+        fs.writeFileSync(path.join(archiveDir, 'archive.pdf'), pdfBuffer);
+      } catch (fsErr) {
+        logger.error(`[convoyArchive] Local save also failed: ${fsErr.message}`);
+      }
     }
   }
 

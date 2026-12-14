@@ -61,7 +61,7 @@ function shiftedCalendarParts(parts,days){
 function localWeekday(parts){return new Date(Date.UTC(parts.year,parts.month-1,parts.day)).getUTCDay();}
 function publicationWindow(now=new Date(),type='daily',timeZone=PUBLICATION_TIMEZONE){
   const local=zonedParts(now,timeZone);
-  const endParts={year:local.year,month:local.month,day:local.day,hour:0,minute:0,second:0};
+  let endParts={year:local.year,month:local.month,day:local.day,hour:0,minute:0,second:0};
   let startParts;
   if(type==='daily'){
     const previous=shiftedCalendarParts(local,-1);

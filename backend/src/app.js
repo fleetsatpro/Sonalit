@@ -60,6 +60,10 @@ const requestId = require("./middleware/requestId");
 const csrf = require("./middleware/csrf");
 const { isFenceActive } = require("./utils/runtimeFenceBootstrap");
 const isStandbyRuntime = String(process.env.SONALIT_STANDBY || "").toLowerCase() === "true";
+const isCloudflareRuntime = String(process.env.SONALIT_RUNTIME_PLATFORM || "").toLowerCase() === "cloudflare";
+// Cloudflare's native scheduled() handler dispatches these jobs through Queues.
+// Keep node-cron exclusively for conventional Node/Railway runtimes.
+const shouldRegisterNodeCron = !isCloudflareRuntime && !process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test';
 
 if (!process.env.DATABASE_URL) logger.warn("DATABASE_URL not set — set it in Railway so the database works");
 if (!process.env.JWT_SECRET) {
@@ -139,7 +143,27 @@ app.use(express.json({
 app.use(responseEnvelope);
 app.use(express.urlencoded({ extended: true }));
 app.use(csrf);
-app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", { stream: { write: m => logger.info(m.trim()) } }));
+if (process.env.SONALIT_RUNTIME_PLATFORM === "cloudflare"
+  || process.env.CLOUDFLARE_WORKERS === "true"
+  || process.env.RUNTIME_PROVIDER === "cloudflare-workers") {
+  // Morgan compiles string formats with new Function(), which Workers disallow.
+  // Preserve the same operational fields without runtime code generation.
+  app.use((req, res, next) => {
+    const startedAt = Date.now();
+    res.once("finish", () => {
+      const contentLength = res.getHeader("content-length") ?? "-";
+      const requestId = req.headers["x-request-id"] || "-";
+      logger.info(
+        `${req.method} ${req.originalUrl || req.url} ${res.statusCode} ${contentLength} - ${Date.now() - startedAt} ms reqId=${requestId}`
+      );
+    });
+    next();
+  });
+} else {
+  app.use(morgan(":method :url :status :res[content-length] - :response-time ms reqId=:req[x-request-id]", {
+    stream: { write: m => logger.info(m.trim()) },
+  }));
+}
 
 // During a Railway zero-downtime replacement, the new deployment boots before
 // it is routed. It may answer the platform health probe, but it must not expose
@@ -236,10 +260,41 @@ app.get("/metrics", requireMetricsAuth, async (req, res) => {
 });
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-["auth", "vehicles", "convoys", "alerts", "messages", "analytics", "geofences", "devices",
-  "incidents", "rules", "gps", "sensors", "ai", "apikeys", "reports", "documents", "webhooks", "guardian", "realtime", "admin",
-  "fuel", "shifts", "traffic", "spatial", "satellites", "cctv"]
-  .forEach(r => app.use("/api/v1/" + r, require("./routes/" + r)));
+// Keep these requires literal so Wrangler/esbuild can include every API router
+// in the Cloudflare Worker bundle. Runtime-generated route paths are not
+// statically discoverable by the Worker bundler.
+const apiRouteModules = [
+  ["auth", require("./routes/auth")],
+  ["vehicles", require("./routes/vehicles")],
+  ["convoys", require("./routes/convoys")],
+  ["alerts", require("./routes/alerts")],
+  ["messages", require("./routes/messages")],
+  ["analytics", require("./routes/analytics")],
+  ["geofences", require("./routes/geofences")],
+  ["devices", require("./routes/devices")],
+  ["incidents", require("./routes/incidents")],
+  ["rules", require("./routes/rules")],
+  ["gps", require("./routes/gps")],
+  ["sensors", require("./routes/sensors")],
+  ["ai", require("./routes/ai")],
+  ["apikeys", require("./routes/apikeys")],
+  ["reports", require("./routes/reports")],
+  ["documents", require("./routes/documents")],
+  ["webhooks", require("./routes/webhooks")],
+  ["guardian", require("./routes/guardian")],
+  ["realtime", require("./routes/realtime")],
+  ["admin", require("./routes/admin")],
+  ["fuel", require("./routes/fuel")],
+  ["shifts", require("./routes/shifts")],
+  ["traffic", require("./routes/traffic")],
+  ["spatial", require("./routes/spatial")],
+  ["satellites", require("./routes/satellites")],
+  ["cctv", require("./routes/cctv")],
+];
+
+for (const [routeName, router] of apiRouteModules) {
+  app.use("/api/v1/" + routeName, router);
+}
 
 // Secure Journey Management: tenant-scoped itinerary, safety gates and reports.
 try { app.use("/api/v1/sjm", require("./routes/secureJourneyManagement")); logger.info("Route loaded: /api/v1/sjm"); }
@@ -274,10 +329,23 @@ catch (err) { logger.error("Failed to load route guardianDayPlan: " + err.messag
 try { app.use("/api/v1/gdpr", require("./routes/gdpr")); logger.info("Route loaded: /api/v1/gdpr"); }
 catch (e) { logger.warn("GDPR route failed: " + e.message); }
 
-["drivers", "shipments", "finance", "maintenance", "riskzones", "field-officers"].forEach(r => {
-  try { app.use("/api/v1/" + r, require("./routes/" + r)); logger.info("Route loaded: /api/v1/" + r); }
-  catch (e) { logger.warn("Route not found: " + r + " — " + e.message); }
-});
+const optionalApiRouteLoaders = [
+  ["drivers", () => require("./routes/drivers")],
+  ["shipments", () => require("./routes/shipments")],
+  ["finance", () => require("./routes/finance")],
+  ["maintenance", () => require("./routes/maintenance")],
+  ["riskzones", () => require("./routes/riskzones")],
+  ["field-officers", () => require("./routes/field-officers")],
+];
+
+for (const [routeName, loadRouter] of optionalApiRouteLoaders) {
+  try {
+    app.use("/api/v1/" + routeName, loadRouter());
+    logger.info("Route loaded: /api/v1/" + routeName);
+  } catch (error) {
+    logger.warn("Route not found: " + routeName + " — " + error.message);
+  }
+}
 
 try { app.use("/api/v1/guardian", require("./routes/guardian-ops")); logger.info("Route loaded: guardian-ops"); }
 catch (e) { logger.warn("guardian-ops route failed: " + e.message); }
@@ -408,7 +476,7 @@ if (process.env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
 app.use(errorHandler);
 
 // ─── Cron jobs ────────────────────────────────────────────────────────────────
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const PARTITION_TABLES = ["gps_logs", "audit_logs", "outbox"];
@@ -457,7 +525,7 @@ try {
 // boundary and a DB CHECK constraint is in migration 008. Run the backfill
 // script manually (node scripts/backfill-base64-photos.js) if legacy rows remain.
 
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   cron.schedule("*/15 * * * *", async () => {
@@ -492,7 +560,7 @@ try {
 // and worker.risk.js — written to do exactly this — was never wired to an actual queue or
 // started as a process, so the view (and the dashboard reading it) was frozen at whatever
 // it computed on creation. Running it in-process here needs no new worker deployment.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   async function refreshRiskZoneStats() {
@@ -506,7 +574,7 @@ try {
 // Risk Intel OSINT sweep: populates risk_events from real-world sources
 // (GDELT, ReliefWeb, Claude web search) instead of only manual admin
 // entries — see backend/src/utils/riskOsint.js for source details.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runOsintSweep } = require("./utils/riskOsint");
@@ -520,7 +588,7 @@ try {
 // Intelligence Collection Fabric: durable, source-aware ingestion into intel_observations.
 // Adapters are independently optional and activate only when configured credentials/sources exist.
 // Failures are isolated per provider so one upstream cannot stop the intelligence pipeline.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runCollectionFabric } = require("./utils/collectionFabric");
@@ -531,7 +599,7 @@ try {
 
 // BL-010: GDPR scheduled purge — weekly at 04:00 UTC Sunday
 // Executes pending erasure requests older than 30 days.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   cron.schedule("0 4 * * 0", async () => {
@@ -563,7 +631,7 @@ try {
 // Sync retention — the change log is a cursor index, not a record, and grows by
 // one row per write to a replicated entity. Nightly at 03:40 UTC, offset from
 // the 03:00 partition archival so the two are not competing for the same locks.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runRetention } = require("./sync/retention");
@@ -576,7 +644,7 @@ try {
 // SJM scheduled report generation is opt-in and generation-only. The allowlist is
 // explicit because this legacy backend has no authoritative organisation registry;
 // discovering tenants via global business-table queries would breach RLS boundaries.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
+if (shouldRegisterNodeCron) {
   try {
     const { startSjmDailyReportScheduler } = require('./services/sjmDailyReportScheduler');
     startSjmDailyReportScheduler({isActive:()=>!isStandbyRuntime&&isFenceActive()});
@@ -585,7 +653,7 @@ if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test') {
 
 // CDS Operations Intelligence: Groq/Llama scans live operational data every 15 min
 // and writes alerts for overdue trips, stalled bookings, capacity gaps, etc.
-if (!process.env.GENERATE_OPENAPI && process.env.NODE_ENV !== 'test')
+if (shouldRegisterNodeCron)
 try {
   const cron = require("node-cron");
   const { runIntelligenceScan } = require("./utils/cdsIntelligence");

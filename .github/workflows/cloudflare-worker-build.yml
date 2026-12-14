@@ -1,0 +1,146 @@
+name: Cloudflare Worker Build Validation
+
+on:
+  push:
+    branches:
+      - feat/sonalit-open-model-intelligence-gateway-20261210
+    paths:
+      - 'backend/**'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'scripts/cloudflare-*'
+      - '.github/workflows/cloudflare-worker-build.yml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'cloudflare/**'
+      - 'wrangler.toml'
+      - 'scripts/cloudflare-*'
+      - '.github/workflows/cloudflare-worker-build.yml'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.28.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked workspace
+        run: pnpm install --frozen-lockfile
+      - name: Smoke-check independent Rwanda and Tanzania RSS sources
+        run: node scripts/check-intel-local-rss.mjs
+      - name: Verify patched iconv-lite resolution
+        run: |
+          mapfile -t ICONV_PACKAGES < <(find node_modules/.pnpm -path '*/node_modules/iconv-lite/package.json' -print)
+          if [ "${#ICONV_PACKAGES[@]}" -eq 0 ]; then
+            echo 'No iconv-lite package was resolved'
+            exit 1
+          fi
+          for package_json in "${ICONV_PACKAGES[@]}"; do
+            node -e 'const p = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (p.version !== "0.7.2" || p.browser) { console.error("Unexpected iconv-lite runtime mapping:", p.version, p.browser); process.exit(1); }' "$package_json"
+          done
+      - name: Build Cloudflare Worker bundle without deploying
+        run: pnpm dlx wrangler@4.172.1 deploy --dry-run --outdir .wrangler/build-check --config wrangler.toml
+      - name: Profile Worker global-scope startup CPU
+        run: |
+          # Cloudflare enforces a separate 1-second global-scope startup limit.
+          # Capture Wrangler's local CPU profile before any production upload so
+          # expensive module initialization can be isolated and fixed safely.
+          pnpm dlx wrangler@4.172.1 check startup --config wrangler.toml
+          mkdir -p .wrangler/startup-profile
+          test -s worker-startup.cpuprofile
+          cp worker-startup.cpuprofile .wrangler/startup-profile/
+          ls -lh .wrangler/startup-profile/
+      - name: Retain Worker startup CPU profile
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonalit-worker-startup-profile
+          path: .wrangler/startup-profile/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Reject broken stream shim in Worker bundle
+        run: |
+          if grep -R -n -E 'require_streams[[:space:]]*=[[:space:]]*false|iconv-lite@0\.4\.24' .wrangler/build-check; then
+            echo 'Incompatible stream shim found in Worker bundle'
+            exit 1
+          fi
+      - name: JavaScript syntax and runtime contract checks
+        run: |
+          bash scripts/cloudflare-build-check.sh
+          node scripts/cloudflare-request-lifecycle-check.mjs
+          node scripts/cloudflare-standby-check.mjs
+      - name: Tenant isolation and AI routing regression tests
+        run: pnpm --dir backend test --runInBand --runTestsByPath tests/tenant-isolation.static.test.js tests/intelligenceCollectionTenantScope.static.test.js tests/aiClient.providerMesh.test.js tests/runtimeDiagnostics.tenantScope.test.js tests/cloudflareQueueProcessor.deviceCommands.test.js tests/intelligenceNewsMesh.directFeeds.static.test.js tests/intelligenceNewsMesh.freshness.test.js tests/utils/regionalIncidentFabric.softblock.test.js tests/publicResearchFetch.test.js tests/collectionFabric.rssFreshness.test.js tests/intelligence-fusion-runtime.test.js
+      - name: Retain exact dry-run bundle for review
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonalit-cloudflare-worker-dry-run
+          path: .wrangler/build-check/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy-canary:
+    name: Controlled 10% production canary
+    needs: build-and-contract-tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/sonalit-open-model-intelligence-gateway-20261210'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check narrowly scoped Cloudflare release credential
+        id: credential
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::notice::Production canary not started. Add repository Actions secret CLOUDFLARE_API_TOKEN with Workers Scripts Write permission scoped to the Sonalit account."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download exact CI-tested Worker bundle
+        if: steps.credential.outputs.available == 'true'
+        uses: actions/download-artifact@v6
+        with:
+          name: sonalit-cloudflare-worker-dry-run
+          path: .wrangler/build-check
+      - name: Upload, deploy 10/90 canary, and run smoke checks
+        if: steps.credential.outputs.available == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SONALIT_AI_GATEWAY_TOKEN: ${{ secrets.SONALIT_AI_GATEWAY_TOKEN }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CLOUDFLARE_ACCOUNT_ID: f045c058c56890d76c10f78f0edfe679
+        run: node scripts/cloudflare-canary-release.mjs
+      - name: Record canary release prerequisite
+        if: steps.credential.outputs.available != 'true'
+        run: |
+          {
+            echo "### Production canary not started"
+            echo "The exact CI-tested Worker bundle is ready, but the repository secret CLOUDFLARE_API_TOKEN is not configured."
+            echo "Add a token with Workers Scripts Write permission scoped to account f045c058c56890d76c10f78f0edfe679. The release job will then upload the same artifact and attempt only a 10% canary after re-checking that v244 is still the 100% baseline."
+          } >> "$GITHUB_STEP_SUMMARY"

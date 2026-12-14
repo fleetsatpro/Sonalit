@@ -15,10 +15,10 @@ describe('News Mesh country-scope persistence', () => {
     }
   });
 
-  test('country attribution records the local News Mesh query provenance', () => {
+  test('country attribution records whether discovery came from a publisher or local News Mesh query', () => {
     const s = source();
     expect(s).toContain('country_code:task.code');
-    expect(s).toContain("country_attribution:'local_news_mesh_scope'");
+    expect(s).toContain("country_attribution:task.discovery==='publisher-rss'?'direct_publisher_feed':'local_news_mesh_scope'");
     expect(s).toContain('focus_country:task.code');
   });
 });

@@ -20,6 +20,8 @@ const { Client } = require("pg");
 const isClaimChild = process.argv.includes("--claim");
 const isStandby = String(process.env.SONALIT_STANDBY || "").toLowerCase() === "true";
 const isProduction = String(process.env.NODE_ENV || "").toLowerCase() === "production";
+// Cloudflare Workers use platform lifecycle and Durable Object coordination, not child-process fencing.
+const isCloudflareRuntime = String(process.env.SONALIT_RUNTIME_PLATFORM || "").toLowerCase() === "cloudflare";
 const ownerId = process.env.SONALIT_RUNTIME_ID || `${os.hostname()}:${process.pid}:${crypto.randomUUID()}`;
 const takeover = String(process.env.SONALIT_FENCE_TAKEOVER || "").toLowerCase() === "true";
 const railwayDeploymentId = process.env.RAILWAY_DEPLOYMENT_ID || null;
@@ -422,10 +424,11 @@ async function claimInChild() {
 
 if (isClaimChild) {
   claimInChild().finally(() => process.exit(process.exitCode || 0));
-} else if (isStandby || !isProduction || process.env.NODE_ENV === "test") {
+} else if (isCloudflareRuntime || isStandby || !isProduction || process.env.NODE_ENV === "test") {
   module.exports = {
     enabled: false,
     standby: isStandby,
+    cloudflare: isCloudflareRuntime,
     shouldTakeOver,
     classifyFenceStart,
     isFenceActive: () => true,
