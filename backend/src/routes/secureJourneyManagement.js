@@ -1316,8 +1316,12 @@ router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHand
     :airportOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
       :!exactCode?'NOT_REQUESTED':resolveAirportCode(query,airportIndex).status;
   const results=mergeLocationCandidates(airports,places,limit);
+  const placesStatus=placeOutcome.status==='SKIPPED'?'NOT_RECHECKED'
+    :!geoEnv.mapboxToken()?'NOT_CONFIGURED'
+      :placeOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
+        :placeOutcome.value?.provider?'AVAILABLE':'UNAVAILABLE';
   res.setHeader('Cache-Control','no-store');
-  res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.value?.provider||null}});
+  res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.value?.provider||null,places_status:placesStatus}});
 }));
 router.post('/journeys',authorize('admin','dispatcher'),asyncHandler(async(req,res)=>{
   const invalid=validateJourney(req.body);if(invalid)return res.status(400).json({error:'invalid_journey',message:invalid});
