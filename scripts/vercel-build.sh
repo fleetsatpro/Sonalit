@@ -6,7 +6,7 @@ pnpm install --frozen-lockfile --prod=false
 pnpm --filter @sonalit/web... build
 # Preview frontends can point at a branch-scoped API hostname. Add only that
 # exact HTTPS origin to the built CSP; production CSP remains unchanged.
-if [ "${VERCEL_ENV:-}" = "preview" ]; then
+if [ "${VERCEL_ENV:-}" = "preview" ] && [ "${SONALIT_PREVIEW_CSP_ENABLE:-}" = "true" ]; then
   node scripts/allow-preview-api-origin.mjs
 fi
 find apps/web/dist -name '*.map' -delete
