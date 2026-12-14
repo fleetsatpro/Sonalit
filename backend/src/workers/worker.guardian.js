@@ -1,4 +1,11 @@
-require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+// Local dotenv files are only available in Node deployments. Cloudflare Worker
+// configuration is injected through env bindings before this module is imported.
+if (process.env.SONALIT_RUNTIME_PLATFORM !== 'cloudflare'
+  && process.env.CLOUDFLARE_WORKERS !== 'true'
+  && process.env.RUNTIME_PROVIDER !== 'cloudflare-workers'
+  && typeof __dirname !== 'undefined') {
+  require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
+}
 const { Worker } = require('bullmq');
 const { query, globalQuery } = require('../config/database');
 const { withOrg } = require('../utils/orgScopedDb');

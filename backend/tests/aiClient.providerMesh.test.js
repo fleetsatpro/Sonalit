@@ -7,6 +7,8 @@ describe('intelligence provider mesh', () => {
     jest.resetModules();
     process.env = { ...originalEnv };
     delete process.env.OPENROUTER_API_KEY;
+    delete process.env.SONALIT_AI_GATEWAY_TOKEN;
+    delete process.env.SONALIT_AI_GATEWAY_URL;
     delete process.env.REDIS_URL;
     delete process.env.INTEL_PERSIST_PROVIDER_CIRCUITS;
     delete process.env.OPENROUTER_GPT_OSS_120B_FREE_MODEL;
@@ -35,6 +37,91 @@ describe('intelligence provider mesh', () => {
 
   afterAll(() => {
     process.env = originalEnv;
+  });
+
+  test('uses the Cloudflare open-weight gateway as the public-research primary', async () => {
+    process.env.SONALIT_AI_GATEWAY_TOKEN = 'gateway-test-token-123';
+
+    const calls = [];
+    jest.doMock('openai', () => class MockOpenAI {
+      constructor(options = {}) {
+        this.options = options;
+        this.chat = { completions: { create: jest.fn(async request => {
+          calls.push({ options:this.options, request });
+          return { choices:[{ message:{ content:'{"ok":true}', tool_calls:[] } }] };
+        }) } };
+      }
+    });
+
+    const ai = require('../src/utils/aiClient');
+    const caps = ai.providerCapabilities();
+    expect(caps.cloudflare_workers_ai).toMatchObject({
+      label:'cloudflare-workers-ai-open-weight',
+      model:'sonalit-open-weight-research',
+      configured:true,
+      active_for_public:true,
+      data_classification:'public',
+      preferred:true,
+    });
+    expect(ai.hasAnyProvider({dataClassification:'public'})).toBe(true);
+    expect(ai.hasAnyProvider({dataClassification:'internal'})).toBe(false);
+
+    const response = await ai.createMessage({
+      dataClassification:'public',
+      preferFreeProviders:true,
+      responseFormat:{type:'json_object'},
+      system:'Return JSON only.',
+      messages:[{role:'user',content:'Return {"ok":true}.'}],
+      max_tokens:128,
+    });
+
+    expect(response._provider).toBe('cloudflare-workers-ai-open-weight');
+    expect(response._provider_kind).toBe('open-weight-gateway');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].options.baseURL).toBe('https://sonalit-intel-ai-gateway.griffinonyari.workers.dev/v1');
+    expect(calls[0].options.defaultHeaders).toMatchObject({
+      'x-sonalit-data-classification':'public',
+    });
+    expect(calls[0].request.model).toBe('sonalit-open-weight-research');
+    expect(calls[0].request.response_format).toEqual({type:'json_object'});
+  });
+
+  test('fails over from the Cloudflare gateway to configured open-weight providers', async () => {
+    process.env.SONALIT_AI_GATEWAY_TOKEN = 'gateway-test-token-123';
+    process.env.OPENROUTER_API_KEY = 'openrouter-test-key-123';
+    process.env.INTEL_ALLOW_FREE_OPEN_WEIGHT = 'true';
+
+    const calls = [];
+    jest.doMock('openai', () => class MockOpenAI {
+      constructor(options = {}) {
+        this.options = options;
+        this.chat = { completions: { create: jest.fn(async request => {
+          calls.push({ options:this.options, request });
+          if (String(this.options.baseURL || '').includes('sonalit-intel-ai-gateway')) {
+            const error = new Error('Gateway unavailable');
+            error.status = 503;
+            throw error;
+          }
+          return { choices:[{ message:{ content:'{"fallback":true}', tool_calls:[] } }] };
+        }) } };
+      }
+    });
+
+    const ai = require('../src/utils/aiClient');
+    const response = await ai.createMessage({
+      dataClassification:'public',
+      allowFreeProviders:true,
+      preferFreeProviders:true,
+      system:'Return JSON only.',
+      messages:[{role:'user',content:'Return a JSON object.'}],
+      max_tokens:128,
+    });
+
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(calls[0].options.baseURL).toContain('sonalit-intel-ai-gateway');
+    expect(String(calls[1].options.baseURL)).toContain('openrouter.ai');
+    expect(response._provider).not.toBe('cloudflare-workers-ai-open-weight');
+    expect(response._provider_kind).toMatch(/open-weight/);
   });
 
   test('exposes current independent open-weight and free vendor lanes when configured', () => {

@@ -40,7 +40,7 @@ describe('regional RSS soft-block fallback', () => {
       .mockResolvedValueOnce({
         ok: true, status: 200,
         headers: { get: () => 'application/rss+xml' },
-        text: async () => '<rss><channel><item><title>Kenya road closure reported</title><description>Kenya incident</description><link>https://example.test/1</link><pubDate>Thu, 01 Oct 2026 10:00:00 GMT</pubDate></item></channel></rss>'
+        text: async () => `<rss><channel><item><title>Kenya road closure reported</title><description>Kenya incident</description><link>https://example.test/1</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`
       });
 
     const { fetchRss } = require('../../src/utils/regionalIncidentFabric');
@@ -62,7 +62,7 @@ describe('regional RSS soft-block fallback', () => {
       .mockResolvedValueOnce({
         ok: true, status: 200,
         headers: { get: () => 'application/rss+xml' },
-        text: async () => '<rss><channel><item><title>Kenya security alert</title><description>Kenya incident</description><link>https://example.test/3</link></item></channel></rss>'
+        text: async () => `<rss><channel><item><title>Kenya security alert</title><description>Kenya incident</description><link>https://example.test/3</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`
       });
 
     const { fetchRss } = require('../../src/utils/regionalIncidentFabric');
@@ -73,4 +73,48 @@ describe('regional RSS soft-block fallback', () => {
     expect(items[0].raw_metadata.fallback_used).toBe(true);
     expect(items[0].raw_metadata.feed_url).toBe(feed.fallback_url);
   });
+  test('drops stale regional items returned by a fallback feed', async () => {
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true, status: 200,
+        headers: { get: () => 'text/html; charset=utf-8' },
+        text: async () => '<html><body>challenge</body></html>'
+      })
+      .mockResolvedValueOnce({
+        ok: true, status: 200,
+        headers: { get: () => 'application/rss+xml' },
+        text: async () => '<rss><channel><item><title>Kenya road closure reported</title><description>Kenya incident</description><link>https://example.test/old</link><pubDate>Mon, 01 Jan 2001 00:00:00 GMT</pubDate></item></channel></rss>'
+      });
+
+    const { fetchRss } = require('../../src/utils/regionalIncidentFabric');
+    const items = await fetchRss(feed);
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(items).toHaveLength(0);
+  });
+
+  test('rejects undated and implausibly future-dated regional RSS fallback items', async () => {
+    const future = new Date(Date.now() + 6 * 60 * 1000).toUTCString();
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true, status: 200,
+        headers: { get: () => 'text/html; charset=utf-8' },
+        text: async () => '<html><body>challenge</body></html>'
+      })
+      .mockResolvedValueOnce({
+        ok: true, status: 200,
+        headers: { get: () => 'application/rss+xml' },
+        text: async () => `<rss><channel>
+          <item><title>Kenya undated alert</title><description>Kenya incident</description><link>https://example.test/undated</link></item>
+          <item><title>Kenya future alert</title><description>Kenya incident</description><link>https://example.test/future</link><pubDate>${future}</pubDate></item>
+        </channel></rss>`
+      });
+
+    const { fetchRss } = require('../../src/utils/regionalIncidentFabric');
+    const items = await fetchRss(feed);
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(items).toHaveLength(0);
+  });
+
 });

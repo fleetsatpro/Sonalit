@@ -7,7 +7,7 @@ const logger=require('./logger');
 const { normalizeCountryCode, inferCountryCodeFromItem, inferCountryCodeFromText } = require('./intelligenceGeography');
 const { safeFetchPublicResearch, MAX_RESPONSE_BYTES: MAX_PUBLIC_RESEARCH_RESPONSE_BYTES } = require('./publicResearchFetch');
 const xmlParser=new XMLParser({ignoreAttributes:true});
-const TIMEOUT_MS=20000,MAX_ITEMS=50;
+const TIMEOUT_MS=20000,MAX_ITEMS=50,RSS_MAX_AGE_DAYS=14;
 const GDELT_TIMEOUT_MS=30000,GDELT_MAX_ITEMS=25,GDELT_QUERY_MAX_CHARS=320;
 let gdeltCooldownUntil=0,gdeltLastRequestAt=0;
 const GDELT_MIN_INTERVAL_MS=15000,GDELT_COOLDOWN_MS=10*60*1000;
@@ -118,13 +118,20 @@ async function fetchX(q){const token=process.env.X_BEARER_TOKEN||process.env.TWI
 async function fetchFacebook(page){const token=page.access_token||process.env.META_GRAPH_ACCESS_TOKEN||process.env.FACEBOOK_GRAPH_ACCESS_TOKEN;if(!token||!page.page_id)return[];const fields='id,message,created_time,permalink_url,from,attachments';const r=await timeoutFetch(`https://graph.facebook.com/${encodeURIComponent(page.page_id)}/feed?fields=${encodeURIComponent(fields)}&limit=50&access_token=${encodeURIComponent(token)}`);if(!r.ok)throw new Error(`Meta Graph HTTP ${r.status}`);const d=await r.json();return(d.data||[]).map(p=>({external_id:`facebook:${p.id}`,title:clean(p.message,700),body:p.message,url:p.permalink_url||null,published_at:p.created_time,raw_metadata:{from:p.from,attachments:p.attachments}}));}
 function rssText(value){if(value==null)return'';if(typeof value==='string')return value;if(typeof value==='object')return value['#text']||value['__cdata']||value.value||value.text||'';return String(value);}
 function rssLink(value){if(value==null)return null;if(typeof value==='string')return value;if(Array.isArray(value))return rssLink(value[0]);if(typeof value==='object')return value.href||value['#text']||value.url||null;return String(value);}
+function isFreshRssPublication(publishedAt,nowMs=Date.now()){
+  if(!publishedAt)return false;
+  const timestamp=Date.parse(publishedAt);
+  if(!Number.isFinite(timestamp))return false;
+  const ageMs=nowMs-timestamp;
+  return ageMs>=-5*60*1000&&ageMs<=RSS_MAX_AGE_DAYS*24*60*60*1000;
+}
 async function fetchRss(url){
   const response=await safeFetchPublicResearch(url,{timeoutMs:TIMEOUT_MS,maxBytes:MAX_PUBLIC_RESEARCH_RESPONSE_BYTES});
   if(!response.ok)throw new Error('RSS HTTP '+response.status);
   const parsed=xmlParser.parse(await response.text());
   const raw=parsed?.rss?.channel?.item||parsed?.feed?.entry||[];
   const items=Array.isArray(raw)?raw:[raw];
-  return items.slice(0,MAX_ITEMS).map(item=>{
+  return items.map(item=>{
     const title=clean(rssText(item.title),700);
     const link=rssLink(item.link);
     const published=rssText(item.pubDate)||rssText(item.published)||rssText(item.updated);
@@ -135,7 +142,7 @@ async function fetchRss(url){
       title,body:clean(rssText(item.description)||rssText(item.summary)||rssText(item.content),5000),
       url:link,published_at:publishedAt,language:rssText(item.language)||null
     };
-  });
+  }).filter(item=>isFreshRssPublication(item.published_at)).slice(0,MAX_ITEMS);
 }
 function buildQuery(watchlists){const terms=[];for(const w of watchlists){const t=w.target||{};if(w.watch_type==='keyword'&&t.keyword)terms.push(t.keyword);if(w.watch_type==='topic'&&t.query)terms.push(t.query);if(w.watch_type==='country'&&t.country)terms.push(t.country);if(w.watch_type==='region'&&t.region)terms.push(t.region);if(w.watch_type==='entity'&&t.name)terms.push(t.name);}const u=[...new Set(terms.map(clean).filter(Boolean))].slice(0,12);return u.length?`(${u.map(t=>`\"${t.replace(/\"/g,'')}\"`).join(' OR ')})`:'(Africa OR Kenya OR Tanzania OR Uganda OR Rwanda OR DRC OR Somalia OR Ethiopia OR Sudan OR conflict OR security OR transport)';}
 function defaultRssFeeds(){return[{provider:'rss',name:'BBC World RSS',endpoint:'https://feeds.bbci.co.uk/news/world/rss.xml',url:'https://feeds.bbci.co.uk/news/world/rss.xml',reliability:82},{provider:'rss',name:'DW World RSS',endpoint:'https://rss.dw.com/rdf/rss-en-world',url:'https://rss.dw.com/rdf/rss-en-world',reliability:80},{provider:'rss',name:'Al Jazeera RSS',endpoint:'https://www.aljazeera.com/xml/rss/all.xml',url:'https://www.aljazeera.com/xml/rss/all.xml',reliability:78}];}
@@ -183,7 +190,7 @@ async function runCollectionFabric({ orgIds } = {}) {
     client.release();
   }
 }
-module.exports={runCollectionFabric,collectForOrg,severityHint,buildQuery,fetchGdelt};
+module.exports={runCollectionFabric,collectForOrg,severityHint,buildQuery,fetchGdelt,fetchRss,isFreshRssPublication,RSS_MAX_AGE_DAYS};
 
 // Regional Incident Fabric scheduler. The API process already imports this module
 // and runs runCollectionFabric, so this scheduler guarantees the regional sweep

@@ -138,4 +138,59 @@ describe('intelligence fused-event persistence contract', () => {
     expect(insert[1]).toHaveLength(15);
     expect(query).toHaveBeenCalledTimes(6);
   });
+
+  test('keeps the non-security fused-event update SQL fully quoted', async () => {
+    const observedAt = new Date().toISOString();
+    query
+      .mockResolvedValueOnce({ rows: [] }) // extended provider watchlists
+      .mockResolvedValueOnce({ rows: [{
+        id: OBS,
+        source_id: 'feed-sports',
+        provider: 'newsmesh',
+        reliability: 80,
+        country_code: 'TZ',
+        title: 'Football league match preview',
+        body: 'Tickets and fixtures for the upcoming league match.',
+        observed_at: observedAt,
+        content_hash: 'sports-hash',
+        manipulation_score: 0,
+      }] })
+      .mockResolvedValueOnce({ rows: [{ id: EVENT }] }) // existing fused event
+      .mockResolvedValueOnce({ rows: [] }); // protected non-security update
+
+    await fuseOrg(ORG);
+
+    const updateSql = query.mock.calls[3][0];
+    expect(updateSql).toContain("COALESCE(assessment->>'analyst_override','false')<>'true'");
+    expect(updateSql).toContain("COALESCE(assessment->>'severity_locked','false')<>'true'");
+  });
+
+  test('keeps the security fused-event update SQL fully quoted', async () => {
+    const observedAt = new Date().toISOString();
+    query
+      .mockResolvedValueOnce({ rows: [] }) // extended provider watchlists
+      .mockResolvedValueOnce({ rows: [{
+        id: OBS,
+        source_id: 'feed-security',
+        provider: 'newsmesh',
+        reliability: 80,
+        country_code: 'KE',
+        title: 'Armed attack reported near Nairobi',
+        body: 'Security officials confirmed an armed attack near Nairobi.',
+        observed_at: observedAt,
+        content_hash: 'security-hash',
+        manipulation_score: 0,
+      }] })
+      .mockResolvedValueOnce({ rows: [{ id: EVENT }] }) // existing fused event
+      .mockResolvedValueOnce({ rows: [] }) // fused-event update
+      .mockResolvedValueOnce({ rows: [] }) // observation links
+      .mockResolvedValueOnce({ rows: [] }); // quality history
+
+    await fuseOrg(ORG);
+
+    const updateSql = query.mock.calls[3][0];
+    expect(updateSql).toContain("COALESCE(assessment->>'analyst_override','false')<>'true'");
+    expect(updateSql).toContain("COALESCE(assessment->>'severity_locked','false')<>'true'");
+  });
+
 });
