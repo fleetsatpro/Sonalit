@@ -387,7 +387,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
   retry:false,
   staleTime:60_000,
   gcTime:5*60_000,
-  refetchInterval:query=>open&&query.state.data?.data.airport_reference_status==='PENDING'?5000:false,
+  refetchInterval:query=>open&&searchActive&&query.queryKey[1]===value.trim()&&query.state.data?.data.airport_reference_status==='PENDING'?5000:false,
  });
  const results=lookup.data?.data.results||[];
  const listVisible=open&&searchActive&&debouncedQuery===value.trim()&&debouncedQuery.length>=3;
