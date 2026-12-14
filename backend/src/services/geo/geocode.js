@@ -28,7 +28,7 @@ function clampLimit(v) {
 }
 
 async function fromMapbox(q, limit, opts, fetchImpl) {
-  const params = new URLSearchParams({ limit: String(limit), access_token: opts.mapboxToken });
+  const params = new URLSearchParams({ limit: String(limit), access_token: opts.mapboxToken, autocomplete: 'true' });
   if (opts.proximity && Number.isFinite(opts.proximity.lat) && Number.isFinite(opts.proximity.lng)) {
     params.set('proximity', `${opts.proximity.lng},${opts.proximity.lat}`); // bias toward here
   }
