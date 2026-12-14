@@ -2528,6 +2528,17 @@ test.describe('SJM command-centre responsive smoke', () => {
     await expect(stopMap).toBeVisible();
     await expect(stopMap).toHaveAttribute('data-focus-lat', '-3.396');
     await expect(stopMap).toHaveAttribute('data-focus-lng', '38.556');
+
+    // Removing a stop while its map is active must close the picker. The
+    // positional stop index must not leak onto the next stop in the list.
+    await page.getByRole('button', { name: 'Remove stop 1' }).click();
+    await expect(page.getByTestId('sjm-intake-map-picker')).toHaveCount(0);
+    await page.getByRole('button', { name: /Add stop/ }).click();
+    await stopName.fill('Voi checkpoint');
+    await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
+    await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
+    await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
+    await expect(page.getByTestId('sjm-intake-map-picker')).toHaveAttribute('data-focus-lat', '-3.396');
     await page.getByRole('button', { name: /Continue to Review/ }).click();
     await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
     await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
