@@ -5,7 +5,7 @@ jest.mock('../src/realtime/centrifugo', () => ({ removeChannelHistory: jest.fn()
 const { removeChannelHistory, unsubscribeUserFromChannel } = require('../src/realtime/centrifugo');
 const sjmRouter = require('../src/routes/secureJourneyManagement');
 const { authenticate } = require('../src/middleware/auth');
-const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
+const { validCoordinate, validateStop, validateJourney, airportLocationCandidates, mergeLocationCandidates, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
 const { configuredOrgIds, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
 const { reportSnapshot, reportTimezoneForJourney } = sjmRouter.__scheduler;
 describe('SJM validation and evidence boundaries', () => {
@@ -223,6 +223,12 @@ describe('SJM validation and evidence boundaries', () => {
     expect(layer).toBeDefined();
   });
 
+  test('registers the authenticated location-search route before the dynamic journey detail route', () => {
+    const searchIndex=sjmRouter.stack.findIndex(layer => layer.route?.path === '/journeys/location-search' && layer.route.methods?.get === true);
+    const detailIndex=sjmRouter.stack.findIndex(layer => layer.route?.path === '/journeys/:id' && layer.route.methods?.get === true);
+    expect(searchIndex).toBeGreaterThanOrEqual(0);
+    expect(detailIndex).toBeGreaterThan(searchIndex);
+  });
   test('authenticates requests before the tenant-scope guard', () => {
     const authIndex = sjmRouter.stack.findIndex(layer => layer.handle === authenticate);
     expect(authIndex).toBeGreaterThanOrEqual(0);
@@ -469,6 +475,32 @@ describe('SJM validation and evidence boundaries', () => {
     expect(lifecycleTransition('paused','replan')?.clearPlan).toBe(true);
     expect(lifecycleTransition('exception','replan')?.to).toBe('planning');
     expect(lifecycleTransition('on_hold','replan')?.to).toBe('planning');
+  });
+  test('resolves exact IATA/ICAO airport suggestions and keeps ambiguous matches selectable', () => {
+    const jfk={iata:'JFK',icao:'KJFK',name:'John F. Kennedy International Airport',municipality:'Queens',country_code:'US',latitude:40.6413,longitude:-73.7781};
+    const index={byIata:{JFK:[jfk]},byIcao:{KJFK:[jfk]}};
+    expect(airportLocationCandidates('jfk',index)).toMatchObject([{
+      name:'John F. Kennedy International Airport (JFK / KJFK) · Queens, US',
+      lat:40.6413,lng:-73.7781,kind:'airport',source:'OurAirports',iata:'JFK',icao:'KJFK',
+    }]);
+    const alternate={...jfk,icao:'KZZZ',name:'Alternate JFK Identifier Airport',latitude:40.7,longitude:-73.7};
+    const ambiguous={byIata:{JFK:[jfk,alternate]},byIcao:{KJFK:[jfk],KZZZ:[alternate]}};
+    expect(airportLocationCandidates('JFK',ambiguous)).toHaveLength(2);
+    expect(airportLocationCandidates('JFK',ambiguous).map(candidate=>candidate.icao)).toEqual(['KJFK','KZZZ']);
+  });
+  test('merges airport and geocoder results without duplicate pins or invalid coordinates', () => {
+    const merged=mergeLocationCandidates(
+      [{name:'JFK Airport',lat:40.6413,lng:-73.7781,kind:'airport'}],
+      [
+        {name:'John F Kennedy',lat:40.64131,lng:-73.77811,kind:'place'},
+        {name:'Usable place',lat:40.7,lng:-73.7,kind:'place'},
+        {name:'Null Island',lat:0,lng:0,kind:'place'},
+      ],
+      8,
+    );
+    expect(merged).toHaveLength(2);
+    expect(merged[0].kind).toBe('airport');
+    expect(merged[1].name).toBe('Usable place');
   });
   test('accepts valid geographic coordinates and rejects out-of-range and null-island coordinates', () => {
     expect(validCoordinate(-90,180)).toBe(true); expect(validCoordinate(91,20)).toBe(false); expect(validCoordinate(-1,181)).toBe(false); expect(validCoordinate(0,0)).toBe(false); expect(validCoordinate(null,20)).toBe(false);
