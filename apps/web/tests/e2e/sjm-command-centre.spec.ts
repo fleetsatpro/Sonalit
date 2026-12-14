@@ -2486,6 +2486,10 @@ test.describe('SJM command-centre responsive smoke', () => {
     await jfkOption.click();
     await expect(page.getByLabel('Origin latitude')).toHaveValue('40.641300');
     await expect(page.getByLabel('Origin longitude')).toHaveValue('-73.778100');
+    const originMap = page.getByTestId('sjm-intake-map-picker');
+    await expect(originMap).toBeVisible();
+    await expect(originMap).toHaveAttribute('data-focus-lat', '40.6413');
+    await expect(originMap).toHaveAttribute('data-focus-lng', '-73.7781');
 
     // Editing a selected place invalidates its old coordinates. The operator
     // must select a new suggestion, refine the map, or enter a fresh pair.
@@ -2512,6 +2516,10 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
     await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
     await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
+    const stopMap = page.getByTestId('sjm-intake-map-picker');
+    await expect(stopMap).toBeVisible();
+    await expect(stopMap).toHaveAttribute('data-focus-lat', '-3.396');
+    await expect(stopMap).toHaveAttribute('data-focus-lng', '38.556');
     await page.getByRole('button', { name: /Continue to Review/ }).click();
     await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
     await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
