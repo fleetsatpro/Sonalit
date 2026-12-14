@@ -28,6 +28,7 @@ describe('geocode', () => {
     const mapbox = calls.find(u => u.includes('api.mapbox.com'));
     expect(mapbox).toContain('/geocoding/v5/mapbox.places/Mombasa%20Rd%20depot.json');
     expect(mapbox).toContain('access_token=tok');
+    expect(mapbox).toContain('autocomplete=true');
     expect(mapbox).toContain('proximity=36.8%2C-1.3');
   });
 
@@ -67,7 +68,7 @@ describe('geocode', () => {
 
     test('a non-array Nominatim body is empty, not a crash', async () => {
       const fetchImpl = async () => ({ ok: true, json: async () => ({ error: 'rate limited' }) });
-      await expect(geocode('x', { fetchImpl })).resolves.toEqual({ results: [], provider: null });
+      await expect(geocode('x', { fetchImpl })).resolves.toEqual({ results: [], provider: null, status: 'NO_MATCHES' });
     });
   });
 
@@ -93,10 +94,82 @@ describe('geocode', () => {
     expect(provider).toBe('nominatim');
   });
 
+  test('distinguishes an empty successful Mapbox response from a provider outage', async () => {
+    const result = await geocode('JFK Terminal 4', {
+      mapboxToken: 'tok',
+      allowNominatimFallback: false,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ features: [] }) }),
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'NO_MATCHES' });
+  });
+
+  test('reports a non-success Mapbox response as unavailable, not no matches', async () => {
+    const result = await geocode('JFK Terminal 4', {
+      mapboxToken: 'tok',
+      allowNominatimFallback: false,
+      fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ features: [] }) }),
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'UNAVAILABLE' });
+  });
+
+  test('disables the public Nominatim fallback for autocomplete callers', async () => {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => ({ features: [] }) };
+    };
+    const result = await geocode('JFK', {
+      mapboxToken: 'tok',
+      allowNominatimFallback: false,
+      fetchImpl,
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'NO_MATCHES' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('api.mapbox.com');
+  });
+
+  test('does not call public Nominatim when autocomplete has no configured provider', async () => {
+    let called = false;
+    const result = await geocode('JFK', {
+      allowNominatimFallback: false,
+      fetchImpl: async () => { called = true; throw new Error('unexpected network call'); },
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'NOT_CONFIGURED' });
+    expect(called).toBe(false);
+  });
+
   test('both providers failing → empty, not a throw', async () => {
     const fetchImpl = async () => { throw new Error('network'); };
     await expect(geocode('x', { mapboxToken: 'tok', fetchImpl }))
-      .resolves.toEqual({ results: [], provider: null });
+      .resolves.toEqual({ results: [], provider: null, status: 'UNAVAILABLE' });
+  });
+
+  test('rejects missing Mapbox coordinates instead of converting null to zero', async () => {
+    const fetchImpl = async () => ({
+      ok: true,
+      json: async () => ({ features: [
+        { place_name: 'Missing latitude', center: [36.8, null] },
+        { place_name: 'Missing longitude', center: [null, -1.3] },
+        feature('Valid place', 36.8, -1.3),
+      ] }),
+    });
+    const { results, provider } = await geocode('place', { mapboxToken: 'tok', fetchImpl });
+    expect(provider).toBe('mapbox');
+    expect(results).toEqual([{ name: 'Valid place', lat: -1.3, lng: 36.8 }]);
+  });
+
+  test('rejects null and empty Nominatim coordinates instead of converting them to zero', async () => {
+    const fetchImpl = async () => ({
+      ok: true,
+      json: async () => [
+        { display_name: 'Missing latitude', lat: null, lon: '36.8' },
+        { display_name: 'Missing longitude', lat: '-1.3', lon: '' },
+        osmHit('Valid place', 36.8, -1.3),
+      ],
+    });
+    const { results, provider } = await geocode('place', { fetchImpl });
+    expect(provider).toBe('nominatim');
+    expect(results).toEqual([{ name: 'Valid place', lat: -1.3, lng: 36.8 }]);
   });
 
   test('drops results with unusable coordinates', async () => {

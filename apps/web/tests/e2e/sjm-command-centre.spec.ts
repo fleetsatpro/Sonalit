@@ -110,9 +110,33 @@ type SjmApiStubOptions = {
 async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
   let flightStatusObservation = { flight_status: journey.flight_status, flight_status_source: journey.flight_status_source, flight_status_observed_at: journey.flight_status_observed_at, flight_status_note: journey.flight_status_note };
   const flightStatusUpdates: Array<{flight_status:string;note:string|null}> = [];
+  let journeyCreatePayload: Record<string, unknown> | null = null;
   await page.route('**/api/v1/sjm/**', async (route) => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
+    if (pathname === '/api/v1/sjm/journeys/location-search' && route.request().method() === 'GET') {
+      const query = url.searchParams.get('q')?.trim().toUpperCase() || '';
+      const candidates = query === 'JFK'
+        ? [{ name: 'John F. Kennedy International Airport (JFK / KJFK) · Queens, US', lat: 40.6413, lng: -73.7781, kind: 'airport', source: 'OurAirports', iata: 'JFK', icao: 'KJFK' }]
+        : query === 'NBO'
+          ? [{ name: 'Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE', lat: -1.3192, lng: 36.9278, kind: 'airport', source: 'OurAirports', iata: 'NBO', icao: 'HKJK' }]
+          : query === 'VOI CHECKPOINT'
+            ? [{ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556, kind: 'place', source: 'fixture' }]
+            : [];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { query, results: candidates, airport_reference_status: candidates.length ? 'RESOLVED' : 'NOT_FOUND', places_provider: candidates.length ? 'fixture' : null, places_status: candidates.length ? 'AVAILABLE' : 'NOT_CONFIGURED' } }),
+      });
+    }
+    if (pathname === '/api/v1/sjm/journeys' && route.request().method() === 'POST') {
+      journeyCreatePayload = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { ...journey, ...journeyCreatePayload, id: JOURNEY_ID, reference: 'SJM-E2E-CREATED', status: 'requested' } }),
+      });
+    }
     if (pathname === '/api/v1/sjm/airspace') {
       return route.fulfill({
         status: 200,
@@ -327,7 +351,7 @@ async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
       }),
     }),
   );
-  return { flightStatusUpdates };
+  return { flightStatusUpdates, getJourneyCreatePayload: () => journeyCreatePayload };
 }
 
 async function stubFieldSjmApi(page: Page, detail: Record<string, unknown> = { ...journey, duty_roles: ['driver'] }) {
@@ -2442,5 +2466,167 @@ test.describe('SJM command-centre responsive smoke', () => {
     expect(objectUploaded).toBe(true);
     expect(recordVerified).toBe(true);
   });
+
+  test('creates a journey from selected airport and place suggestions without stale coordinates', async ({ page }) => {
+    await seedAuth(page);
+    const stub = await stubSjmApi(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/sjm', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Journey operations' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'New journey', exact: true }).first().click();
+    await page.getByRole('textbox', { name: 'Journey title' }).fill('JFK to Nairobi controlled transfer');
+    await page.getByRole('textbox', { name: 'Journey purpose and constraints' }).fill('E2E-only journey intake validation for airport place selection.');
+    await page.getByLabel('Service type').selectOption('airport_departure');
+    await page.getByLabel('Principal / booking reference (avoid full name)').fill('E2E-BKG-100');
+    await page.getByLabel('Airport code (IATA / ICAO)').fill('JFK');
+    await page.getByLabel('Terminal').fill('Terminal 4');
+    await page.getByLabel('Airline').fill('Delta');
+    await page.getByLabel('Flight number').fill('DL 123');
+    await page.getByLabel('Scheduled flight time · journey timezone').fill('2026-12-15T08:00');
+    await page.getByLabel('Meet-and-greet / team instructions').fill('Meet at Terminal 4 arrivals; verify the booking reference before handover.');
+    await page.getByRole('button', { name: /Continue to Route/ }).click();
+
+    const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
+    await origin.fill('JFK');
+    const jfkOption = page.getByRole('option', { name: /John F\. Kennedy International Airport/ });
+    await expect(jfkOption).toBeVisible();
+    await jfkOption.click();
+    await expect(page.getByLabel('Origin latitude')).toHaveValue('40.641300');
+    await expect(page.getByLabel('Origin longitude')).toHaveValue('-73.778100');
+    const originMap = page.getByTestId('sjm-intake-map-picker');
+    await expect(originMap).toBeVisible();
+    await expect(originMap).toHaveAttribute('data-focus-lat', '40.6413');
+    await expect(originMap).toHaveAttribute('data-focus-lng', '-73.7781');
+
+    // Editing a selected place invalidates its old coordinates. The operator
+    // must select a new suggestion, refine the map, or enter a fresh pair.
+    await origin.fill('JFK Terminal 4');
+    await expect(page.getByLabel('Origin latitude')).toHaveValue('');
+    await expect(page.getByLabel('Origin longitude')).toHaveValue('');
+    await expect(page.getByText(/Place suggestions are not configured on this environment/)).toBeVisible();
+    await origin.fill('JFK');
+    await page.getByRole('option', { name: /John F\. Kennedy International Airport/ }).click();
+
+    const destination = page.getByRole('combobox', { name: 'Destination / arrival point name' });
+    await destination.fill('NBO');
+    await expect(page.getByRole('option', { name: /Jomo Kenyatta International Airport/ })).toBeVisible();
+    await page.getByRole('option', { name: /Jomo Kenyatta International Airport/ }).click();
+    await expect(page.getByLabel('Destination latitude')).toHaveValue('-1.319200');
+    await expect(page.getByLabel('Destination longitude')).toHaveValue('36.927800');
+
+    await page.getByLabel('Planned departure · local time').fill('2026-12-15T10:00');
+    await page.getByLabel('Planned arrival · local time').fill('2026-12-15T12:00');
+    await page.getByRole('button', { name: /Continue to Stops/ }).click();
+    await page.getByRole('button', { name: /Add stop/ }).click();
+    const stopName = page.getByRole('combobox', { name: 'Stop 1 name' });
+    await expect(stopName).toHaveAttribute('maxlength', '180');
+    await stopName.fill('Voi checkpoint');
+    await expect(page.getByRole('option', { name: /Voi checkpoint, Voi/ })).toBeVisible();
+    await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
+    await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
+    await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
+    const stopInstructions = page.getByLabel('Stop instructions and constraints');
+    await expect(stopInstructions).toHaveAttribute('maxlength', '1200');
+    await stopInstructions.fill('Use the secure service-area entrance; call the duty officer on arrival.');
+    const stopMap = page.getByTestId('sjm-intake-map-picker');
+    await expect(stopMap).toBeVisible();
+    await expect(stopMap).toHaveAttribute('data-focus-lat', '-3.396');
+    await expect(stopMap).toHaveAttribute('data-focus-lng', '38.556');
+
+    // Removing a stop while its map is active must close the picker. The
+    // positional stop index must not leak onto the next stop in the list.
+    await page.getByRole('button', { name: 'Remove stop 1' }).click();
+    await expect(page.getByTestId('sjm-intake-map-picker')).toHaveCount(0);
+    await page.getByRole('button', { name: /Add stop/ }).click();
+    await stopName.fill('Voi checkpoint');
+    await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
+    await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
+    await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
+    await expect(page.getByTestId('sjm-intake-map-picker')).toHaveAttribute('data-focus-lat', '-3.396');
+
+    // A removed stop must not carry its old instructions into a newly added
+    // stop at the same position. Re-enter the instructions on the new record
+    // before checking review and the create payload.
+    await expect(stopInstructions).toHaveValue('');
+    await stopInstructions.fill('Use the secure service-area entrance; call the duty officer on arrival.');
+    await page.getByRole('button', { name: /Continue to Review/ }).click();
+    await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
+    await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
+    await expect(page.getByText('Voi checkpoint, Voi, Taita-Taveta County, Kenya')).toBeVisible();
+    await expect(page.getByText(/UTC 2026-12-15T07:00:00\.000Z/)).toBeVisible();
+    await expect(page.getByText(/UTC 2026-12-15T09:00:00\.000Z/)).toBeVisible();
+    await expect(page.getByText(/UTC 2026-12-15T05:00:00\.000Z/)).toBeVisible();
+    await expect(page.getByText('Delta · DL 123')).toBeVisible();
+    await expect(page.getByText('Terminal 4', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('Meet at Terminal 4 arrivals; verify the booking reference before handover.')).toBeVisible();
+    await expect(page.getByText('Use the secure service-area entrance; call the duty officer on arrival.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create journey request' }).click();
+    await expect.poll(() => stub.getJourneyCreatePayload()).not.toBeNull();
+    const submitted = stub.getJourneyCreatePayload()!;
+    expect(submitted.origin_label).toContain('John F. Kennedy International Airport');
+    expect(submitted.origin_lat).toBe(40.6413);
+    expect(submitted.origin_lng).toBe(-73.7781);
+    expect(submitted.destination_label).toContain('Jomo Kenyatta International Airport');
+    expect(submitted.destination_lat).toBe(-1.3192);
+    expect(submitted.destination_lng).toBe(36.9278);
+    expect(submitted.timezone).toBe('Africa/Nairobi');
+    expect(submitted.service_type).toBe('airport_departure');
+    expect(submitted.principal_reference).toBe('E2E-BKG-100');
+    expect(submitted.airport_code).toBe('JFK');
+    expect(submitted.airline).toBe('Delta');
+    expect(submitted.flight_number).toBe('DL 123');
+    expect(submitted.flight_scheduled_at).toBe('2026-12-15T05:00:00.000Z');
+    expect(submitted.meet_greet_instructions).toBe('Meet at Terminal 4 arrivals; verify the booking reference before handover.');
+    expect(submitted.stops).toHaveLength(1);
+    expect(submitted.stops[0].instructions).toBe('Use the secure service-area entrance; call the duty officer on arrival.');
+    expect(submitted.stops[0]).toMatchObject({ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556 });
+  });
+
+
+  test('requires an explicit occurrence for repeated DST local times before journey submission', async ({ page }) => {
+    await seedAuth(page);
+    const stub = await stubSjmApi(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/sjm', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Journey operations' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'New journey', exact: true }).first().click();
+    await page.getByRole('textbox', { name: 'Journey title' }).fill('Paris repeated-hour validation');
+    await page.getByRole('textbox', { name: 'Journey purpose and constraints' }).fill('E2E validation of explicit timezone-fold selection.');
+    await page.getByLabel('Time zone').fill('Europe/Paris');
+    await page.getByLabel('Scheduled flight time · journey timezone').fill('2027-10-31T02:30');
+    const flightOccurrence = page.getByLabel('Repeated scheduled flight time · choose occurrence');
+    await expect(flightOccurrence).toBeVisible();
+    await flightOccurrence.selectOption('later');
+    await page.getByRole('button', { name: /Continue to Route/ }).click();
+
+    const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
+    await origin.fill('JFK');
+    await page.getByRole('option', { name: /John F\. Kennedy International Airport/ }).click();
+    const destination = page.getByRole('combobox', { name: 'Destination / arrival point name' });
+    await destination.fill('NBO');
+    await page.getByRole('option', { name: /Jomo Kenyatta International Airport/ }).click();
+
+    await page.getByLabel('Planned departure · local time').fill('2027-10-31T02:30');
+    await page.getByLabel('Planned arrival · local time').fill('2027-10-31T02:30');
+    const departureOccurrence = page.getByLabel('Repeated departure time · choose occurrence');
+    const arrivalOccurrence = page.getByLabel('Repeated arrival time · choose occurrence');
+    await expect(departureOccurrence).toBeVisible();
+    await expect(arrivalOccurrence).toBeVisible();
+    await departureOccurrence.selectOption('earlier');
+    await arrivalOccurrence.selectOption('later');
+
+    await page.getByRole('button', { name: /Continue to Stops/ }).click();
+    await page.getByRole('button', { name: /Continue to Review/ }).click();
+    await page.getByRole('button', { name: 'Create journey request' }).click();
+    await expect.poll(() => stub.getJourneyCreatePayload()).not.toBeNull();
+    const submitted = stub.getJourneyCreatePayload()!;
+    expect(submitted.planned_departure_at).toBe('2027-10-31T00:30:00.000Z');
+    expect(submitted.planned_arrival_at).toBe('2027-10-31T01:30:00.000Z');
+    expect(submitted.flight_scheduled_at).toBe('2027-10-31T01:30:00.000Z');
+  });
+
 
 });

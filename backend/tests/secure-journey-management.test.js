@@ -5,7 +5,7 @@ jest.mock('../src/realtime/centrifugo', () => ({ removeChannelHistory: jest.fn()
 const { removeChannelHistory, unsubscribeUserFromChannel } = require('../src/realtime/centrifugo');
 const sjmRouter = require('../src/routes/secureJourneyManagement');
 const { authenticate } = require('../src/middleware/auth');
-const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
+const { validCoordinate, validateStop, validateJourney, airportLocationCandidates, mergeLocationCandidates, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
 const { configuredOrgIds, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
 const { reportSnapshot, reportTimezoneForJourney } = sjmRouter.__scheduler;
 describe('SJM validation and evidence boundaries', () => {
@@ -223,6 +223,23 @@ describe('SJM validation and evidence boundaries', () => {
     expect(layer).toBeDefined();
   });
 
+  test('keeps SJM autocomplete off public Nominatim and polls airport data without repeating place lookups', () => {
+    const source=fs.readFileSync(path.join(__dirname, '../src/routes/secureJourneyManagement.js'), 'utf8');
+    const start=source.indexOf("router.get('/journeys/location-search'");
+    const end=source.indexOf("\nrouter.post('/journeys',",start);
+    const route=source.slice(start,end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(route).toContain('allowNominatimFallback:false');
+    expect(route).toContain('airport_reference_only');
+    expect(route).toContain("status:'SKIPPED'");
+  });
+
+  test('registers the authenticated location-search route before the dynamic journey detail route', () => {
+    const searchIndex=sjmRouter.stack.findIndex(layer => layer.route?.path === '/journeys/location-search' && layer.route.methods?.get === true);
+    const detailIndex=sjmRouter.stack.findIndex(layer => layer.route?.path === '/journeys/:id' && layer.route.methods?.get === true);
+    expect(searchIndex).toBeGreaterThanOrEqual(0);
+    expect(detailIndex).toBeGreaterThan(searchIndex);
+  });
   test('authenticates requests before the tenant-scope guard', () => {
     const authIndex = sjmRouter.stack.findIndex(layer => layer.handle === authenticate);
     expect(authIndex).toBeGreaterThanOrEqual(0);
@@ -470,6 +487,36 @@ describe('SJM validation and evidence boundaries', () => {
     expect(lifecycleTransition('exception','replan')?.to).toBe('planning');
     expect(lifecycleTransition('on_hold','replan')?.to).toBe('planning');
   });
+  test('resolves exact IATA/ICAO airport suggestions and keeps ambiguous matches selectable', () => {
+    const jfk={iata:'JFK',icao:'KJFK',name:'John F. Kennedy International Airport',municipality:'Queens',country_code:'US',latitude:40.6413,longitude:-73.7781};
+    const index={byIata:{JFK:[jfk]},byIcao:{KJFK:[jfk]}};
+    expect(airportLocationCandidates('jfk',index)).toMatchObject([{
+      name:'John F. Kennedy International Airport (JFK / KJFK) · Queens, US',
+      lat:40.6413,lng:-73.7781,kind:'airport',source:'OurAirports',iata:'JFK',icao:'KJFK',
+    }]);
+    const alternate={...jfk,icao:'KZZZ',name:'Alternate JFK Identifier Airport',latitude:40.7,longitude:-73.7};
+    const ambiguous={byIata:{JFK:[jfk,alternate]},byIcao:{KJFK:[jfk],KZZZ:[alternate]}};
+    expect(airportLocationCandidates('JFK',ambiguous)).toHaveLength(2);
+    expect(airportLocationCandidates('JFK',ambiguous).map(candidate=>candidate.icao)).toEqual(['KJFK','KZZZ']);
+  });
+  test('merges airport and geocoder results without duplicate pins or invalid coordinates', () => {
+    const merged=mergeLocationCandidates(
+      [
+        {name:'JFK Airport',lat:40.6413,lng:-73.7781,kind:'airport',iata:'JFK',icao:'KJFK'},
+        {name:'Alternate airport record at same reference point',lat:40.6413,lng:-73.7781,kind:'airport',iata:'JFK',icao:'KALT'},
+      ],
+      [
+        {name:'John F Kennedy',lat:40.641301,lng:-73.778101,kind:'place'},
+        {name:'Usable place',lat:40.7,lng:-73.7,kind:'place'},
+        {name:'Duplicate usable place',lat:40.7,lng:-73.7,kind:'place'},
+        {name:'Null Island',lat:0,lng:0,kind:'place'},
+      ],
+      8,
+    );
+    expect(merged).toHaveLength(3);
+    expect(merged.slice(0,2).map(item=>item.kind)).toEqual(['airport','airport']);
+    expect(merged.map(item=>item.name)).toEqual(['JFK Airport','Alternate airport record at same reference point','Usable place']);
+  });
   test('accepts valid geographic coordinates and rejects out-of-range and null-island coordinates', () => {
     expect(validCoordinate(-90,180)).toBe(true); expect(validCoordinate(91,20)).toBe(false); expect(validCoordinate(-1,181)).toBe(false); expect(validCoordinate(0,0)).toBe(false); expect(validCoordinate(null,20)).toBe(false);
   });
@@ -483,8 +530,17 @@ describe('SJM validation and evidence boundaries', () => {
     expect(validateStop({name:'Existing checkpoint',stop_type:'checkpoint',lat:1,lng:2,planned_arrival_at:departure,planned_departure_at:arrival})).toBeNull();
     expect(validateJourney({...valid,planned_departure_at:new Date('invalid')})).toMatch(/times must be valid ISO dates/);
   });
-  test('validates stop type, coordinate pairs and stop limit', () => {
-    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2})).toBeNull(); expect(validateStop({name:'Border',lat:1})).toMatch(/supplied together/); expect(validateStop({name:'Unlocated checkpoint'})).toMatch(/coordinates are required/); expect(validateStop({name:'Border',stop_type:'fictional'})).toMatch(/not supported/); expect(validateJourney({...valid,stops:Array.from({length:31},(_,i)=>({name:'Stop '+i}))})).toMatch(/at most 23 stops/);
+  test('validates stop type, coordinate pairs, instructions and stop limit', () => {
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2})).toBeNull();
+    expect(validateStop({name:'N'.repeat(180),stop_type:'border',lat:1,lng:2})).toBeNull();
+    expect(validateStop({name:'N'.repeat(181),stop_type:'border',lat:1,lng:2})).toMatch(/no longer than 180 characters/);
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:'x'.repeat(1200)})).toBeNull();
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:'x'.repeat(1201)})).toMatch(/no longer than 1200 characters/);
+    expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:{unsafe:true}})).toMatch(/must be text/);
+    expect(validateStop({name:'Border',lat:1})).toMatch(/supplied together/);
+    expect(validateStop({name:'Unlocated checkpoint'})).toMatch(/coordinates are required/);
+    expect(validateStop({name:'Border',stop_type:'fictional'})).toMatch(/not supported/);
+    expect(validateJourney({...valid,stops:Array.from({length:31},(_,i)=>({name:'Stop '+i}))})).toMatch(/at most 23 stops/);
   });
   test('blocks absent, unrouted, blocked and unresolved human-review evidence', () => {
     expect(approvalGate(null,null,null).code).toBe('ROUTED_EVIDENCE_REQUIRED'); expect(approvalGate({route_status:'unrouted',safety_gate:'GO'},null,null).ok).toBe(false);

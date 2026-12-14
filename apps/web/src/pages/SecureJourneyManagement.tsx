@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import maplibregl from 'maplibre-gl';
@@ -9,7 +9,7 @@ import { createOperationalDeviceMarker, setOperationalMarkerDensity } from '../l
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { DARK_STREET_STYLE, STREET_STYLE, SAT_STYLE } from '../lib/mapStyles.js';
 import { toCoordinatePair as mapCoord } from '../lib/coordinatePair.js';
-import { localDateTimeInputInTimezone } from '../lib/sjmJourneyTime.js';
+import { localDateTimeCandidatesInTimezone, localDateTimeInputInTimezone, localDateTimeToIsoInTimezone } from '../lib/sjmJourneyTime.js';
 import { correlateJourneyFlight, resolveAirspaceDisplayStatus } from '../lib/sjmAirspaceMatch.js';
 import { useAuthStore } from '../stores/auth.js';
 import SjmTravellerProgramme from '../components/sjm/SjmTravellerProgramme.js';
@@ -19,6 +19,11 @@ import { Activity, AlertTriangle, ArrowLeft, ArrowRight, ArrowUpRight, CalendarC
 
 type Status='requested'|'planning'|'assessment_pending'|'ready_for_review'|'approved'|'ready_to_depart'|'in_progress'|'paused'|'exception'|'arrival_pending_verification'|'closed'|'cancelled'|'aborted'|'on_hold';
 type Point={lat:number;lng:number;name?:string;label?:string};
+type IntakeTimeChoice=''|'earlier'|'later';
+type LocationSuggestion={name:string;lat:number;lng:number;kind:'airport'|'place';source?:string;iata?:string|null;icao?:string|null;municipality?:string|null;country_code?:string|null};
+type LocationSearchPayload={data:{query:string;results:LocationSuggestion[];airport_reference_status?:string;places_provider?:string|null;places_status?:'AVAILABLE'|'NOT_CONFIGURED'|'UNAVAILABLE'|'NOT_RECHECKED'|string}};
+function coordinatePoint(lat:unknown,lng:unknown):Point|null{const pair=mapCoord(lat,lng);return pair?{lat:pair[1],lng:pair[0]}:null;}
+function utcOffsetLabel(offsetMinutes:number):string{const sign=offsetMinutes>=0?'+':'−';const absolute=Math.abs(offsetMinutes);return 'UTC'+sign+String(Math.floor(absolute/60)).padStart(2,'0')+':'+String(absolute%60).padStart(2,'0');}
 type Stop={id:string;sequence:number;name:string;stop_type:string;lat?:number|null;lng?:number|null;planned_arrival_at?:string|null;planned_departure_at?:string|null;duration_minutes?:number|null;stop_status:'planned'|'reached'|'skipped';confirmed_at?:string|null;confirmation_source?:string|null;instructions?:string|null};
 type EventRow={id:string;event_type:string;summary:string;detail:Record<string,unknown>;source:string;created_at:string};
 type Assessment={route_status?:string;safety_gate?:string;overall_risk_score?:number;routing_provider?:string;ai_summary?:string;risk_zone_count?:number;recommended_route?:{blocked?:boolean;distance_km?:number;estimated_duration_minutes?:number;waypoints?:Point[];risk_factors?:string[]}};
@@ -164,7 +169,7 @@ function Input({label,children,className=''}:{label:string;children:ReactNode;cl
 const field='w-full min-w-0 rounded-md border border-white/10 bg-[#101720] px-3 py-3 text-[13px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-sky-300/65 focus:ring-2 focus:ring-sky-300/[0.12]';
 function Panel({children,className=''}:{children:ReactNode;className?:string}){return <section className={'sjm-panel '+className}>{children}</section>}
 function Kicker({children}:{children:ReactNode}){const label=typeof children==='string'?children.trim().toLowerCase().replace(/^./,c=>c.toUpperCase()).replace(/\bxd\b/g,'XD').replace(/\bsjm\b/g,'SJM').replace(/\bcpo\b/g,'CPO').replace(/\bapi\b/g,'API').replace(/\bgps\b/g,'GPS').replace(/\bsitrep\b/g,'SITREP').replace(/\bnbo\b/g,'NBO'):children;return <p className="sjm-kicker">{label}</p>}
-function Btn({children,onClick,disabled=false,tone='neutral'}:{children:ReactNode;onClick:()=>void;disabled?:boolean;tone?:'neutral'|'blue'|'green'|'red'}){const c=tone==='blue'?'border-sky-300/35 bg-sky-400/10 text-sky-100 hover:bg-sky-400/15':tone==='green'?'border-emerald-300/25 bg-emerald-300/10 text-emerald-100 hover:bg-emerald-300/15':tone==='red'?'border-red-400/20 bg-red-500/10 text-red-200 hover:bg-red-500/15':'border-white/10 bg-white/[0.035] text-slate-300 hover:bg-white/[0.07] hover:text-white';return <button type="button" onClick={onClick} disabled={disabled} className={'sjm-action-button inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-3.5 py-2.5 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 '+c}>{children}</button>}
+function Btn({children,onClick,disabled=false,tone='neutral',ariaLabel}:{children:ReactNode;onClick:()=>void;disabled?:boolean;tone?:'neutral'|'blue'|'green'|'red';ariaLabel?:string}){const c=tone==='blue'?'border-sky-300/35 bg-sky-400/10 text-sky-100 hover:bg-sky-400/15':tone==='green'?'border-emerald-300/25 bg-emerald-300/10 text-emerald-100 hover:bg-emerald-300/15':tone==='red'?'border-red-400/20 bg-red-500/10 text-red-200 hover:bg-red-500/15':'border-white/10 bg-white/[0.035] text-slate-300 hover:bg-white/[0.07] hover:text-white';return <button type="button" aria-label={ariaLabel} onClick={onClick} disabled={disabled} className={'sjm-action-button inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-3.5 py-2.5 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 '+c}>{children}</button>}
 function StatusBadge({value}:{value:Status}){return <span className={'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px]  '+META[value].cls}><i className="h-1.5 w-1.5 rounded-full bg-current"/>{META[value].label}</span>}
 
 function evidenceStatusLabel(value:string){
@@ -343,7 +348,77 @@ function JourneyMap({journey,stops,geometry,assessment,telemetry}:{journey:Journ
 }
 
 
-function IntakeMapPicker({onPick,targetKey}:{onPick:(point:{lat:number;lng:number})=>void;targetKey:string}){
+function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placeholder}:{value:string;onChange:(value:string)=>void;onSelect:(location:LocationSuggestion)=>void;ariaLabel:string;label:string;placeholder:string}){
+ const inputId=useId();
+ const listId=useId();
+ const [open,setOpen]=useState(false);
+ const [searchActive,setSearchActive]=useState(false);
+ const [activeIndex,setActiveIndex]=useState(0);
+ const [debouncedQuery,setDebouncedQuery]=useState('');
+ const queryClient=useQueryClient();
+ useEffect(()=>{
+  if(!searchActive){setDebouncedQuery('');return;}
+  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),800);
+  return ()=>window.clearTimeout(timer);
+ },[value,searchActive]);
+ const queryKey=['sjm-location-search',debouncedQuery] as const;
+ const lookup=useQuery<LocationSearchPayload>({
+  queryKey,
+  enabled:open&&debouncedQuery.length>=3,
+  queryFn:async({signal})=>{
+   const cached=queryClient.getQueryData<LocationSearchPayload>(queryKey);
+   const airportReferenceOnly=/^[A-Za-z0-9]{3,4}$/.test(debouncedQuery)&&cached?.data.airport_reference_status==='PENDING';
+   const response=(await api.get<LocationSearchPayload>('/sjm/journeys/location-search',{
+    params:{q:debouncedQuery,limit:8,...(airportReferenceOnly?{airport_reference_only:'true'}:{})},signal,
+   })).data;
+   if(!airportReferenceOnly)return response;
+   const airports=response.data.results.filter(item=>item.kind==='airport');
+   const airportCoordinates=new Set(airports.map(item=>Number(item.lat).toFixed(5)+','+Number(item.lng).toFixed(5)));
+   const seenPlaces=new Set<string>();
+   const places=(cached?.data.results||[]).filter(item=>{
+    if(item.kind!=='place')return false;
+    const coordinate=Number(item.lat).toFixed(5)+','+Number(item.lng).toFixed(5);
+    if(airportCoordinates.has(coordinate)||seenPlaces.has(coordinate))return false;
+    seenPlaces.add(coordinate);
+    return true;
+   });
+   return {...response,data:{...response.data,results:[...airports,...places],places_provider:cached?.data.places_provider??null,places_status:cached?.data.places_status??'NOT_RECHECKED'}};
+  },
+  retry:false,
+  staleTime:60_000,
+  gcTime:5*60_000,
+  refetchInterval:query=>open&&searchActive&&query.queryKey[1]===value.trim()&&query.state.data?.data.airport_reference_status==='PENDING'?5000:false,
+ });
+ const results=lookup.data?.data.results||[];
+ const listVisible=open&&searchActive&&debouncedQuery===value.trim()&&debouncedQuery.length>=3;
+ useEffect(()=>setActiveIndex(0),[debouncedQuery,results.length]);
+ const choose=(item:LocationSuggestion)=>{onSelect(item);setSearchActive(false);setDebouncedQuery('');setOpen(false);};
+ const onKeyDown=(event:KeyboardEvent<HTMLInputElement>)=>{
+  if(event.key==='ArrowDown'&&listVisible&&results.length){event.preventDefault();setActiveIndex(index=>(index+1)%results.length);}
+  else if(event.key==='ArrowUp'&&listVisible&&results.length){event.preventDefault();setActiveIndex(index=>(index-1+results.length)%results.length);}
+  else if(event.key==='Enter'&&listVisible&&results.length){event.preventDefault();choose(results[activeIndex]||results[0]);}
+  else if(event.key==='Escape')setOpen(false);
+ };
+ return <div className="min-w-0">
+  <label htmlFor={inputId} className="mb-1.5 block text-xs font-medium text-slate-300">{label}</label>
+  <div className="relative">
+  <input id={inputId} maxLength={180} aria-label={ariaLabel} role="combobox" aria-autocomplete="list" aria-expanded={listVisible} aria-controls={listId} aria-activedescendant={listVisible&&results.length?listId+'-option-'+activeIndex:undefined} autoComplete="off" className={field} value={value} onFocus={()=>setOpen(true)} onBlur={()=>setOpen(false)} onKeyDown={onKeyDown} onChange={event=>{setSearchActive(true);onChange(event.target.value);setOpen(true);}} placeholder={placeholder}/>
+  {listVisible&&<div id={listId} role="listbox" aria-label={ariaLabel+' suggestions'} className="absolute left-0 right-0 z-[120] mt-1 max-h-72 overflow-y-auto rounded-lg border border-sky-300/20 bg-[#0b1420] p-1.5 shadow-2xl shadow-black/60">
+   {lookup.isFetching&&<p role="status" className="px-3 py-2 text-[11px] text-sky-200/80">Searching airports and places…</p>}
+   {!lookup.isFetching&&lookup.isError&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-amber-200">Location search is unavailable. You can still choose on the map or enter coordinates manually.</p>}
+   {!lookup.isFetching&&!lookup.isError&&results.length===0&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-slate-400">{lookup.data?.data.places_status==='NOT_CONFIGURED'?'Place suggestions are not configured on this environment. Exact airport codes can still resolve; use the map or enter coordinates for other locations.':lookup.data?.data.places_status==='UNAVAILABLE'?'Place suggestions could not be reached. Try again, choose on the map or enter coordinates manually.':lookup.data?.data.airport_reference_status==='UNAVAILABLE'?'Airport reference is temporarily unavailable. Try the full airport name or choose on the map.':'No matching places yet. Try a fuller name, airport code or nearby town.'}</p>}
+   {results.map((item,index)=><button type="button" role="option" aria-selected={activeIndex===index} id={listId+'-option-'+index} key={item.kind+'|'+item.name+'|'+item.lat+'|'+item.lng} onPointerDown={event=>event.preventDefault()} onClick={()=>choose(item)} className={'flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left transition '+(activeIndex===index?'bg-sky-300/10 text-white':'text-slate-200 hover:bg-white/[0.05]')}>
+    <span className="mt-0.5 rounded border border-white/10 px-1.5 py-1 font-mono text-[9px] uppercase tracking-wider text-sky-200">{item.kind==='airport'?'AIR':'MAP'}</span>
+    <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold leading-5">{item.name}</span><span className="mt-0.5 block font-mono text-[10px] text-slate-500">{item.kind==='airport'?[item.iata,item.icao].filter(Boolean).join(' · '):item.source||'Place result'} · {item.lat.toFixed(5)}, {item.lng.toFixed(5)}</span></span>
+    <span className="mt-1 text-[10px] text-slate-500">Select</span>
+   </button>)}
+   {lookup.data?.data.airport_reference_status==='PENDING'&&<p role="status" className="px-3 py-2 text-[10px] text-slate-500">Loading airport reference matches…</p>}
+  </div>}
+  </div>
+ </div>;
+}
+
+function IntakeMapPicker({onPick,selectedPoint,focusPoint}:{onPick:(point:{lat:number;lng:number})=>void;selectedPoint?:Point|null;focusPoint?:Point|null}){
  const containerRef=useRef<HTMLDivElement>(null);
  const mapRef=useRef<maplibregl.Map|null>(null);
  const pickedMarkerRef=useRef<maplibregl.Marker|null>(null);
@@ -374,13 +449,21 @@ function IntakeMapPicker({onPick,targetKey}:{onPick:(point:{lat:number;lng:numbe
   };
  },[]);
  useEffect(()=>{
-  pickedMarkerRef.current?.remove();
-  pickedMarkerRef.current=null;
- },[targetKey]);
- return <div className="overflow-hidden rounded-md border border-emerald-300/15 bg-[#07111d]">
-  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/20 px-3 py-2.5"><div><p className="font-mono text-[11px] font-semibold  tracking-[.16em] text-emerald-200">Choose coordinates from the map</p><p className="mt-1 text-[11px] text-slate-500">Click the map to set coordinates. Enter the place name separately; coordinates do not create a place name.</p></div><span className="rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[11px] text-slate-500">Choose on map</span></div>
+   const map=mapRef.current;
+   if(!map)return;
+   if(!selectedPoint){pickedMarkerRef.current?.remove();pickedMarkerRef.current=null;return;}
+   const coordinate:[number,number]=[selectedPoint.lng,selectedPoint.lat];
+   if(pickedMarkerRef.current)pickedMarkerRef.current.setLngLat(coordinate);
+   else pickedMarkerRef.current=new maplibregl.Marker({color:'#6ee7a0'}).setLngLat(coordinate).addTo(map);
+  },[selectedPoint?.lat,selectedPoint?.lng]);
+  useEffect(()=>{
+   if(!mapRef.current||!focusPoint)return;
+   mapRef.current.flyTo({center:[focusPoint.lng,focusPoint.lat],zoom:14,duration:550});
+  },[focusPoint?.lat,focusPoint?.lng]);
+ return <div data-testid="sjm-intake-map-picker" data-focus-lat={focusPoint?.lat??''} data-focus-lng={focusPoint?.lng??''} className="overflow-hidden rounded-md border border-emerald-300/15 bg-[#07111d]">
+  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/20 px-3 py-2.5"><div><p className="font-mono text-[11px] font-semibold  tracking-[.16em] text-emerald-200">Refine selected location</p><p className="mt-1 text-[11px] text-slate-500">Choose a suggested airport or place first, then click to fine-tune its exact point.</p></div><span className="rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[11px] text-slate-500">Choose on map</span></div>
   <div ref={containerRef} className="h-[260px] w-full bg-[#07111d] sm:h-[340px]"/>
-  <div className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-5 text-slate-600">Map clicks capture coordinates only. Enter place names separately, then assess the route before approval.</div>
+  <div className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-5 text-slate-600">Selecting a result fills its name and coordinates. Map clicks refine coordinates without changing the selected place name.</div>
  </div>;
 }
 
@@ -394,7 +477,7 @@ export default function SecureJourneyManagement(){
  const [showCreate,setShowCreate]=useState(false);
  const [intakeMode,setIntakeMode]=useState<'create'|'edit'>('create');
  const [editAcknowledged,setEditAcknowledged]=useState(false);
- const [editBaseline,setEditBaseline]=useState<{journeyId:string;timezone:string;departureInput:string;departureAt:string|null;arrivalInput:string;arrivalAt:string|null}|null>(null);
+ const [editBaseline,setEditBaseline]=useState<{journeyId:string;timezone:string;departureInput:string;departureAt:string|null;arrivalInput:string;arrivalAt:string|null;flightInput:string;flightAt:string|null}|null>(null);
  const [workspaceTab,setWorkspaceTab]=useState<'overview'|'command'|'travel'|'dossier'|'timeline'|'itinerary'|'evidence'|'resources'|'airspace'|'reports'>('overview');
  const [airspaceAreaCentre,setAirspaceAreaCentre]=useState<{latitude:number;longitude:number}|null>(null);
  useEffect(()=>setAirspaceAreaCentre(null),[selectedId]);
@@ -402,9 +485,13 @@ export default function SecureJourneyManagement(){
  const [lastGeneratedReport,setLastGeneratedReport]=useState<{id:string;report_date:string;report_type:string}|null>(null);
  const [reportDownloadError,setReportDownloadError]=useState('');
  const [form,setForm]=useState({...EMPTY});
+ const [departureTimeChoice,setDepartureTimeChoice]=useState<IntakeTimeChoice>('');
+ const [arrivalTimeChoice,setArrivalTimeChoice]=useState<IntakeTimeChoice>('');
+ const [flightTimeChoice,setFlightTimeChoice]=useState<IntakeTimeChoice>('');
  const [stopDrafts,setStopDrafts]=useState<StopDraft[]>([]);
  const [intakeStep,setIntakeStep]=useState<0|1|2|3>(0);
  const [intakePickTarget,setIntakePickTarget]=useState<IntakePickTarget>(null);
+ const [intakeFocusPoint,setIntakeFocusPoint]=useState<Point|null>(null);
  const [filter,setFilter]=useState('all');const [search,setSearch]=useState('');const [registerSearch,setRegisterSearch]=useState('');const [registerPage,setRegisterPage]=useState(0);const [registerSort,setRegisterSort]=useState<RegisterSort>('priority');
  const [ack,setAck]=useState('');const [departureNote,setDepartureNote]=useState('');const [arrivalNote,setArrivalNote]=useState('');const [transitionReason,setTransitionReason]=useState('');const [reviewChoice,setReviewChoice]=useState('approve_with_controls');const [reviewNote,setReviewNote]=useState('');const [cancelNote,setCancelNote]=useState('');
  const [eventType,setEventType]=useState('operator_note');const [eventTitle,setEventTitle]=useState('');const [eventDetail,setEventDetail]=useState('');const [eventSeverity,setEventSeverity]=useState('medium');
@@ -412,21 +499,37 @@ export default function SecureJourneyManagement(){
   const [flightStatusDraft,setFlightStatusDraft]=useState('scheduled');
   const [flightStatusNote,setFlightStatusNote]=useState('');
 
+ const departureTimeCandidates=useMemo(()=>localDateTimeCandidatesInTimezone(form.planned_departure_at,form.timezone),[form.planned_departure_at,form.timezone]);
+ const arrivalTimeCandidates=useMemo(()=>localDateTimeCandidatesInTimezone(form.planned_arrival_at,form.timezone),[form.planned_arrival_at,form.timezone]);
+ const flightTimeCandidates=useMemo(()=>form.flight_scheduled_at?localDateTimeCandidatesInTimezone(form.flight_scheduled_at,form.timezone):[],[form.flight_scheduled_at,form.timezone]);
+ const timeBaselineMatches=intakeMode==='edit'&&editBaseline?.journeyId===selectedId&&editBaseline.timezone===form.timezone;
+ const flightTimeUnchanged=timeBaselineMatches&&form.flight_scheduled_at===editBaseline?.flightInput&&!flightTimeChoice;
+ const departureTimeUnchanged=timeBaselineMatches&&form.planned_departure_at===editBaseline?.departureInput&&!departureTimeChoice;
+ const arrivalTimeUnchanged=timeBaselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput&&!arrivalTimeChoice;
  const intakeStepIssue=useMemo(()=>{
   if(intakeStep===3&&intakeMode==='edit'&&!editAcknowledged)return 'Acknowledge that this revision invalidates the prior route assessment and release authorisations.';
   if(intakeStep===0){
    if(!form.title.trim())return 'Add a clear journey title.';
    if(!form.purpose.trim())return 'Record the operational purpose and constraints.';
    try{new Intl.DateTimeFormat('en',{timeZone:form.timezone}).format(new Date())}catch{return 'Choose a valid IANA reporting timezone, for example Africa/Nairobi.'}
+   if(form.flight_scheduled_at&&!flightTimeUnchanged){
+    if(!flightTimeCandidates.length)return 'The scheduled flight time is invalid or does not exist in the selected timezone.';
+    if(flightTimeCandidates.length>1&&!flightTimeChoice)return 'The scheduled flight time occurs twice because of a clock change. Choose the first or second occurrence.';
+    if(!localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone,flightTimeChoice||undefined))return 'Choose a valid occurrence for the scheduled flight time.';
+   }
    return null;
   }
   if(intakeStep===1){
    if(!form.origin_label.trim()||!form.destination_label.trim())return 'Name both the origin and destination.';
-   if(!mapCoord(form.origin_lat,form.origin_lng))return 'Set a valid origin latitude/longitude pair. The map picker can capture it.';
-   if(!mapCoord(form.destination_lat,form.destination_lng))return 'Set a valid destination latitude/longitude pair. The map picker can capture it.';
+   if(!mapCoord(form.origin_lat,form.origin_lng))return 'Choose an origin suggestion, click the map, or enter both coordinates manually.';
+   if(!mapCoord(form.destination_lat,form.destination_lng))return 'Choose a destination suggestion, click the map, or enter both coordinates manually.';
    try{
-    const departure=localDateTimeInTimezone(form.planned_departure_at,form.timezone);
-    const arrival=localDateTimeInTimezone(form.planned_arrival_at,form.timezone);
+    if(!departureTimeUnchanged&&!departureTimeCandidates.length)return 'Choose a real planned departure time in the selected timezone; this clock time may be skipped by a daylight-saving change.';
+    if(!departureTimeUnchanged&&departureTimeCandidates.length>1&&!departureTimeChoice)return 'The departure clock time occurs twice. Choose its first or second occurrence.';
+    if(!arrivalTimeUnchanged&&!arrivalTimeCandidates.length)return 'Choose a real planned arrival time in the selected timezone; this clock time may be skipped by a daylight-saving change.';
+    if(!arrivalTimeUnchanged&&arrivalTimeCandidates.length>1&&!arrivalTimeChoice)return 'The arrival clock time occurs twice. Choose its first or second occurrence.';
+    const departure=departureTimeUnchanged?editBaseline?.departureAt:localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone,departureTimeChoice||undefined);
+    const arrival=arrivalTimeUnchanged?editBaseline?.arrivalAt:localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone,arrivalTimeChoice||undefined);
     if(!departure||!arrival)return 'Set both planned departure and planned arrival times.';
     if(Date.parse(arrival)<=Date.parse(departure))return 'Planned arrival must be after planned departure.';
    }catch(error){return errorText(error,'Check the selected timezone and movement window.')}
@@ -438,14 +541,32 @@ export default function SecureJourneyManagement(){
    return null;
   }
   return null;
- },[intakeStep,form,stopDrafts,intakeMode,editAcknowledged]);
+ },[intakeStep,form,stopDrafts,intakeMode,editAcknowledged,departureTimeCandidates,arrivalTimeCandidates,flightTimeCandidates,departureTimeChoice,arrivalTimeChoice,flightTimeChoice,departureTimeUnchanged,arrivalTimeUnchanged,flightTimeUnchanged,editBaseline]);
  const applyIntakeMapPoint=(point:{lat:number;lng:number})=>{
   const lat=point.lat.toFixed(6),lng=point.lng.toFixed(6);
   if(intakePickTarget==='origin')setForm(prev=>({...prev,origin_lat:lat,origin_lng:lng}));
   else if(intakePickTarget==='destination')setForm(prev=>({...prev,destination_lat:lat,destination_lng:lng}));
   else if(intakePickTarget&&typeof intakePickTarget==='object')setStopDrafts(prev=>prev.map((stop,index)=>index===intakePickTarget.stopIndex?{...stop,lat,lng}:stop));
  };
+ const closeIntakeMapPicker=()=>{setIntakeFocusPoint(null);setIntakePickTarget(null);};
+ const removeIntakeStop=(index:number)=>{
+  // Stop indices are positional. Close an active picker before mutating the
+  // ordered list so a stale index can never write coordinates to another stop.
+  closeIntakeMapPicker();
+  setStopDrafts(prev=>prev.filter((_,position)=>position!==index));
+ };
  const intakePickLabel=intakePickTarget==='origin'?'Origin':intakePickTarget==='destination'?'Destination':intakePickTarget&&typeof intakePickTarget==='object'?'Stop '+(intakePickTarget.stopIndex+1):'No map target selected';
+  const intakePickPoint=intakePickTarget==='origin'?coordinatePoint(form.origin_lat,form.origin_lng)
+   :intakePickTarget==='destination'?coordinatePoint(form.destination_lat,form.destination_lng)
+   :intakePickTarget&&typeof intakePickTarget==='object'?coordinatePoint(stopDrafts[intakePickTarget.stopIndex]?.lat,stopDrafts[intakePickTarget.stopIndex]?.lng):null;
+  const applyIntakeLocation=(target:'origin'|'destination'|{stopIndex:number},location:LocationSuggestion)=>{
+   const lat=location.lat.toFixed(6),lng=location.lng.toFixed(6);
+   if(target==='origin')setForm(prev=>({...prev,origin_label:location.name,origin_lat:lat,origin_lng:lng}));
+   else if(target==='destination')setForm(prev=>({...prev,destination_label:location.name,destination_lat:lat,destination_lng:lng}));
+   else setStopDrafts(prev=>prev.map((stop,index)=>index===target.stopIndex?{...stop,name:location.name,lat,lng}:stop));
+   setIntakeFocusPoint({lat:location.lat,lng:location.lng});
+   setIntakePickTarget(target);
+  };
 
  const [editingProfile,setEditingProfile]=useState(false);const [profileTimezone,setProfileTimezone]=useState('Africa/Nairobi');const [profileTitle,setProfileTitle]=useState('Secure Journey Management Report');const [profileSections,setProfileSections]=useState(SECTIONS.map(s=>s.id));const [dailyReportsEnabled,setDailyReportsEnabled]=useState(false);const [dailyReportTime,setDailyReportTime]=useState('18:00');
 
@@ -564,27 +685,33 @@ export default function SecureJourneyManagement(){
   return {...form,
    origin_lat:Number(form.origin_lat),origin_lng:Number(form.origin_lng),
    destination_lat:Number(form.destination_lat),destination_lng:Number(form.destination_lng),
-   planned_departure_at:baselineMatches&&form.planned_departure_at===editBaseline?.departureInput?editBaseline.departureAt:localDateTimeInTimezone(form.planned_departure_at,form.timezone),
-   planned_arrival_at:baselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput?editBaseline.arrivalAt:localDateTimeInTimezone(form.planned_arrival_at,form.timezone),
+   planned_departure_at:baselineMatches&&form.planned_departure_at===editBaseline?.departureInput&&!departureTimeChoice?editBaseline.departureAt:localDateTimeToIsoInTimezone(form.planned_departure_at,form.timezone,departureTimeChoice||undefined),
+   planned_arrival_at:baselineMatches&&form.planned_arrival_at===editBaseline?.arrivalInput&&!arrivalTimeChoice?editBaseline.arrivalAt:localDateTimeToIsoInTimezone(form.planned_arrival_at,form.timezone,arrivalTimeChoice||undefined),
    client_id:form.client_id||null,
-   flight_scheduled_at:form.flight_scheduled_at?localDateTimeInTimezone(form.flight_scheduled_at,form.timezone):null,airport_code:form.airport_code.trim().toUpperCase()||null,flight_number:form.flight_number.trim().toUpperCase()||null,principal_reference:form.principal_reference.trim()||null,terminal:form.terminal.trim()||null,airline:form.airline.trim()||null,meet_greet_instructions:form.meet_greet_instructions.trim()||null,
+   flight_scheduled_at:baselineMatches&&form.flight_scheduled_at===editBaseline?.flightInput&&!flightTimeChoice?editBaseline.flightAt:form.flight_scheduled_at?localDateTimeToIsoInTimezone(form.flight_scheduled_at,form.timezone,flightTimeChoice||undefined):null,airport_code:form.airport_code.trim().toUpperCase()||null,flight_number:form.flight_number.trim().toUpperCase()||null,principal_reference:form.principal_reference.trim()||null,terminal:form.terminal.trim()||null,airline:form.airline.trim()||null,meet_greet_instructions:form.meet_greet_instructions.trim()||null,
    stops:stopDrafts.map(s=>({name:s.name,stop_type:s.stop_type,lat:s.lat===''?null:Number(s.lat),lng:s.lng===''?null:Number(s.lng),instructions:s.instructions||null,planned_arrival_at:s.planned_arrival_at||null,planned_departure_at:s.planned_departure_at||null,duration_minutes:s.duration_minutes??null})),
    ...(intakeMode==='edit'?{acknowledge_route_authorization_invalidation:editAcknowledged}:{})
   };
  };
- const create=useMutation({mutationFn:async()=> (await api.post('/sjm/journeys',buildJourneyPayload())).data.data as Journey,onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setSelectedId(j.id);setWorkspaceTab('travel');await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
+ const reviewJourneyTime=(value:string,choice:IntakeTimeChoice,unchanged:boolean,originalAt?:string|null)=>{
+  if(!value)return 'Not scheduled';
+  const instant=unchanged?(originalAt||''):localDateTimeToIsoInTimezone(value,form.timezone,choice||undefined);
+  const occurrence=choice?(choice==='earlier'?' · first occurrence':' · second occurrence'):'';
+  return value+(instant?' · UTC '+instant:'')+occurrence;
+ };
+ const create=useMutation({mutationFn:async()=> (await api.post('/sjm/journeys',buildJourneyPayload())).data.data as Journey,onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setSelectedId(j.id);setWorkspaceTab('travel');await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
  const updateJourney=useMutation({mutationFn:async()=>{
   const source=detailQ.data?.data;
   if(!journey||!source)throw new Error('Reload the journey details before editing.');
   if(!isSupervisor)throw new Error('Only admin/dispatcher roles may revise a journey.');
   if(!['requested','planning'].includes(source.status))throw new Error('This journey is no longer editable. Refresh its current status.');
   return (await api.patch('/sjm/journeys/'+source.id,buildJourneyPayload())).data.data as Journey;
- },onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setSelectedId(j.id);await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
+ },onSuccess:async j=>{setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setSelectedId(j.id);await qc.invalidateQueries({queryKey:['sjm-journeys']});await qc.invalidateQueries({queryKey:['sjm-journey',j.id]})}});
  const resetIntake=()=>{
-  setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);create.reset();updateJourney.reset();
+  setShowCreate(false);setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');create.reset();updateJourney.reset();
  };
  const openCreate=()=>{
-  setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);create.reset();updateJourney.reset();setShowCreate(true);
+  setIntakeMode('create');setEditAcknowledged(false);setEditBaseline(null);setIntakeStep(0);setIntakePickTarget(null);setForm({...EMPTY});setStopDrafts([]);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');create.reset();updateJourney.reset();setShowCreate(true);
  };
  const startEdit=()=>{
   const source=detailQ.data?.data;
@@ -592,8 +719,8 @@ export default function SecureJourneyManagement(){
   const timezone=source.timezone||'Africa/Nairobi';
   const departureInput=localDateTimeInputInTimezone(source.planned_departure_at,timezone);
   const arrivalInput=localDateTimeInputInTimezone(source.planned_arrival_at,timezone);
-  setIntakeMode('edit');setEditAcknowledged(false);setIntakeStep(0);setIntakePickTarget(null);
-  setEditBaseline({journeyId:source.id,timezone,departureInput,departureAt:source.planned_departure_at||null,arrivalInput,arrivalAt:source.planned_arrival_at||null});
+  setIntakeMode('edit');setEditAcknowledged(false);setIntakeStep(0);setIntakePickTarget(null);setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');
+  setEditBaseline({journeyId:source.id,timezone,departureInput,departureAt:source.planned_departure_at||null,arrivalInput,arrivalAt:source.planned_arrival_at||null,flightInput:localDateTimeInputInTimezone(source.flight_scheduled_at,timezone),flightAt:source.flight_scheduled_at||null});
   setForm({title:source.title||'',purpose:source.purpose||'',client_id:source.client_id||'',service_type:source.service_type||'executive_transfer',principal_reference:source.principal_reference||'',airport_code:source.airport_code||'',terminal:source.terminal||'',airline:source.airline||'',flight_number:source.flight_number||'',flight_scheduled_at:localDateTimeInputInTimezone(source.flight_scheduled_at,timezone),meet_greet_instructions:source.meet_greet_instructions||'',transport_mode:source.transport_mode||'road',origin_label:source.origin_label||'',origin_lat:String(source.origin_lat??''),origin_lng:String(source.origin_lng??''),destination_label:source.destination_label||'',destination_lat:String(source.destination_lat??''),destination_lng:String(source.destination_lng??''),planned_departure_at:departureInput,planned_arrival_at:arrivalInput,timezone});
   setStopDrafts((source.stops||[]).map(s=>({name:s.name,stop_type:s.stop_type,lat:s.lat==null?'':String(s.lat),lng:s.lng==null?'':String(s.lng),instructions:s.instructions||'',planned_arrival_at:s.planned_arrival_at||null,planned_departure_at:s.planned_departure_at||null,duration_minutes:s.duration_minutes??null})));
   create.reset();updateJourney.reset();setShowCreate(true);
@@ -1178,8 +1305,9 @@ return (
      </div>
      <div className="grid grid-cols-1 gap-3 rounded-md border border-white/[0.07] bg-black/15 p-3 sm:grid-cols-2">
       <Input label="Transport mode"><select className={field} value={form.transport_mode} onChange={e=>setForm({...form,transport_mode:e.target.value})}><option value="road">Road</option><option value="air">Air</option><option value="rail">Rail</option><option value="sea">Sea</option><option value="multimodal">Multimodal</option><option value="other">Other</option></select></Input>
-      <Input label="Time zone"><input required className={field} value={form.timezone} onChange={e=>setForm({...form,timezone:e.target.value})} placeholder="Africa/Nairobi"/></Input>
+      <Input label="Time zone"><input required className={field} value={form.timezone} onChange={e=>{setDepartureTimeChoice('');setArrivalTimeChoice('');setFlightTimeChoice('');setForm({...form,timezone:e.target.value})}} placeholder="Africa/Nairobi"/></Input>
      </div>
+     {form.transport_mode!=='road'&&<div data-testid="sjm-unsupported-transport-warning" role="status" className="rounded-md border border-amber-300/20 bg-amber-300/[0.035] p-3"><p className="text-[11px] font-semibold text-amber-100">Request-only for this transport mode</p><p className="mt-1 text-[11px] leading-5 text-amber-100/80">Sonalit's current Route Safety service only assesses road journeys. You can record this {form.transport_mode} request, but it cannot currently be route-assessed or approved until a compatible provider is configured. Do not select Road unless the actual movement is by road.</p></div>}
      <div className="rounded-md border border-white/[0.08] bg-white/[0.025] p-3"><Kicker>AIRPORT & EXECUTIVE SERVICES</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Record the flight context for this movement. Team-entered flight status remains operator-supplied; educational aircraft observations are shown separately from airline schedules, arrival confirmation and operational ATC data.</p><div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <Input label="Service type"><select className={field} value={form.service_type} onChange={e=>setForm({...form,service_type:e.target.value})}>{[['airport_arrival','Airport arrival'],['airport_departure','Airport departure'],['meet_and_greet','Meet and greet'],['close_protection','Close protection'],['security_escort','Security escort'],['executive_transfer','Executive transfer'],['other','Other']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Input>
       <Input label="Principal / booking reference (avoid full name)"><input maxLength={120} className={field} value={form.principal_reference} onChange={e=>setForm({...form,principal_reference:e.target.value})} placeholder="Protected reference or booking code"/></Input>
@@ -1187,32 +1315,35 @@ return (
       <Input label="Terminal"><input maxLength={80} className={field} value={form.terminal} onChange={e=>setForm({...form,terminal:e.target.value})} placeholder="Terminal / meeting point"/></Input>
       <Input label="Airline"><input maxLength={100} className={field} value={form.airline} onChange={e=>setForm({...form,airline:e.target.value})} placeholder="Airline name"/></Input>
       <Input label="Flight number"><input maxLength={24} className={field} value={form.flight_number} onChange={e=>setForm({...form,flight_number:e.target.value.toUpperCase()})} placeholder="KQ 100"/></Input>
-      <Input label="Scheduled flight time · journey timezone"><input type="datetime-local" className={field} value={form.flight_scheduled_at} onChange={e=>setForm({...form,flight_scheduled_at:e.target.value})}/></Input>
+      <Input label="Scheduled flight time · journey timezone"><input type="datetime-local" className={field} value={form.flight_scheduled_at} onChange={e=>{setFlightTimeChoice('');setForm({...form,flight_scheduled_at:e.target.value})}}/></Input>
+       {flightTimeCandidates.length>1&&<Input label="Repeated scheduled flight time · choose occurrence"><select className={field} value={flightTimeChoice} onChange={e=>setFlightTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{flightTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(flightTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(flightTimeCandidates[flightTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}
       <Input label="Meet-and-greet / team instructions" className="sm:col-span-2"><textarea maxLength={2000} rows={2} className={field} value={form.meet_greet_instructions} onChange={e=>setForm({...form,meet_greet_instructions:e.target.value})} placeholder="Internal instructions shown to the assigned team"/></Input>
      </div></div>
     </div>}
 
     {intakeStep===1&&<div className="space-y-4">
-     <div className="rounded-md border border-white/[0.08] bg-white/[0.025] p-3"><Kicker>02 / CORRIDOR & MOVEMENT WINDOW</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Choose coordinates from the map or enter them directly. Selecting a point captures coordinates only; it does not geocode the place name or certify a traversable route.</p></div>
+     <div className="rounded-md border border-white/[0.08] bg-white/[0.025] p-3"><Kicker>02 / CORRIDOR & MOVEMENT WINDOW</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Type an airport code or place name and choose a suggestion to fill its name and coordinates. Refine the pin on the map or edit coordinates manually; route assessability is checked separately.</p></div>
      <div className="grid grid-cols-1 gap-3 rounded-md border border-white/[0.07] bg-black/15 p-3 md:grid-cols-2">
-      <div className="space-y-3"><div className="flex items-center justify-between gap-2"><Kicker>01 / ORIGIN</Kicker><Btn onClick={()=>setIntakePickTarget('origin')} tone="green"><MapPinned size={12}/>Pick on map</Btn></div><Input label="Origin / departure point name"><input required className={field} value={form.origin_label} onChange={e=>setForm({...form,origin_label:e.target.value})} placeholder="Named yard, terminal or agreed meeting point"/></Input><Input label="Planned departure · local time"><input required type="datetime-local" className={field} value={form.planned_departure_at} onChange={e=>setForm({...form,planned_departure_at:e.target.value})}/></Input><div className="grid grid-cols-2 gap-2"><Input label="Latitude"><input required type="number" step="any" min="-90" max="90" className={field} value={form.origin_lat} onChange={e=>setForm({...form,origin_lat:e.target.value})} placeholder="-1.2864"/></Input><Input label="Longitude"><input required type="number" step="any" min="-180" max="180" className={field} value={form.origin_lng} onChange={e=>setForm({...form,origin_lng:e.target.value})} placeholder="36.8172"/></Input></div></div>
-      <div className="space-y-3"><div className="flex items-center justify-between gap-2"><Kicker>02 / DESTINATION</Kicker><Btn onClick={()=>setIntakePickTarget('destination')} tone="green"><MapPinned size={12}/>Pick on map</Btn></div><Input label="Destination / arrival point name"><input required className={field} value={form.destination_label} onChange={e=>setForm({...form,destination_label:e.target.value})} placeholder="Named delivery, port or handover point"/></Input><Input label="Planned arrival · local time"><input required type="datetime-local" className={field} value={form.planned_arrival_at} onChange={e=>setForm({...form,planned_arrival_at:e.target.value})}/></Input><div className="grid grid-cols-2 gap-2"><Input label="Latitude"><input required type="number" step="any" min="-90" max="90" className={field} value={form.destination_lat} onChange={e=>setForm({...form,destination_lat:e.target.value})} placeholder="-4.0435"/></Input><Input label="Longitude"><input required type="number" step="any" min="-180" max="180" className={field} value={form.destination_lng} onChange={e=>setForm({...form,destination_lng:e.target.value})} placeholder="39.6682"/></Input></div></div>
+      <div className="space-y-3"><div className="flex items-center justify-between gap-2"><Kicker>01 / ORIGIN</Kicker><Btn onClick={()=>{setIntakeFocusPoint(coordinatePoint(form.origin_lat,form.origin_lng));setIntakePickTarget('origin')}} tone="green"><MapPinned size={12}/>Pick on map</Btn></div><IntakeLocationSearch label="Origin / departure point name" ariaLabel="Origin / departure point name" value={form.origin_label} onChange={value=>setForm(prev=>({...prev,origin_label:value,...(prev.origin_label.trim()&&value!==prev.origin_label&&mapCoord(prev.origin_lat,prev.origin_lng)?{origin_lat:'',origin_lng:''}:{})}))} onSelect={location=>applyIntakeLocation('origin',location)} placeholder="Search airport code, airport, yard or place"/><Input label="Planned departure · local time"><input required type="datetime-local" className={field} value={form.planned_departure_at} onChange={e=>{setDepartureTimeChoice('');setForm({...form,planned_departure_at:e.target.value})}}/></Input>
+        {departureTimeCandidates.length>1&&<Input label="Repeated departure time · choose occurrence"><select className={field} value={departureTimeChoice} onChange={e=>setDepartureTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{departureTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(departureTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(departureTimeCandidates[departureTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}<div className="grid grid-cols-2 gap-2"><Input label="Latitude"><input aria-label="Origin latitude" required type="number" step="any" min="-90" max="90" className={field} value={form.origin_lat} onChange={e=>setForm({...form,origin_lat:e.target.value})} placeholder="-1.2864"/></Input><Input label="Longitude"><input aria-label="Origin longitude" required type="number" step="any" min="-180" max="180" className={field} value={form.origin_lng} onChange={e=>setForm({...form,origin_lng:e.target.value})} placeholder="36.8172"/></Input></div></div>
+      <div className="space-y-3"><div className="flex items-center justify-between gap-2"><Kicker>02 / DESTINATION</Kicker><Btn onClick={()=>{setIntakeFocusPoint(coordinatePoint(form.destination_lat,form.destination_lng));setIntakePickTarget('destination')}} tone="green"><MapPinned size={12}/>Pick on map</Btn></div><IntakeLocationSearch label="Destination / arrival point name" ariaLabel="Destination / arrival point name" value={form.destination_label} onChange={value=>setForm(prev=>({...prev,destination_label:value,...(prev.destination_label.trim()&&value!==prev.destination_label&&mapCoord(prev.destination_lat,prev.destination_lng)?{destination_lat:'',destination_lng:''}:{})}))} onSelect={location=>applyIntakeLocation('destination',location)} placeholder="Search airport code, airport, port or place"/><Input label="Planned arrival · local time"><input required type="datetime-local" className={field} value={form.planned_arrival_at} onChange={e=>{setArrivalTimeChoice('');setForm({...form,planned_arrival_at:e.target.value})}}/></Input>
+        {arrivalTimeCandidates.length>1&&<Input label="Repeated arrival time · choose occurrence"><select className={field} value={arrivalTimeChoice} onChange={e=>setArrivalTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{arrivalTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(arrivalTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(arrivalTimeCandidates[arrivalTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}<div className="grid grid-cols-2 gap-2"><Input label="Latitude"><input aria-label="Destination latitude" required type="number" step="any" min="-90" max="90" className={field} value={form.destination_lat} onChange={e=>setForm({...form,destination_lat:e.target.value})} placeholder="-4.0435"/></Input><Input label="Longitude"><input aria-label="Destination longitude" required type="number" step="any" min="-180" max="180" className={field} value={form.destination_lng} onChange={e=>setForm({...form,destination_lng:e.target.value})} placeholder="39.6682"/></Input></div></div>
      </div>
-     {intakePickTarget&&<div className="space-y-2 rounded-md border border-emerald-300/15 bg-emerald-300/[0.02] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[11px] font-semibold text-emerald-100">Selecting: {intakePickLabel}</p><p className="mt-1 text-[11px] text-slate-500">Pan and zoom to the intended point, then click once. The selected coordinate will fill the matching fields.</p></div><Btn onClick={()=>setIntakePickTarget(null)}><Check size={12}/>Done picking</Btn></div><IntakeMapPicker key={intakePickLabel} targetKey={intakePickLabel} onPick={applyIntakeMapPoint}/></div>}
-     {!intakePickTarget&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-white/[0.09] p-3"><p className="text-[11px] text-slate-500">Map-assisted point capture is optional; the coordinate fields remain editable.</p><Btn onClick={()=>setIntakePickTarget('origin')}><MapPinned size={12}/>Open coordinate map</Btn></div>}
+     {intakePickTarget&&<div className="space-y-2 rounded-md border border-emerald-300/15 bg-emerald-300/[0.02] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[11px] font-semibold text-emerald-100">Selecting: {intakePickLabel}</p><p className="mt-1 text-[11px] text-slate-500">Pan and zoom to the intended point, then click once. The selected coordinate will fill the matching fields.</p></div><Btn onClick={()=>{setIntakeFocusPoint(null);setIntakePickTarget(null)}}><Check size={12}/>Done picking</Btn></div><IntakeMapPicker key={intakePickLabel} selectedPoint={intakePickPoint} focusPoint={intakeFocusPoint} onPick={applyIntakeMapPoint}/></div>}
+     {!intakePickTarget&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-white/[0.09] p-3"><p className="text-[11px] text-slate-500">Map-assisted point capture is optional; the coordinate fields remain editable.</p><Btn onClick={()=>{setIntakeFocusPoint(coordinatePoint(form.origin_lat,form.origin_lng));setIntakePickTarget('origin')}}><MapPinned size={12}/>Open coordinate map</Btn></div>}
     </div>}
 
     {intakeStep===2&&<div className="space-y-3">
      <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-orange-300/15 bg-orange-300/[0.025] p-3"><div><Kicker>ROUTE STOPS</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Add checkpoints in travel order. Route Safety assesses the itinerary using stop coordinates. These are planned stops, not live tracking.</p></div><Btn disabled={stopDrafts.length>=23} onClick={()=>setStopDrafts([...stopDrafts,{name:'',stop_type:'checkpoint',lat:'',lng:'',instructions:''}])}><Plus size={12}/>Add stop</Btn></div>
-     {stopDrafts.length===0?<div className="rounded-md border border-dashed border-white/[0.09] p-6 text-center"><Route size={20} className="mx-auto mb-2 text-slate-600"/><p className="text-[12px] font-medium text-slate-300">No stops added</p><p className="mt-1 text-[11px] text-slate-600">For road routing, add any border, rest, refuelling, meeting or delivery checkpoint that should be included in the route assessment.</p></div>:<div className="space-y-2">{stopDrafts.map((s,i)=><div key={i} className="grid grid-cols-1 gap-2 rounded-md border border-white/[0.06] bg-black/15 p-3 sm:grid-cols-[1.2fr_.9fr_1fr_1fr_auto]"><Input label={'Stop '+String(i+1).padStart(2,'0')+' · Name'}><input required className={field} value={s.name} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,name:e.target.value}:x))} placeholder="Named checkpoint"/></Input><Input label="Type"><select className={field} value={s.stop_type} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,stop_type:e.target.value}:x))}>{['checkpoint','border','rest','refuelling','meeting','overnight','destination','other'].map(t=><option key={t} value={t}>{t.replaceAll('_',' ')}</option>)}</select></Input><Input label="Latitude"><input required type="number" min="-90" max="90" step="any" className={field} value={s.lat} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,lat:e.target.value}:x))} placeholder="Latitude"/></Input><Input label="Longitude"><input required type="number" min="-180" max="180" step="any" className={field} value={s.lng} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,lng:e.target.value}:x))} placeholder="Longitude"/></Input><div className="flex items-end gap-1"><Btn onClick={()=>setIntakePickTarget({stopIndex:i})}><MapPinned size={12}/></Btn><Btn tone="red" onClick={()=>setStopDrafts(stopDrafts.filter((_,k)=>k!==i))}><XCircle size={13}/></Btn></div><Input label="Stop instructions and constraints" className="sm:col-span-5"><input className={field} value={s.instructions} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,instructions:e.target.value}:x))} placeholder="Optional stop-specific instructions, entry notes or client constraints"/></Input></div>)}</div>}
-     {intakePickTarget&&typeof intakePickTarget==='object'&&<div className="space-y-2 rounded-md border border-emerald-300/15 bg-emerald-300/[0.02] p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-[11px] font-semibold text-emerald-100">Selecting: {intakePickLabel}</p><p className="mt-1 text-[11px] text-slate-500">Click the intended point to fill that stop's coordinate pair.</p></div><Btn onClick={()=>setIntakePickTarget(null)}><Check size={12}/>Done picking</Btn></div><IntakeMapPicker key={intakePickLabel} targetKey={intakePickLabel} onPick={applyIntakeMapPoint}/></div>}
+     {stopDrafts.length===0?<div className="rounded-md border border-dashed border-white/[0.09] p-6 text-center"><Route size={20} className="mx-auto mb-2 text-slate-600"/><p className="text-[12px] font-medium text-slate-300">No stops added</p><p className="mt-1 text-[11px] text-slate-600">For road routing, add any border, rest, refuelling, meeting or delivery checkpoint that should be included in the route assessment.</p></div>:<div className="space-y-2">{stopDrafts.map((s,i)=><div key={i} className="grid grid-cols-1 gap-2 rounded-md border border-white/[0.06] bg-black/15 p-3 sm:grid-cols-[1.2fr_.9fr_1fr_1fr_auto]"><IntakeLocationSearch label={'Stop '+String(i+1).padStart(2,'0')+' · Name'} ariaLabel={'Stop '+String(i+1)+' name'} value={s.name} onChange={value=>setStopDrafts(prev=>prev.map((x,k)=>k===i?{...x,name:value,...(x.name.trim()&&value!==x.name&&mapCoord(x.lat,x.lng)?{lat:'',lng:''}:{})}:x))} onSelect={location=>applyIntakeLocation({stopIndex:i},location)} placeholder="Search checkpoint, town or airport"/><Input label="Type"><select className={field} value={s.stop_type} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,stop_type:e.target.value}:x))}>{['checkpoint','border','rest','refuelling','meeting','overnight','destination','other'].map(t=><option key={t} value={t}>{t.replaceAll('_',' ')}</option>)}</select></Input><Input label="Latitude"><input aria-label={'Stop '+String(i+1)+' latitude'} required type="number" min="-90" max="90" step="any" className={field} value={s.lat} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,lat:e.target.value}:x))} placeholder="Latitude"/></Input><Input label="Longitude"><input aria-label={'Stop '+String(i+1)+' longitude'} required type="number" min="-180" max="180" step="any" className={field} value={s.lng} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,lng:e.target.value}:x))} placeholder="Longitude"/></Input><div className="flex items-end gap-1"><Btn ariaLabel={'Pick stop '+String(i+1)+' on map'} onClick={()=>{setIntakeFocusPoint(coordinatePoint(s.lat,s.lng));setIntakePickTarget({stopIndex:i})}}><MapPinned size={12}/></Btn><Btn ariaLabel={'Remove stop '+String(i+1)} tone="red" onClick={()=>removeIntakeStop(i)}><XCircle size={13}/></Btn></div><Input label="Stop instructions and constraints" className="sm:col-span-5"><input maxLength={1200} className={field} value={s.instructions} onChange={e=>setStopDrafts(stopDrafts.map((x,k)=>k===i?{...x,instructions:e.target.value}:x))} placeholder="Optional stop-specific instructions, entry notes or client constraints"/><span className="mt-1 block text-right font-mono text-[10px] text-slate-600">{s.instructions.length}/1200</span></Input></div>)}</div>}
+     {intakePickTarget&&typeof intakePickTarget==='object'&&<div className="space-y-2 rounded-md border border-emerald-300/15 bg-emerald-300/[0.02] p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-[11px] font-semibold text-emerald-100">Selecting: {intakePickLabel}</p><p className="mt-1 text-[11px] text-slate-500">Click the intended point to fill that stop's coordinate pair.</p></div><Btn onClick={closeIntakeMapPicker}><Check size={12}/>Done picking</Btn></div><IntakeMapPicker key={intakePickLabel} selectedPoint={intakePickPoint} focusPoint={intakeFocusPoint} onPick={applyIntakeMapPoint}/></div>}
     </div>}
 
     {intakeStep===3&&<div className="space-y-4">
      <div className="rounded-md border border-white/[0.08] bg-white/[0.025] p-3"><Kicker>{intakeMode==='edit'?'REVISION REVIEW':'REQUEST REVIEW'}</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">{intakeMode==='edit'?'Saving this revision keeps the journey reference and audit history, but clears the previous route assessment and release decisions. The journey returns to Requested and must be assessed and approved again.':'This creates a request only. Route assessment, approval and dispatch readiness are separate steps.'}</p></div>
      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <section className="rounded-md border border-white/[0.075] bg-black/15 p-4"><Kicker>JOURNEY SUMMARY</Kicker><h3 className="mt-2 text-base font-semibold text-white">{form.title||'Untitled journey'}</h3><p className="mt-2 whitespace-pre-wrap text-[11px] leading-5 text-slate-400">{form.purpose||'Purpose not recorded'}</p><dl className="mt-4 space-y-2">{[['Client account',clients.find(cl=>cl.id===form.client_id)?.name||'Not linked'],['Transport mode',form.transport_mode.toUpperCase()],['Reporting time zone',form.timezone]].map(([label,value])=><div key={label} className="flex justify-between gap-3 border-b border-white/[0.05] pb-2 last:border-0"><dt className="text-[11px] text-slate-500">{label}</dt><dd className="break-words text-right text-[11px] font-medium text-slate-200">{value}</dd></div>)}</dl></section>
-      <section className="rounded-md border border-white/[0.075] bg-black/15 p-4"><Kicker>ROUTE PLAN</Kicker><div className="mt-3 space-y-3"><div className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-white/[0.025]"/><div className="min-w-0"><p className="text-[11px] font-semibold text-white">{form.origin_label}</p><p className="mt-1 font-mono text-[11px] text-slate-500">{form.origin_lat}, {form.origin_lng}</p><p className="mt-1 text-[11px] text-slate-600">Departure · {form.planned_departure_at||'Not scheduled'}</p></div></div><div className="ml-1 h-6 border-l border-dashed border-white/20"/><div className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-200"/><div className="min-w-0"><p className="text-[11px] font-semibold text-white">{stopDrafts.length} ordered intermediate stops</p><p className="mt-1 text-[11px] text-slate-600">Route assessment requires a configured provider for the selected mode. Unsupported modes remain unapproved.</p></div></div><div className="ml-1 h-6 border-l border-dashed border-white/20"/><div className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-200"/><div className="min-w-0"><p className="text-[11px] font-semibold text-white">{form.destination_label}</p><p className="mt-1 font-mono text-[11px] text-slate-500">{form.destination_lat}, {form.destination_lng}</p><p className="mt-1 text-[11px] text-slate-600">Arrival · {form.planned_arrival_at||'Not scheduled'}</p></div></div></div></section>
+      <section className="rounded-md border border-white/[0.075] bg-black/15 p-4"><Kicker>JOURNEY SUMMARY</Kicker><h3 className="mt-2 text-base font-semibold text-white">{form.title||'Untitled journey'}</h3><p className="mt-2 whitespace-pre-wrap text-[11px] leading-5 text-slate-400">{form.purpose||'Purpose not recorded'}</p><dl className="mt-4 space-y-2">{[['Client account',clients.find(cl=>cl.id===form.client_id)?.name||'Not linked'],['Transport mode',form.transport_mode.toUpperCase()],['Service type',form.service_type.replaceAll('_',' ')],['Reporting time zone',form.timezone],['Principal / booking reference',form.principal_reference.trim()||'Not recorded'],['Airport code',form.airport_code.trim().toUpperCase()||'Not recorded'],['Airline / flight',[form.airline.trim(),form.flight_number.trim().toUpperCase()].filter(Boolean).join(' · ')||'Not recorded'],['Terminal',form.terminal.trim()||'Not recorded'],['Scheduled flight time',reviewJourneyTime(form.flight_scheduled_at,flightTimeChoice,flightTimeUnchanged,editBaseline?.flightAt)],['Meet-and-greet instructions',form.meet_greet_instructions.trim()||'Not recorded']].map(([label,value])=><div key={label} className="flex justify-between gap-3 border-b border-white/[0.05] pb-2 last:border-0"><dt className="text-[11px] text-slate-500">{label}</dt><dd className="break-words text-right text-[11px] font-medium text-slate-200">{value}</dd></div>)}</dl></section>
+      <section className="rounded-md border border-white/[0.075] bg-black/15 p-4"><Kicker>ROUTE PLAN</Kicker><div className="mt-3 space-y-3"><div className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-white/[0.025]"/><div className="min-w-0"><p className="text-[11px] font-semibold text-white">{form.origin_label}</p><p className="mt-1 font-mono text-[11px] text-slate-500">{form.origin_lat}, {form.origin_lng}</p><p className="mt-1 text-[11px] text-slate-600">Departure · {reviewJourneyTime(form.planned_departure_at,departureTimeChoice,departureTimeUnchanged,editBaseline?.departureAt)}</p></div></div><div className="ml-1 h-6 border-l border-dashed border-white/20"/><div className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-200"/><div className="min-w-0 flex-1"><p className="text-[11px] font-semibold text-white">{stopDrafts.length} ordered intermediate stops</p>{stopDrafts.length>0&&<ol className="mt-2 space-y-2">{stopDrafts.map((stop,index)=><li key={index} className="rounded-md border border-white/[0.06] bg-white/[0.02] p-2.5"><div className="flex items-start gap-2"><span className="rounded border border-orange-200/20 px-1.5 py-0.5 font-mono text-[9px] text-orange-100">{String(index+1).padStart(2,'0')}</span><div className="min-w-0 flex-1"><p className="break-words text-[11px] font-semibold text-slate-100">{stop.name||'Name pending'}</p><p className="mt-1 text-[10px] capitalize text-slate-500">{stop.stop_type.replaceAll('_',' ')}</p><p className="mt-1 break-all font-mono text-[10px] text-slate-600">{stop.lat}, {stop.lng}</p>{stop.instructions?.trim()&&<p className="mt-2 whitespace-pre-wrap text-[10px] leading-4 text-slate-400">{stop.instructions}</p>}</div></div></li>)}</ol>}<p className="mt-2 text-[11px] text-slate-600">Route assessment requires a configured provider for the selected mode. Unsupported modes remain unapproved.</p></div></div><div className="ml-1 h-6 border-l border-dashed border-white/20"/><div className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-200"/><div className="min-w-0"><p className="text-[11px] font-semibold text-white">{form.destination_label}</p><p className="mt-1 font-mono text-[11px] text-slate-500">{form.destination_lat}, {form.destination_lng}</p><p className="mt-1 text-[11px] text-slate-600">Arrival · {reviewJourneyTime(form.planned_arrival_at,arrivalTimeChoice,arrivalTimeUnchanged,editBaseline?.arrivalAt)}</p></div></div></div></section>
      </div>
      <div className="rounded-md border border-amber-300/15 bg-amber-300/[0.025] p-3"><div className="flex gap-3"><ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-200"/><div><p className="text-[11px] font-semibold text-amber-100">{intakeMode==='edit'?'Revision invalidates prior release evidence':'Request is not a release decision'}</p><p className="mt-1 text-[11px] leading-5 text-slate-500">{intakeMode==='edit'?'Saving clears the prior route assessment, review decision, approval and dispatch-readiness confirmation. The journey returns to Requested and must be assessed and approved again.':'This journey starts as a request. Route assessment, human approval and departure readiness are separate steps.'}</p></div></div></div>{intakeMode==='edit'&&<label className="mt-3 flex cursor-pointer items-start gap-3 rounded-md border border-amber-300/20 bg-amber-300/[0.035] p-3"><input type="checkbox" className="mt-0.5 accent-emerald-300" checked={editAcknowledged} onChange={e=>setEditAcknowledged(e.target.checked)}/><span className="text-[11px] leading-5 text-amber-100/90">I understand that this revision clears the existing route assessment and release approvals. The journey returns to Requested and must be assessed and approved again.</span></label>}
     </div>}

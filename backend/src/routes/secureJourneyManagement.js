@@ -9,6 +9,9 @@ const { removeChannelHistory, unsubscribeUserFromChannel, publish } = require('.
 const { sjmChannelName } = require('../realtime/sjmChannel');
 const { DUTY_EVENT_SUMMARIES, dutyEventAllowed, validateFieldEventInput } = require('../services/sjmFieldEvents');
 const { loadTravelReadiness } = require('../services/sjmTravelReadiness');
+const { geocode } = require('../services/geo/geocode');
+const geoEnv = require('../services/geo/providerEnv');
+const { loadAirportReferenceIndex, resolveAirportCode } = require('../services/sjmAviationIntelligence');
 
 const STATUSES = ['requested','planning','assessment_pending','ready_for_review','approved','ready_to_depart','in_progress','paused','exception','arrival_pending_verification','closed','cancelled','aborted','on_hold'];
 const JOURNEY_REGISTER_FILTER_SQL = Object.freeze({
@@ -86,7 +89,9 @@ function validDate(v) { if(v==null)return true; if(v instanceof Date)return Numb
 function validDateOnly(v) { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false; const d=new Date(v+'T00:00:00.000Z'); return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v; }
 function validateStop(s) {
   if (!s || typeof s!=='object' || Array.isArray(s)) return 'Each stop must be an object.';
-  if (!txt(s.name,160)) return 'Every stop needs a name.';
+  if (typeof s.name!=='string'||!s.name.trim()) return 'Every stop needs a name.';
+  if (s.name.trim().length>180) return 'Stop name must be text no longer than 180 characters.';
+  if (s.instructions!=null&&(typeof s.instructions!=='string'||s.instructions.length>1200)) return 'Stop instructions must be text no longer than 1200 characters.';
   if (!STOP_TYPES.includes(s.stop_type || 'checkpoint')) return 'Stop type is not supported.';
   if ((s.lat==null)!==(s.lng==null)) return 'Stop latitude and longitude must be supplied together.';
   if (s.lat==null || s.lng==null) return 'Stop coordinates are required so the routed itinerary includes this stop.';
@@ -214,6 +219,69 @@ function validateJourney(b) {
   if (b.timezone != null && !tzValid(b.timezone)) return 'Reporting timezone must be a valid IANA timezone.';
   const serviceError=validateServiceDetails(b);if(serviceError)return serviceError;
   return null;
+}
+async function airportReferenceForSearch(timeoutMs=1500) {
+  let timer=null;
+  try {
+    return await Promise.race([
+      loadAirportReferenceIndex().then(index=>({status:'READY',index})).catch(()=>({status:'UNAVAILABLE',index:null})),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve({status:'PENDING',index:null}),timeoutMs);}),
+    ]);
+  } finally {
+    if(timer)clearTimeout(timer);
+  }
+}
+function airportLocationCandidates(query,index) {
+  const code=String(query||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{3,4}$/.test(code)||!index)return [];
+  const reference=resolveAirportCode(code,index);
+  const airports=reference.status==='RESOLVED'&&reference.airport
+    ?[reference.airport]
+    :reference.status==='AMBIGUOUS'&&Array.isArray(reference.candidates)
+      ?reference.candidates:[];
+  return airports.filter(airport=>validCoordinate(airport.latitude,airport.longitude)).map(airport=>{
+    const codeLabel=[airport.iata,airport.icao].filter(Boolean).join(' / ');
+    const locality=[airport.municipality,airport.country_code].filter(Boolean).join(', ');
+    const name=String(airport.name||'Airport').trim();
+    return {
+      name:name+' ('+codeLabel+')'+(locality?' · '+locality:''),
+      lat:Number(airport.latitude),
+      lng:Number(airport.longitude),
+      kind:'airport',
+      source:'OurAirports',
+      iata:airport.iata||null,
+      icao:airport.icao||null,
+      municipality:airport.municipality||null,
+      country_code:airport.country_code||null,
+    };
+  });
+}
+function mergeLocationCandidates(airports,places,limit=8) {
+  const output=[],seenAirports=new Set(),seenPlaces=new Set(),airportCoordinates=new Set();
+  const max=Math.max(1,Math.min(8,Number(limit)||8));
+  for(const item of airports||[]) {
+    const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,180);
+    if(!name||!validCoordinate(lat,lng))continue;
+    const coordinate=lat.toFixed(5)+','+lng.toFixed(5);
+    const identity=[item.iata,item.icao,name.toLowerCase()].map(value=>String(value||'').trim().toUpperCase()).join('|');
+    if(seenAirports.has(identity))continue;
+    seenAirports.add(identity);
+    airportCoordinates.add(coordinate);
+    output.push({...item,name,lat,lng,kind:'airport'});
+    if(output.length>=max)return output;
+  }
+  for(const item of places||[]) {
+    const lat=Number(item?.lat),lng=Number(item?.lng),name=txt(item?.name,180);
+    if(!name||!validCoordinate(lat,lng))continue;
+    const coordinate=lat.toFixed(5)+','+lng.toFixed(5);
+    // Prefer a verified airport record over an overlapping generic place pin,
+    // while retaining distinct airport-code candidates at identical points.
+    if(airportCoordinates.has(coordinate)||seenPlaces.has(coordinate))continue;
+    seenPlaces.add(coordinate);
+    output.push({...item,name,lat,lng,kind:'place'});
+    if(output.length>=max)break;
+  }
+  return output;
 }
 function routeAssessmentUsable(a) {
   if(!a||typeof a.route_status!=='string'||!a.route_status.trim()||typeof a.safety_gate!=='string'||!a.safety_gate.trim())return false;
@@ -1221,6 +1289,43 @@ router.get('/journeys',authorize('admin','dispatcher','operator','analyst'),asyn
   res.setHeader('Cache-Control','no-store');
   res.json({data,pagination:{limit,offset,total_count:rows.totalCount,has_more:offset+data.length<rows.totalCount},summary:rows.summary});
 }));
+// Location suggestions keep provider credentials on the server. Exact IATA/ICAO
+// matches are resolved against the public-domain airport reference first; a
+// duplicate code remains a visible choice rather than an automatic guess.
+router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHandler(async(req,res)=>{
+  const query=txt(req.query.q,120);
+  if(query.length<3)return res.json({data:{query,results:[],airport_reference_status:'NOT_REQUESTED',places_provider:null}});
+  const parsedLimit=Number.parseInt(String(req.query.limit||'8'),10);
+  const limit=Number.isInteger(parsedLimit)?Math.max(1,Math.min(8,parsedLimit)):8;
+  const rawLat=Number(req.query.lat),rawLng=Number(req.query.lng);
+  const proximity=Number.isFinite(rawLat)&&Number.isFinite(rawLng)&&rawLat>=-90&&rawLat<=90&&rawLng>=-180&&rawLng<=180
+    ?{lat:rawLat,lng:rawLng}:undefined;
+  const exactCode=/^[A-Za-z]{3,4}$/.test(query);
+  // Pending airport-reference retries must not repeat external place-provider
+  // requests. The first autocomplete request resolves places once; subsequent
+  // status polls only resolve the shared airport index.
+  const airportReferenceOnly=exactCode&&String(req.query.airport_reference_only||'').toLowerCase()==='true';
+  const [placeOutcome,airportOutcome]=await Promise.all([
+    airportReferenceOnly?Promise.resolve({status:'SKIPPED',value:null})
+      :geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity,timeoutMs:4000,allowNominatimFallback:false})
+        .then(value=>({status:'READY',value})).catch(()=>({status:'UNAVAILABLE',value:null})),
+    exactCode?airportReferenceForSearch():Promise.resolve({status:'NOT_REQUESTED',index:null}),
+  ]);
+  const places=placeOutcome.value?(placeOutcome.value.results||[]).map(item=>({...item,kind:'place',source:placeOutcome.value.provider||'geocoder'})):[];
+  const airportIndex=airportOutcome.index;
+  const airports=airportIndex?airportLocationCandidates(query,airportIndex):[];
+  const airportReferenceStatus=airportOutcome.status==='PENDING'?'PENDING'
+    :airportOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
+      :!exactCode?'NOT_REQUESTED':resolveAirportCode(query,airportIndex).status;
+  const results=mergeLocationCandidates(airports,places,limit);
+  const placesStatus=placeOutcome.status==='SKIPPED'?'NOT_RECHECKED'
+    :placeOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
+      :placeOutcome.value?.status==='NOT_CONFIGURED'?'NOT_CONFIGURED'
+        :placeOutcome.value?.status==='NO_MATCHES'?'NO_MATCHES'
+          :placeOutcome.value?.status==='AVAILABLE'?'AVAILABLE':'UNAVAILABLE';
+  res.setHeader('Cache-Control','no-store');
+  res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.value?.provider||null,places_status:placesStatus}});
+}));
 router.post('/journeys',authorize('admin','dispatcher'),asyncHandler(async(req,res)=>{
   const invalid=validateJourney(req.body);if(invalid)return res.status(400).json({error:'invalid_journey',message:invalid});
   const org=req.user.org_id,b=req.body;
@@ -1229,7 +1334,7 @@ router.post('/journeys',authorize('admin','dispatcher'),asyncHandler(async(req,r
   const created=await req.dbTx(async c=>{
     const x=await c.query('INSERT INTO sjm_journeys (org_id,reference,title,purpose,client_id,transport_mode,origin_label,origin_lat,origin_lng,destination_label,destination_lat,destination_lng,planned_departure_at,planned_arrival_at,timezone,status,created_by,updated_by,service_type,principal_reference,airport_code,terminal,airline,flight_number,flight_scheduled_at,meet_greet_instructions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,\'requested\',$16,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id,org_id,reference',[org,reference,txt(b.title,180),txt(b.purpose,1200),b.client_id||null,b.transport_mode||'road',txt(b.origin_label,180),b.origin_lat,b.origin_lng,txt(b.destination_label,180),b.destination_lat,b.destination_lng,b.planned_departure_at||null,b.planned_arrival_at||null,tzValid(b.timezone)?b.timezone:'Africa/Nairobi',req.user.id,b.service_type||'executive_transfer',txt(b.principal_reference,120)||null,txt(b.airport_code,4).toUpperCase()||null,txt(b.terminal,80)||null,txt(b.airline,100)||null,txt(b.flight_number,24).toUpperCase()||null,b.flight_scheduled_at||null,txt(b.meet_greet_instructions,2000)||null]);
     const j=x.rows[0];
-    for(let i=0;i<(b.stops||[]).length;i++){const s=b.stops[i];await c.query('INSERT INTO sjm_journey_stops (org_id,journey_id,sequence,name,stop_type,lat,lng,planned_arrival_at,planned_departure_at,duration_minutes,instructions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[org,j.id,i+1,txt(s.name,160),s.stop_type||'checkpoint',s.lat??null,s.lng??null,s.planned_arrival_at||null,s.planned_departure_at||null,s.duration_minutes??null,txt(s.instructions,1200)||null]);}
+    for(let i=0;i<(b.stops||[]).length;i++){const s=b.stops[i];await c.query('INSERT INTO sjm_journey_stops (org_id,journey_id,sequence,name,stop_type,lat,lng,planned_arrival_at,planned_departure_at,duration_minutes,instructions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[org,j.id,i+1,txt(s.name,180),s.stop_type||'checkpoint',s.lat??null,s.lng??null,s.planned_arrival_at||null,s.planned_departure_at||null,s.duration_minutes??null,txt(s.instructions,1200)||null]);}
     await c.query('INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,\'journey_requested\',$4,$5,\'operator\')',[org,j.id,req.user.id,'Journey requested for planning',JSON.stringify({reference,stop_count:(b.stops||[]).length})]);
     return j;
   });
@@ -1471,7 +1576,7 @@ router.patch('/journeys/:id',authorize('admin','dispatcher'),asyncHandler(async(
     if(locked.status!==j.status)return {error:'journey_state_changed'};
     const x=await c.query('UPDATE sjm_journeys SET title=$1,purpose=$2,client_id=$3,transport_mode=$4,origin_label=$5,origin_lat=$6,origin_lng=$7,destination_label=$8,destination_lat=$9,destination_lng=$10,planned_departure_at=$11,planned_arrival_at=$12,timezone=$13,status=\'requested\',planned_route=\'[]\'::jsonb,route_assessment=NULL,planning_started_at=NULL,assessment_pending_at=NULL,ready_for_review_at=NULL,human_review_decision=NULL,human_review_rationale=NULL,reviewed_by=NULL,reviewed_at=NULL,risk_acknowledgement=NULL,departure_readiness_acknowledgement=NULL,approved_by=NULL,approved_at=NULL,ready_to_depart_at=NULL,updated_by=$14,service_type=$17,principal_reference=$18,airport_code=$19,terminal=$20,airline=$21,flight_number=$22,flight_scheduled_at=$23,flight_status=\'unknown\',flight_status_source=\'not_recorded\',flight_status_observed_at=NULL,flight_status_note=NULL,meet_greet_instructions=$24,updated_at=NOW() WHERE id=$15 AND org_id=$16 AND status IN ($25,$26) RETURNING id',[txt(candidate.title,180),txt(candidate.purpose,1200),clientId,b.transport_mode||j.transport_mode,txt(candidate.origin_label,180),candidate.origin_lat,candidate.origin_lng,txt(candidate.destination_label,180),candidate.destination_lat,candidate.destination_lng,candidate.planned_departure_at||null,candidate.planned_arrival_at||null,tzValid(b.timezone||j.timezone)?(b.timezone||j.timezone):'Africa/Nairobi',req.user.id,j.id,org,candidate.service_type||'executive_transfer',txt(candidate.principal_reference,120)||null,txt(candidate.airport_code,4).toUpperCase()||null,txt(candidate.terminal,80)||null,txt(candidate.airline,100)||null,txt(candidate.flight_number,24).toUpperCase()||null,candidate.flight_scheduled_at||null,txt(candidate.meet_greet_instructions,2000)||null,'requested','planning']);
     if(!x.rows.length)return {error:'journey_state_changed'};
-    if(b.stops!==undefined){await c.query('DELETE FROM sjm_journey_stops WHERE org_id=$1 AND journey_id=$2',[org,j.id]);for(let i=0;i<b.stops.length;i++){const s=b.stops[i];await c.query('INSERT INTO sjm_journey_stops (org_id,journey_id,sequence,name,stop_type,lat,lng,planned_arrival_at,planned_departure_at,duration_minutes,instructions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[org,j.id,i+1,txt(s.name,160),s.stop_type||'checkpoint',s.lat??null,s.lng??null,s.planned_arrival_at||null,s.planned_departure_at||null,s.duration_minutes??null,txt(s.instructions,1200)||null]);}}
+    if(b.stops!==undefined){await c.query('DELETE FROM sjm_journey_stops WHERE org_id=$1 AND journey_id=$2',[org,j.id]);for(let i=0;i<b.stops.length;i++){const s=b.stops[i];await c.query('INSERT INTO sjm_journey_stops (org_id,journey_id,sequence,name,stop_type,lat,lng,planned_arrival_at,planned_departure_at,duration_minutes,instructions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[org,j.id,i+1,txt(s.name,180),s.stop_type||'checkpoint',s.lat??null,s.lng??null,s.planned_arrival_at||null,s.planned_departure_at||null,s.duration_minutes??null,txt(s.instructions,1200)||null]);}}
     await c.query('INSERT INTO sjm_journey_events (org_id,journey_id,actor_id,event_type,summary,detail,source) VALUES ($1,$2,$3,\'journey_revised\',$4,$5,\'operator\')',[org,j.id,req.user.id,'Journey revised; previous route assessment invalidated',JSON.stringify({revised_at:new Date().toISOString(),revision_acknowledgement:{confirmed:true,previous_route_assessment_and_release_authorisations_invalidated:true}})]);
     return {ok:true};
   });
@@ -1746,4 +1851,4 @@ router.get('/reports/:reportId/download',authorize('admin','dispatcher','operato
 
 module.exports=router;
 module.exports.__scheduler={reportSnapshot,dateInTimezone,reportTimezoneForJourney};
-module.exports.__test={validCoordinate,validateStop,validateJourney,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
+module.exports.__test={validCoordinate,validateStop,validateJourney,airportReferenceForSearch,airportLocationCandidates,mergeLocationCandidates,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
