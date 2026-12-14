@@ -492,7 +492,7 @@ describe('SJM validation and evidence boundaries', () => {
     const merged=mergeLocationCandidates(
       [{name:'JFK Airport',lat:40.6413,lng:-73.7781,kind:'airport'}],
       [
-        {name:'John F Kennedy',lat:40.64131,lng:-73.77811,kind:'place'},
+        {name:'John F Kennedy',lat:40.641301,lng:-73.778101,kind:'place'},
         {name:'Usable place',lat:40.7,lng:-73.7,kind:'place'},
         {name:'Null Island',lat:0,lng:0,kind:'place'},
       ],
