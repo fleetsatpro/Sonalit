@@ -21,7 +21,7 @@ type Status='requested'|'planning'|'assessment_pending'|'ready_for_review'|'appr
 type Point={lat:number;lng:number;name?:string;label?:string};
 type IntakeTimeChoice=''|'earlier'|'later';
 type LocationSuggestion={name:string;lat:number;lng:number;kind:'airport'|'place';source?:string;iata?:string|null;icao?:string|null;municipality?:string|null;country_code?:string|null};
-type LocationSearchPayload={data:{query:string;results:LocationSuggestion[];airport_reference_status?:string;places_provider?:string|null}};
+type LocationSearchPayload={data:{query:string;results:LocationSuggestion[];airport_reference_status?:string;places_provider?:string|null;places_status?:'AVAILABLE'|'NOT_CONFIGURED'|'UNAVAILABLE'|'NOT_RECHECKED'|string}};
 function coordinatePoint(lat:unknown,lng:unknown):Point|null{const pair=mapCoord(lat,lng);return pair?{lat:pair[1],lng:pair[0]}:null;}
 function utcOffsetLabel(offsetMinutes:number):string{const sign=offsetMinutes>=0?'+':'−';const absolute=Math.abs(offsetMinutes);return 'UTC'+sign+String(Math.floor(absolute/60)).padStart(2,'0')+':'+String(absolute%60).padStart(2,'0');}
 type Stop={id:string;sequence:number;name:string;stop_type:string;lat?:number|null;lng?:number|null;planned_arrival_at?:string|null;planned_departure_at?:string|null;duration_minutes?:number|null;stop_status:'planned'|'reached'|'skipped';confirmed_at?:string|null;confirmation_source?:string|null;instructions?:string|null};
@@ -358,7 +358,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
  const queryClient=useQueryClient();
  useEffect(()=>{
   if(!searchActive){setDebouncedQuery('');return;}
-  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),450);
+  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),800);
   return ()=>window.clearTimeout(timer);
  },[value,searchActive]);
  const queryKey=['sjm-location-search',debouncedQuery] as const;
@@ -382,7 +382,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
     seenPlaces.add(coordinate);
     return true;
    });
-   return {...response,data:{...response.data,results:[...airports,...places],places_provider:cached?.data.places_provider??null}};
+   return {...response,data:{...response.data,results:[...airports,...places],places_provider:cached?.data.places_provider??null,places_status:cached?.data.places_status??'NOT_RECHECKED'}};
   },
   retry:false,
   staleTime:60_000,
@@ -406,7 +406,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
   {listVisible&&<div id={listId} role="listbox" aria-label={ariaLabel+' suggestions'} className="absolute left-0 right-0 z-[120] mt-1 max-h-72 overflow-y-auto rounded-lg border border-sky-300/20 bg-[#0b1420] p-1.5 shadow-2xl shadow-black/60">
    {lookup.isFetching&&<p role="status" className="px-3 py-2 text-[11px] text-sky-200/80">Searching airports and places…</p>}
    {!lookup.isFetching&&lookup.isError&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-amber-200">Location search is unavailable. You can still choose on the map or enter coordinates manually.</p>}
-   {!lookup.isFetching&&!lookup.isError&&results.length===0&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-slate-400">{lookup.data?.data.airport_reference_status==='UNAVAILABLE'?'Airport reference is temporarily unavailable. Try the full airport name or choose on the map.':'No matching places yet. Try a fuller name, airport code or nearby town.'}</p>}
+   {!lookup.isFetching&&!lookup.isError&&results.length===0&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-slate-400">{lookup.data?.data.places_status==='NOT_CONFIGURED'?'Place suggestions are not configured on this environment. Exact airport codes can still resolve; use the map or enter coordinates for other locations.':lookup.data?.data.places_status==='UNAVAILABLE'?'Place suggestions could not be reached. Try again, choose on the map or enter coordinates manually.':lookup.data?.data.airport_reference_status==='UNAVAILABLE'?'Airport reference is temporarily unavailable. Try the full airport name or choose on the map.':'No matching places yet. Try a fuller name, airport code or nearby town.'}</p>}
    {results.map((item,index)=><button type="button" role="option" aria-selected={activeIndex===index} id={listId+'-option-'+index} key={item.kind+'|'+item.name+'|'+item.lat+'|'+item.lng} onPointerDown={event=>event.preventDefault()} onClick={()=>choose(item)} className={'flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left transition '+(activeIndex===index?'bg-sky-300/10 text-white':'text-slate-200 hover:bg-white/[0.05]')}>
     <span className="mt-0.5 rounded border border-white/10 px-1.5 py-1 font-mono text-[9px] uppercase tracking-wider text-sky-200">{item.kind==='airport'?'AIR':'MAP'}</span>
     <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold leading-5">{item.name}</span><span className="mt-0.5 block font-mono text-[10px] text-slate-500">{item.kind==='airport'?[item.iata,item.icao].filter(Boolean).join(' · '):item.source||'Place result'} · {item.lat.toFixed(5)}, {item.lng.toFixed(5)}</span></span>
