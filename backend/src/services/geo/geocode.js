@@ -67,7 +67,7 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
 /**
  * Resolve a place name to candidate coordinates.
  * @param {string} query
- * @param {{mapboxToken?:string, limit?:number, proximity?:{lat:number,lng:number}, fetchImpl?:Function}} opts
+ * @param {{mapboxToken?:string, limit?:number, proximity?:{lat:number,lng:number}, timeoutMs?:number, fetchImpl?:Function}} opts
  * @returns {Promise<{results:Array<{name:string,lat:number,lng:number}>, provider:string|null, status:'AVAILABLE'|'NO_MATCHES'|'NOT_CONFIGURED'|'UNAVAILABLE'|'EMPTY_QUERY'}>}
  */
 async function geocode(query, opts = {}) {
@@ -90,7 +90,8 @@ async function geocode(query, opts = {}) {
     // leave the Nominatim fallback with an already-aborted signal.
     let signal = opts.signal;
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-      const timeoutSignal = AbortSignal.timeout(9000);
+      const timeoutMs = Number.isInteger(opts.timeoutMs) ? Math.max(250, Math.min(20000, opts.timeoutMs)) : 9000;
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
       signal = signal && typeof AbortSignal.any === 'function'
         ? AbortSignal.any([signal, timeoutSignal])
         : signal || timeoutSignal;
