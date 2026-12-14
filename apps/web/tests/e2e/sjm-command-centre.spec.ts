@@ -2525,7 +2525,9 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
     await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
     await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
-    await page.getByLabel('Stop instructions and constraints').fill('Use the secure service-area entrance; call the duty officer on arrival.');
+    const stopInstructions = page.getByLabel('Stop instructions and constraints');
+    await expect(stopInstructions).toHaveAttribute('maxlength', '1200');
+    await stopInstructions.fill('Use the secure service-area entrance; call the duty officer on arrival.');
     const stopMap = page.getByTestId('sjm-intake-map-picker');
     await expect(stopMap).toBeVisible();
     await expect(stopMap).toHaveAttribute('data-focus-lat', '-3.396');
