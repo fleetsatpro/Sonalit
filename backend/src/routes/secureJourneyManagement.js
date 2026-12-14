@@ -1317,9 +1317,10 @@ router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHand
       :!exactCode?'NOT_REQUESTED':resolveAirportCode(query,airportIndex).status;
   const results=mergeLocationCandidates(airports,places,limit);
   const placesStatus=placeOutcome.status==='SKIPPED'?'NOT_RECHECKED'
-    :!geoEnv.mapboxToken()?'NOT_CONFIGURED'
-      :placeOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
-        :placeOutcome.value?.provider?'AVAILABLE':'UNAVAILABLE';
+    :placeOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
+      :placeOutcome.value?.status==='NOT_CONFIGURED'?'NOT_CONFIGURED'
+        :placeOutcome.value?.status==='NO_MATCHES'?'NO_MATCHES'
+          :placeOutcome.value?.status==='AVAILABLE'?'AVAILABLE':'UNAVAILABLE';
   res.setHeader('Cache-Control','no-store');
   res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.value?.provider||null,places_status:placesStatus}});
 }));
