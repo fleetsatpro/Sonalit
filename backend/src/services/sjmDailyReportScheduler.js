@@ -2,7 +2,7 @@
 
 const { withOrg } = require('../utils/orgScopedDb');
 const logger = require('../utils/logger');
-const { reportSnapshot, dateInTimezone } = require('../routes/secureJourneyManagement').__scheduler;
+const { reportSnapshot, dateInTimezone, reportTimezoneForJourney } = require('../routes/secureJourneyManagement').__scheduler;
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -51,7 +51,7 @@ async function runForOrganisation(orgId,now) {
       for(const journey of journeys.rows) {
         const missionComms=journey.mission_dossier?.communications_plan||{};
         const reportLocalTime=missionComms.daily_report_time||profile.daily_report_local_time||'20:00';
-        const missionTimezone=journey.timezone||timezone;
+        const missionTimezone=reportTimezoneForJourney(journey,timezone,Boolean(journey.mission_dossier));
         if(!shouldGenerateForToday(now,reportLocalTime,missionTimezone)){skipped++;continue;}
         let reportDate,plannedDate,taskEndDate,closedDate;
         try {

@@ -7,6 +7,7 @@ const sjmRouter = require('../src/routes/secureJourneyManagement');
 const { authenticate } = require('../src/middleware/auth');
 const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
 const { configuredOrgIds, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
+const { reportSnapshot, reportTimezoneForJourney } = sjmRouter.__scheduler;
 describe('SJM validation and evidence boundaries', () => {
   test('redacts private principal and meet-and-greet details from unassigned viewers', () => {
     const journey={id:'journey-1',principal_reference:'VIP-42',flight_status_note:'Private airline call',meet_greet_instructions:'Use private entrance'};
@@ -346,6 +347,14 @@ describe('SJM validation and evidence boundaries', () => {
     expect(configuredOrgIds('00000000-0000-0000-0000-000000000001')).toEqual(['00000000-0000-0000-0000-000000000001']);
     expect(()=>configuredOrgIds('not-a-uuid')).toThrow(/invalid UUID/);
     expect(dailyReportSchedulerAvailable(org)).toBe(configuredOrgIds().includes(org));
+    expect(reportTimezoneForJourney({timezone:'Africa/Nairobi',mission_dossier:{task_order:{}}},'Europe/Paris',true)).toBe('Africa/Nairobi');
+    expect(reportTimezoneForJourney({timezone:'Africa/Nairobi',mission_dossier:null},'Europe/Paris',false)).toBe('Europe/Paris');
+    expect(reportTimezoneForJourney({timezone:null,mission_dossier:{task_order:{}}},null,true)).toBe('Africa/Nairobi');
+    const boundary=new Date('2026-12-14T00:30:00.000Z');
+    const dossierTimezone=reportTimezoneForJourney({timezone:'Africa/Nairobi'},'America/Los_Angeles',true);
+    const legacyTimezone=reportTimezoneForJourney({timezone:'Africa/Nairobi'},'America/Los_Angeles',false);
+    expect(dateInTimezone(boundary,dossierTimezone)).toBe('2026-12-14');
+    expect(dateInTimezone(boundary,legacyTimezone)).toBe('2026-12-13');
     expect(shouldGenerateForToday(new Date('2026-10-27T14:59:00Z'),'18:00','Africa/Nairobi')).toBe(false);
     expect(shouldGenerateForToday(new Date('2026-10-27T15:00:00Z'),'18:00','Africa/Nairobi')).toBe(true);
     expect(shouldGenerateForToday(new Date('2026-10-27T16:59:00Z'),'20:00','Africa/Nairobi')).toBe(false);
@@ -761,6 +770,70 @@ describe('SJM validation and evidence boundaries', () => {
     expect(planRequestPolicyError({avoid_night_travel:true})).toBeNull();
     expect(planRequestPolicyError({})).toBeNull();
   });
+  test('approved daily reports retain the activity diary in PDF and CSV exports with readable line breaks', () => {
+    const activityLog=[{
+      event_time:'08:30',location:'Airport arrivals',details:'Principal reception completed',
+      remarks:'Vehicle handover confirmed',party_size:2,party_reference:'PRINCIPAL-A',
+    }];
+    const report={
+      report_type:'daily',timezone:'Africa/Nairobi',
+      client_profile:{enabled_sections:['summary']},
+      journey:{reference:'SJM-DTR-001',status:'in_progress'},
+      summary:{stop_count:0,reached_stops:0,pending_stops:0,event_count:0,open_incident_count:0},
+      daily_task_report:{
+        report_date:'2026-10-27',day_number:1,revision:2,report_reference:'SJM-DTR-001-R2',
+        status:'APPROVED',approved_at:'2026-10-27T18:00:00+03:00',
+        task_update:'The movement proceeded as authorised.',
+        issues:null,future_intentions:'Continue the approved movement plan.',
+        threat_posture:'No change to the recorded posture.',activity_log:activityLog,
+      },
+    };
+    const sections=reportFocusSections(report);
+    const summary=sections.find(section=>section.title==='Daily movement summary');
+    const diary=sections.find(section=>section.title==='Daily Activity Diary — INTERNAL OPERATIONS');
+    expect(summary.body).toContain('\n');
+    expect(summary.body).not.toContain('\\n');
+    expect(diary.body).toContain('08:30 · Airport arrivals');
+    expect(diary.body).toContain('Principal reception completed');
+    expect(diary.body).toContain('Party size: 2');
+    expect(diary.body).toContain('Party reference: PRINCIPAL-A');
+    const csv=toCsv(report);
+    expect(csv).toContain('daily_task_activity');
+    expect(csv).toContain('Airport arrivals');
+    expect(csv).toContain('Principal reception completed');
+    expect(csv).toContain('INTERNAL_OPERATIONS');
+  });
+
+  test('report snapshots preserve approved DTR activity diary and apply the correct timezone source', async () => {
+    const activityLog=[{
+      event_time:'09:15',location:'Client-approved checkpoint',details:'Movement update recorded',
+      remarks:null,party_size:1,party_reference:'PRINCIPAL-B',
+    }];
+    const makeDb=(withDossier)=>async(sql)=>{
+      if(sql.includes('SELECT report_timezone,report_template'))return {rows:[{report_timezone:'Europe/Paris',report_template:null}]};
+      if(sql.includes('FROM sjm_daily_report_revisions'))return {rows:[{
+        report_date:'2026-10-27',revision:1,day_number:1,report_reference:'SJM-DTR-001-R1',
+        activity_log:activityLog,task_update:'Actual movement details recorded.',
+        issues:null,future_intentions:'Continue as approved.',threat_posture:null,status:'APPROVED',
+        approved_by:'manager-1',approved_at:'2026-10-27T18:00:00Z',
+      }]};
+      if(sql.includes('FROM sjm_mission_dossier_revisions')&&withDossier)return {rows:[{
+        revision:1,approved_at:'2026-10-26T10:00:00Z',dossier:{task_order:{task_name:'Mission'}}
+      }]};
+      return {rows:[]};
+    };
+    const journey={
+      id:'journey-1',org_id:'org-1',client_id:'client-1',reference:'SJM-001',title:'Protected movement',
+      status:'in_progress',timezone:'Africa/Nairobi',mission_dossier_required:false,
+      planned_departure_at:'2026-10-27T06:00:00Z',planned_arrival_at:'2026-10-27T16:00:00Z',
+    };
+    const legacy=await reportSnapshot(makeDb(false),'org-1',journey,'daily','2026-10-27');
+    expect(legacy.timezone).toBe('Europe/Paris');
+    expect(legacy.daily_task_report.activity_log).toEqual(activityLog);
+    const dossierBacked=await reportSnapshot(makeDb(true),'org-1',journey,'daily','2026-10-27');
+    expect(dossierBacked.timezone).toBe('Africa/Nairobi');
+  });
+
   test('PDF focus sections obey client section policy while retaining intrinsic report evidence', () => {
     const report={client_profile:{enabled_sections:['summary']},summary:{safety_gate:'GO'},route_assessment:{route_status:'routed'},itinerary:[{name:'Restricted route point'}],stops:[{name:'Restricted stop'}]};
     const itineraryFocus=JSON.stringify(reportFocusSections({...report,report_type:'itinerary'}));
