@@ -28,6 +28,7 @@ describe('geocode', () => {
     const mapbox = calls.find(u => u.includes('api.mapbox.com'));
     expect(mapbox).toContain('/geocoding/v5/mapbox.places/Mombasa%20Rd%20depot.json');
     expect(mapbox).toContain('access_token=tok');
+    expect(mapbox).toContain('autocomplete=true');
     expect(mapbox).toContain('proximity=36.8%2C-1.3');
   });
 
