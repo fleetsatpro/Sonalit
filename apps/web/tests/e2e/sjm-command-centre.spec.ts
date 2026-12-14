@@ -2465,4 +2465,60 @@ test.describe('SJM command-centre responsive smoke', () => {
     expect(recordVerified).toBe(true);
   });
 
+  test('creates a journey from selected airport and place suggestions without stale coordinates', async ({ page }) => {
+    await seedAuth(page);
+    const stub = await stubSjmApi(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/sjm', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Journey operations' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'New journey', exact: true }).first().click();
+    await page.getByRole('textbox', { name: 'Journey title' }).fill('JFK to Nairobi controlled transfer');
+    await page.getByRole('textbox', { name: 'Journey purpose and constraints' }).fill('E2E-only journey intake validation for airport place selection.');
+    await page.getByRole('button', { name: /Continue to Route/ }).click();
+
+    const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
+    await origin.fill('JFK');
+    const jfkOption = page.getByRole('option', { name: /John F\. Kennedy International Airport/ });
+    await expect(jfkOption).toBeVisible();
+    await jfkOption.click();
+    await expect(page.getByLabel('Origin latitude')).toHaveValue('40.641300');
+    await expect(page.getByLabel('Origin longitude')).toHaveValue('-73.778100');
+
+    // Editing a selected place invalidates its old coordinates. The operator
+    // must select a new suggestion, refine the map, or enter a fresh pair.
+    await origin.fill('JFK Terminal 4');
+    await expect(page.getByLabel('Origin latitude')).toHaveValue('');
+    await expect(page.getByLabel('Origin longitude')).toHaveValue('');
+    await origin.fill('JFK');
+    await page.getByRole('option', { name: /John F\. Kennedy International Airport/ }).click();
+
+    const destination = page.getByRole('combobox', { name: 'Destination / arrival point name' });
+    await destination.fill('NBO');
+    await expect(page.getByRole('option', { name: /Jomo Kenyatta International Airport/ })).toBeVisible();
+    await page.getByRole('option', { name: /Jomo Kenyatta International Airport/ }).click();
+    await expect(page.getByLabel('Destination latitude')).toHaveValue('-1.319200');
+    await expect(page.getByLabel('Destination longitude')).toHaveValue('36.927800');
+
+    await page.getByLabel('Planned departure · local time').fill('2026-12-15T10:00');
+    await page.getByLabel('Planned arrival · local time').fill('2026-12-15T12:00');
+    await page.getByRole('button', { name: /Continue to Stops/ }).click();
+    await page.getByRole('button', { name: /Continue to Review/ }).click();
+    await expect(page.getByText('John F. Kennedy International Airport (JFK / KJFK) · Queens, US')).toBeVisible();
+    await expect(page.getByText('Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create journey request' }).click();
+    await expect.poll(() => stub.getJourneyCreatePayload()).not.toBeNull();
+    const submitted = stub.getJourneyCreatePayload()!;
+    expect(submitted.origin_label).toContain('John F. Kennedy International Airport');
+    expect(submitted.origin_lat).toBe(40.6413);
+    expect(submitted.origin_lng).toBe(-73.7781);
+    expect(submitted.destination_label).toContain('Jomo Kenyatta International Airport');
+    expect(submitted.destination_lat).toBe(-1.3192);
+    expect(submitted.destination_lng).toBe(36.9278);
+    expect(submitted.timezone).toBe('Africa/Nairobi');
+    expect(submitted.stops).toEqual([]);
+  });
+
+
 });
