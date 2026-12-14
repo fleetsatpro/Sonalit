@@ -1297,7 +1297,7 @@ router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHand
     :airportOutcome.status==='UNAVAILABLE'?'UNAVAILABLE'
       :!exactCode?'NOT_REQUESTED':resolveAirportCode(query,airportIndex).status;
   const results=mergeLocationCandidates(airports,places,limit);
-  res.setHeader('Cache-Control','private, max-age=30');
+  res.setHeader('Cache-Control','no-store');
   res.json({data:{query,results,airport_reference_status:airportReferenceStatus,places_provider:placeOutcome.value?.provider||null}});
 }));
 router.post('/journeys',authorize('admin','dispatcher'),asyncHandler(async(req,res)=>{
