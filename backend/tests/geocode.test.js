@@ -99,6 +99,34 @@ describe('geocode', () => {
       .resolves.toEqual({ results: [], provider: null });
   });
 
+  test('rejects missing Mapbox coordinates instead of converting null to zero', async () => {
+    const fetchImpl = async () => ({
+      ok: true,
+      json: async () => ({ features: [
+        { place_name: 'Missing latitude', center: [36.8, null] },
+        { place_name: 'Missing longitude', center: [null, -1.3] },
+        feature('Valid place', 36.8, -1.3),
+      ] }),
+    });
+    const { results, provider } = await geocode('place', { mapboxToken: 'tok', fetchImpl });
+    expect(provider).toBe('mapbox');
+    expect(results).toEqual([{ name: 'Valid place', lat: -1.3, lng: 36.8 }]);
+  });
+
+  test('rejects null and empty Nominatim coordinates instead of converting them to zero', async () => {
+    const fetchImpl = async () => ({
+      ok: true,
+      json: async () => [
+        { display_name: 'Missing latitude', lat: null, lon: '36.8' },
+        { display_name: 'Missing longitude', lat: '-1.3', lon: '' },
+        osmHit('Valid place', 36.8, -1.3),
+      ],
+    });
+    const { results, provider } = await geocode('place', { fetchImpl });
+    expect(provider).toBe('nominatim');
+    expect(results).toEqual([{ name: 'Valid place', lat: -1.3, lng: 36.8 }]);
+  });
+
   test('drops results with unusable coordinates', async () => {
     const fetchImpl = async () => ({
       ok: true, json: async () => [osmHit('Bad', 'abc', 'def'), osmHit('Good', 34.75, -0.1)],
