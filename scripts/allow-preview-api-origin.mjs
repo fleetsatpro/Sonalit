@@ -8,12 +8,16 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-if (process.env.VERCEL_ENV !== 'preview') {
-  console.log('[preview-csp] skipped: this is not a Vercel preview deployment');
-  process.exit(0);
-}
+export function allowPreviewApiOrigin(outputDir = join(process.cwd(), 'apps/web/dist')) {
+  if (
+    process.env.VERCEL_ENV !== 'preview' ||
+    process.env.SONALIT_PREVIEW_CSP_ENABLE !== 'true'
+  ) {
+    console.log('[preview-csp] skipped: preview CSP injection is not enabled for this build');
+    return;
+  }
 
-const configuredApi = process.env.VITE_API_BASE_URL;
+  const configuredApi = process.env.VITE_API_BASE_URL;
 if (!configuredApi) {
   throw new Error('[preview-csp] VITE_API_BASE_URL is required for preview builds; refusing production API fallback');
 }
@@ -41,8 +45,6 @@ if (
 }
 
 const apiOrigin = apiUrl.origin;
-const outputDir = join(process.cwd(), 'apps/web/dist');
-
 for (const filename of ['index.html', 'app-shell.html']) {
   const path = join(outputDir, filename);
   const html = readFileSync(path, 'utf8');
@@ -76,4 +78,5 @@ for (const filename of ['index.html', 'app-shell.html']) {
   } else {
     console.log('[preview-csp] ' + apiOrigin + ' already allowed in ' + filename);
   }
+}
 }
