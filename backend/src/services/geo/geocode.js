@@ -39,7 +39,7 @@ async function fromMapbox(q, limit, opts, fetchImpl) {
   const json = await resp.json();
   const feats = Array.isArray(json.features) ? json.features : [];
   return feats
-    .filter(f => Array.isArray(f.center) && f.center.length === 2)
+    .filter(f => Array.isArray(f.center) && f.center.length === 2 && f.center.every(value => value != null && value !== '' && Number.isFinite(Number(value))))
     .map(f => ({ name: f.place_name || f.text || q, lat: Number(f.center[1]), lng: Number(f.center[0]) }));
 }
 
@@ -57,7 +57,7 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
   if (!resp.ok) return [];
   const json = await resp.json();
   if (!Array.isArray(json)) return [];
-  return json.map(r => ({
+  return json.filter(r => r && r.lat != null && r.lon != null && String(r.lat).trim() !== '' && String(r.lon).trim() !== '').map(r => ({
     name: r.display_name || r.name || q,
     lat: Number(r.lat),
     lng: Number(r.lon),
