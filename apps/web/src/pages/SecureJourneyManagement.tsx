@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import maplibregl from 'maplibre-gl';
@@ -19,6 +19,9 @@ import { Activity, AlertTriangle, ArrowLeft, ArrowRight, ArrowUpRight, CalendarC
 
 type Status='requested'|'planning'|'assessment_pending'|'ready_for_review'|'approved'|'ready_to_depart'|'in_progress'|'paused'|'exception'|'arrival_pending_verification'|'closed'|'cancelled'|'aborted'|'on_hold';
 type Point={lat:number;lng:number;name?:string;label?:string};
+type LocationSuggestion={name:string;lat:number;lng:number;kind:'airport'|'place';source?:string;iata?:string|null;icao?:string|null;municipality?:string|null;country_code?:string|null};
+type LocationSearchPayload={data:{query:string;results:LocationSuggestion[];airport_reference_status?:string;places_provider?:string|null}};
+function coordinatePoint(lat:unknown,lng:unknown):Point|null{const pair=mapCoord(lat,lng);return pair?{lat:pair[1],lng:pair[0]}:null;}
 type Stop={id:string;sequence:number;name:string;stop_type:string;lat?:number|null;lng?:number|null;planned_arrival_at?:string|null;planned_departure_at?:string|null;duration_minutes?:number|null;stop_status:'planned'|'reached'|'skipped';confirmed_at?:string|null;confirmation_source?:string|null;instructions?:string|null};
 type EventRow={id:string;event_type:string;summary:string;detail:Record<string,unknown>;source:string;created_at:string};
 type Assessment={route_status?:string;safety_gate?:string;overall_risk_score?:number;routing_provider?:string;ai_summary?:string;risk_zone_count?:number;recommended_route?:{blocked?:boolean;distance_km?:number;estimated_duration_minutes?:number;waypoints?:Point[];risk_factors?:string[]}};
@@ -343,7 +346,52 @@ function JourneyMap({journey,stops,geometry,assessment,telemetry}:{journey:Journ
 }
 
 
-function IntakeMapPicker({onPick,targetKey}:{onPick:(point:{lat:number;lng:number})=>void;targetKey:string}){
+function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,placeholder}:{value:string;onChange:(value:string)=>void;onSelect:(location:LocationSuggestion)=>void;ariaLabel:string;placeholder:string}){
+ const inputId=useId();
+ const listId=useId();
+ const [open,setOpen]=useState(false);
+ const [activeIndex,setActiveIndex]=useState(0);
+ const [debouncedQuery,setDebouncedQuery]=useState('');
+ useEffect(()=>{
+  const timer=window.setTimeout(()=>setDebouncedQuery(value.trim()),350);
+  return ()=>window.clearTimeout(timer);
+ },[value]);
+ const lookup=useQuery<LocationSearchPayload>({
+  queryKey:['sjm-location-search',debouncedQuery],
+  enabled:open&&debouncedQuery.length>=2,
+  queryFn:async({signal})=>(await api.get<LocationSearchPayload>('/sjm/journeys/location-search',{params:{q:debouncedQuery,limit:8},signal})).data,
+  retry:false,
+  staleTime:60_000,
+  gcTime:5*60_000,
+  refetchInterval:query=>open&&query.state.data?.data.airport_reference_status==='PENDING'?1800:false,
+ });
+ const results=lookup.data?.data.results||[];
+ const listVisible=open&&debouncedQuery.length>=2;
+ useEffect(()=>setActiveIndex(0),[debouncedQuery,results.length]);
+ const choose=(item:LocationSuggestion)=>{onSelect(item);setOpen(false);};
+ const onKeyDown=(event:KeyboardEvent<HTMLInputElement>)=>{
+  if(event.key==='ArrowDown'&&listVisible&&results.length){event.preventDefault();setActiveIndex(index=>(index+1)%results.length);}
+  else if(event.key==='ArrowUp'&&listVisible&&results.length){event.preventDefault();setActiveIndex(index=>(index-1+results.length)%results.length);}
+  else if(event.key==='Enter'&&listVisible&&results.length){event.preventDefault();choose(results[activeIndex]||results[0]);}
+  else if(event.key==='Escape')setOpen(false);
+ };
+ return <div className="relative">
+  <input id={inputId} aria-label={ariaLabel} role="combobox" aria-autocomplete="list" aria-expanded={listVisible} aria-controls={listId} aria-activedescendant={listVisible&&results.length?listId+'-option-'+activeIndex:undefined} autoComplete="off" className={field} value={value} onFocus={()=>setOpen(true)} onBlur={()=>setOpen(false)} onKeyDown={onKeyDown} onChange={event=>{onChange(event.target.value);setOpen(true);}} placeholder={placeholder}/>
+  {listVisible&&<div id={listId} role="listbox" aria-label={ariaLabel+' suggestions'} className="absolute left-0 right-0 z-[120] mt-1 max-h-72 overflow-y-auto rounded-lg border border-sky-300/20 bg-[#0b1420] p-1.5 shadow-2xl shadow-black/60">
+   {lookup.isFetching&&<p role="status" className="px-3 py-2 text-[11px] text-sky-200/80">Searching airports and places…</p>}
+   {!lookup.isFetching&&lookup.isError&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-amber-200">Location search is unavailable. You can still choose on the map or enter coordinates manually.</p>}
+   {!lookup.isFetching&&!lookup.isError&&results.length===0&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-slate-400">{lookup.data?.data.airport_reference_status==='UNAVAILABLE'?'Airport reference is temporarily unavailable. Try the full airport name or choose on the map.':'No matching places yet. Try a fuller name, airport code or nearby town.'}</p>}
+   {results.map((item,index)=><button type="button" role="option" aria-selected={activeIndex===index} id={listId+'-option-'+index} key={item.kind+'|'+item.name+'|'+item.lat+'|'+item.lng} onPointerDown={event=>event.preventDefault()} onClick={()=>choose(item)} className={'flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left transition '+(activeIndex===index?'bg-sky-300/10 text-white':'text-slate-200 hover:bg-white/[0.05]')}>
+    <span className="mt-0.5 rounded border border-white/10 px-1.5 py-1 font-mono text-[9px] uppercase tracking-wider text-sky-200">{item.kind==='airport'?'AIR':'MAP'}</span>
+    <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold leading-5">{item.name}</span><span className="mt-0.5 block font-mono text-[10px] text-slate-500">{item.kind==='airport'?[item.iata,item.icao].filter(Boolean).join(' · '):item.source||'Place result'} · {item.lat.toFixed(5)}, {item.lng.toFixed(5)}</span></span>
+    <span className="mt-1 text-[10px] text-slate-500">Select</span>
+   </button>)}
+   {lookup.data?.data.airport_reference_status==='PENDING'&&<p role="status" className="px-3 py-2 text-[10px] text-slate-500">Loading verified airport references…</p>}
+  </div>}
+ </div>;
+}
+
+function IntakeMapPicker({onPick,targetKey,selectedPoint}:{onPick:(point:{lat:number;lng:number})=>void;targetKey:string;selectedPoint?:Point|null}){
  const containerRef=useRef<HTMLDivElement>(null);
  const mapRef=useRef<maplibregl.Map|null>(null);
  const pickedMarkerRef=useRef<maplibregl.Marker|null>(null);
@@ -374,13 +422,18 @@ function IntakeMapPicker({onPick,targetKey}:{onPick:(point:{lat:number;lng:numbe
   };
  },[]);
  useEffect(()=>{
-  pickedMarkerRef.current?.remove();
-  pickedMarkerRef.current=null;
- },[targetKey]);
+   const map=mapRef.current;
+   if(!map)return;
+   if(!selectedPoint){pickedMarkerRef.current?.remove();pickedMarkerRef.current=null;return;}
+   const coordinate:[number,number]=[selectedPoint.lng,selectedPoint.lat];
+   if(pickedMarkerRef.current)pickedMarkerRef.current.setLngLat(coordinate);
+   else pickedMarkerRef.current=new maplibregl.Marker({color:'#6ee7a0'}).setLngLat(coordinate).addTo(map);
+   map.flyTo({center:coordinate,zoom:14,duration:550});
+  },[selectedPoint?.lat,selectedPoint?.lng]);
  return <div className="overflow-hidden rounded-md border border-emerald-300/15 bg-[#07111d]">
-  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/20 px-3 py-2.5"><div><p className="font-mono text-[11px] font-semibold  tracking-[.16em] text-emerald-200">Choose coordinates from the map</p><p className="mt-1 text-[11px] text-slate-500">Click the map to set coordinates. Enter the place name separately; coordinates do not create a place name.</p></div><span className="rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[11px] text-slate-500">Choose on map</span></div>
+  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/20 px-3 py-2.5"><div><p className="font-mono text-[11px] font-semibold  tracking-[.16em] text-emerald-200">Refine selected location</p><p className="mt-1 text-[11px] text-slate-500">Choose a suggested airport or place first, then click to fine-tune its exact point.</p></div><span className="rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[11px] text-slate-500">Choose on map</span></div>
   <div ref={containerRef} className="h-[260px] w-full bg-[#07111d] sm:h-[340px]"/>
-  <div className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-5 text-slate-600">Map clicks capture coordinates only. Enter place names separately, then assess the route before approval.</div>
+  <div className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-5 text-slate-600">Selecting a result fills its name and coordinates. Map clicks refine coordinates without changing the selected place name.</div>
  </div>;
 }
 
