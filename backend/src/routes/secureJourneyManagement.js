@@ -799,6 +799,13 @@ function reportDossierView(type,dossier,revisionRecord) {
   return null;
 }
 
+function reportTimezoneForJourney(journey,profileTimezone,hasApprovedDossier=Boolean(journey?.mission_dossier)) {
+  const fallback=profileTimezone||'Africa/Nairobi';
+  return hasApprovedDossier
+    ? (journey?.timezone||fallback)
+    : (profileTimezone||journey?.timezone||fallback);
+}
+
 async function reportSnapshot(db,org,j,type,date) {
   const [stops,eventRecords,profile,telemetry]=await Promise.all([
     stopsFor(db,org,j.id),eventsForReport(db,org,j.id,500),
@@ -840,7 +847,7 @@ async function reportSnapshot(db,org,j,type,date) {
   const closeoutEvidence={closed_at:j.closed_at||null,arrival_verification_source:j.arrival_verification_source||null,arrival_verification_note:j.arrival_verification_note||null,gps_verified:j.arrival_verification_source==='gps',evidence_class:j.arrival_verification_source==='supervisor_attestation'?'SUPERVISOR_ATTESTED_NOT_GPS':j.arrival_verification_source?'SOURCE_RECORDED':'UNAVAILABLE'};
   return {
     schema_version:'sonalit.sjm.report.v3',report_type:type,report_title:title,report_date:date,generated_at:new Date().toISOString(),
-    timezone:missionDossierRecord?(j.timezone||p.report_timezone||'Africa/Nairobi'):(p.report_timezone||j.timezone||'Africa/Nairobi'),
+    timezone:reportTimezoneForJourney(j,p.report_timezone,Boolean(missionDossierRecord)),
     client_profile:{client_id:j.client_id,client_name:j.client_name||null,template_title:template.title||DEFAULT_TEMPLATE.title,enabled_sections:Array.isArray(template.sections)?template.sections.filter(x=>SECTIONS.includes(x)):SECTIONS},
     journey:{id:j.id,reference:j.reference,title:j.title,purpose:j.purpose,status:j.status,transport_mode:j.transport_mode,service_type:j.service_type||'executive_transfer',airport_code:j.airport_code||null,terminal:j.terminal||null,airline:j.airline||null,flight_number:j.flight_number||null,flight_scheduled_at:j.flight_scheduled_at||null,flight_status:j.flight_status||'unknown',flight_status_source:j.flight_status_source||'not_recorded',flight_status_observed_at:j.flight_status_observed_at||null,client_id:j.client_id,origin_label:j.origin_label,origin_lat:j.origin_lat,origin_lng:j.origin_lng,destination_label:j.destination_label,destination_lat:j.destination_lat,destination_lng:j.destination_lng,planned_departure_at:j.planned_departure_at,planned_arrival_at:j.planned_arrival_at,client_name:j.client_name||null,created_at:j.created_at,approved_at:j.approved_at,started_at:j.started_at,completed_at:j.completed_at,closed_at:j.closed_at,paused_at:j.paused_at,exception_at:j.exception_at,departure_readiness_acknowledgement:j.departure_readiness_acknowledgement||null,human_review_decision:j.human_review_decision||null,human_review_rationale:j.human_review_rationale||null,risk_acknowledgement:j.risk_acknowledgement||null,arrival_verification_source:j.arrival_verification_source||null,arrival_verification_note:j.arrival_verification_note||null},
     summary:{stop_count:stops.length,reached_stops:reachedStops,skipped_stops:skippedStops,pending_stops:pendingStops,event_count:eventRecords.total,event_count_included:events.length,events_truncated:eventRecords.total>events.length,change_event_count:eventRecords.totalChanges,change_event_count_included:changes.length,change_events_truncated:eventRecords.totalChanges>changes.length,route_assessment_available:Boolean(assessment),safety_gate:assessment?.safety_gate||'UNAVAILABLE',telemetry_status:telemetry.status,traveller_count:travellerRows.rows.length,flight_segment_count:flightRows.rows.length,programme_day_count:dailyProgramme.length,timed_activity_count:itemRows.rows.length,mission_dossier_revision:missionDossierRecord?.revision||null,vehicle_inspection_count:vehicleInspections.length,incident_count:incidents.length,open_incident_count:openIncidentCount,daily_task_report_revision:dailyTaskReport?.revision||null},
@@ -1682,7 +1689,8 @@ router.post('/journeys/:id/reports',authorize('admin','dispatcher','operator','a
     if(type==='closeout'&&j.status!=='closed')return {error:'closeout_requires_closed_journey'};
     await db('SELECT id FROM sjm_journey_stops WHERE org_id=$1 AND journey_id=$2 FOR SHARE',[org,j.id]);
     const p=j.client_id?await db('SELECT report_timezone FROM sjm_client_profiles WHERE org_id=$1 AND client_id=$2 LIMIT 1',[org,j.client_id]):{rows:[]};
-    const timezone=p.rows[0]?.report_timezone||j.timezone||'Africa/Nairobi';
+    const approvedDossier=await db("SELECT id FROM sjm_mission_dossier_revisions WHERE org_id=$1 AND journey_id=$2 AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,j.id]);
+    const timezone=reportTimezoneForJourney(j,p.rows[0]?.report_timezone,approvedDossier.rows.length>0);
     const date=req.body?.report_date||dateInTimezone(new Date(),timezone);
     const snapshot=await reportSnapshot(db,org,j,type,date);
     const write=await db('INSERT INTO sjm_reports (org_id,journey_id,report_type,report_date,schema_version,data,generated_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,journey_id,report_type,report_date,generated_at',[org,j.id,type,date,snapshot.schema_version,JSON.stringify(snapshot),req.user.id]);
@@ -1737,5 +1745,5 @@ router.get('/reports/:reportId/download',authorize('admin','dispatcher','operato
 }));
 
 module.exports=router;
-module.exports.__scheduler={reportSnapshot,dateInTimezone};
+module.exports.__scheduler={reportSnapshot,dateInTimezone,reportTimezoneForJourney};
 module.exports.__test={validCoordinate,validateStop,validateJourney,validateServiceDetails,dutyEventAllowed,validateFieldEventInput,isMobilityManager,canAccessJourney,canAccessReport,lifecycleAuthorityError,isInternalOperationalEvent,isClientSafeEvent,classificationForGenericEvent,eventVisibleToDuty,journeyForViewer,journeyForDutyViewer,approvalGate,dateInTimezone,validDateOnly,csvCell,toCsv,lifecycleTransition,DEFAULT_TEMPLATE,SECTIONS,REPORT_TYPES,REPORT_TITLES,dailyReportSchedulerAvailable,mutateWithEvent,recordRouteAssessmentFailure,freshnessFor,latestObservedAt,telemetryFor,readinessChecklist,travelReadinessChecklist,changeEventsFor,managementSummaryCounts,eventsForReport,planRequestPolicyError,revisionAcknowledgementError,enabledReportSections,normaliseReportTemplate,TRAVEL_DOSSIER_SECTIONS,REPORT_TEMPLATE_VERSION,reportFocusSections,reportDossierView,journeyRegisterFilterSql,journeyRegisterOrderSql,sameRouteReviewSnapshot,readLockedRouteReviewSnapshot,journeyForRouteReview,lockJourneyForMobility,lockJourneyForMobilityRead,readLockedAssignmentRows,routeAssessmentUsable,syncJourneyCommsChannel};
