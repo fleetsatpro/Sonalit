@@ -532,6 +532,8 @@ describe('SJM validation and evidence boundaries', () => {
   });
   test('validates stop type, coordinate pairs, instructions and stop limit', () => {
     expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2})).toBeNull();
+    expect(validateStop({name:'N'.repeat(180),stop_type:'border',lat:1,lng:2})).toBeNull();
+    expect(validateStop({name:'N'.repeat(181),stop_type:'border',lat:1,lng:2})).toMatch(/no longer than 180 characters/);
     expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:'x'.repeat(1200)})).toBeNull();
     expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:'x'.repeat(1201)})).toMatch(/no longer than 1200 characters/);
     expect(validateStop({name:'Border',stop_type:'border',lat:1,lng:2,instructions:{unsafe:true}})).toMatch(/must be text/);
