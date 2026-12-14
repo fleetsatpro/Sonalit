@@ -2484,6 +2484,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByLabel('Airline').fill('Delta');
     await page.getByLabel('Flight number').fill('DL 123');
     await page.getByLabel('Scheduled flight time · journey timezone').fill('2026-12-15T08:00');
+    await page.getByLabel('Meet-and-greet / team instructions').fill('Meet at Terminal 4 arrivals; verify the booking reference before handover.');
     await page.getByRole('button', { name: /Continue to Route/ }).click();
 
     const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
@@ -2524,6 +2525,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
     await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
     await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
+    await page.getByLabel('Stop instructions and constraints').fill('Use the secure service-area entrance; call the duty officer on arrival.');
     const stopMap = page.getByTestId('sjm-intake-map-picker');
     await expect(stopMap).toBeVisible();
     await expect(stopMap).toHaveAttribute('data-focus-lat', '-3.396');
@@ -2548,6 +2550,8 @@ test.describe('SJM command-centre responsive smoke', () => {
     await expect(page.getByText(/UTC 2026-12-15T05:00:00\.000Z/)).toBeVisible();
     await expect(page.getByText('Delta · DL 123')).toBeVisible();
     await expect(page.getByText('Terminal 4')).toBeVisible();
+    await expect(page.getByText('Meet at Terminal 4 arrivals; verify the booking reference before handover.')).toBeVisible();
+    await expect(page.getByText('Use the secure service-area entrance; call the duty officer on arrival.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Create journey request' }).click();
     await expect.poll(() => stub.getJourneyCreatePayload()).not.toBeNull();
@@ -2565,7 +2569,9 @@ test.describe('SJM command-centre responsive smoke', () => {
     expect(submitted.airline).toBe('Delta');
     expect(submitted.flight_number).toBe('DL 123');
     expect(submitted.flight_scheduled_at).toBe('2026-12-15T05:00:00.000Z');
+    expect(submitted.meet_greet_instructions).toBe('Meet at Terminal 4 arrivals; verify the booking reference before handover.');
     expect(submitted.stops).toHaveLength(1);
+    expect(submitted.stops[0].instructions).toBe('Use the secure service-area entrance; call the duty officer on arrival.');
     expect(submitted.stops[0]).toMatchObject({ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556 });
   });
 
