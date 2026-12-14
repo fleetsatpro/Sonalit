@@ -6,8 +6,8 @@ const { removeChannelHistory, unsubscribeUserFromChannel } = require('../src/rea
 const sjmRouter = require('../src/routes/secureJourneyManagement');
 const { authenticate } = require('../src/middleware/auth');
 const { validCoordinate, validateStop, validateJourney, validateServiceDetails, dutyEventAllowed, isMobilityManager, canAccessJourney, canAccessReport, lifecycleAuthorityError, isInternalOperationalEvent, isClientSafeEvent, classificationForGenericEvent, eventVisibleToDuty, journeyForViewer, journeyForDutyViewer, approvalGate, dateInTimezone, validDateOnly, csvCell, toCsv, lifecycleTransition, dailyReportSchedulerAvailable, mutateWithEvent, recordRouteAssessmentFailure, freshnessFor, latestObservedAt, telemetryFor, readinessChecklist, travelReadinessChecklist, changeEventsFor, managementSummaryCounts, lockJourneyForMobility, lockJourneyForMobilityRead, readLockedAssignmentRows, routeAssessmentUsable, syncJourneyCommsChannel, REPORT_TYPES, REPORT_TITLES, eventsForReport, planRequestPolicyError, revisionAcknowledgementError, enabledReportSections, normaliseReportTemplate, TRAVEL_DOSSIER_SECTIONS, reportFocusSections, journeyRegisterFilterSql, journeyRegisterOrderSql, sameRouteReviewSnapshot, reportDossierView } = sjmRouter.__test;
-const { configuredOrgIds, reportTimezoneForJourney, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
-const { reportSnapshot } = sjmRouter.__scheduler;
+const { configuredOrgIds, shouldGenerateForToday } = require('../src/services/sjmDailyReportScheduler');
+const { reportSnapshot, reportTimezoneForJourney, dateInTimezone } = sjmRouter.__scheduler;
 describe('SJM validation and evidence boundaries', () => {
   test('redacts private principal and meet-and-greet details from unassigned viewers', () => {
     const journey={id:'journey-1',principal_reference:'VIP-42',flight_status_note:'Private airline call',meet_greet_instructions:'Use private entrance'};
@@ -347,9 +347,14 @@ describe('SJM validation and evidence boundaries', () => {
     expect(configuredOrgIds('00000000-0000-0000-0000-000000000001')).toEqual(['00000000-0000-0000-0000-000000000001']);
     expect(()=>configuredOrgIds('not-a-uuid')).toThrow(/invalid UUID/);
     expect(dailyReportSchedulerAvailable(org)).toBe(configuredOrgIds().includes(org));
-    expect(reportTimezoneForJourney({timezone:'Africa/Nairobi',mission_dossier:{task_order:{}}},'Europe/Paris')).toBe('Africa/Nairobi');
-    expect(reportTimezoneForJourney({timezone:'Africa/Nairobi',mission_dossier:null},'Europe/Paris')).toBe('Europe/Paris');
-    expect(reportTimezoneForJourney({timezone:null,mission_dossier:{task_order:{}}},null)).toBe('Africa/Nairobi');
+    expect(reportTimezoneForJourney({timezone:'Africa/Nairobi',mission_dossier:{task_order:{}}},'Europe/Paris',true)).toBe('Africa/Nairobi');
+    expect(reportTimezoneForJourney({timezone:'Africa/Nairobi',mission_dossier:null},'Europe/Paris',false)).toBe('Europe/Paris');
+    expect(reportTimezoneForJourney({timezone:null,mission_dossier:{task_order:{}}},null,true)).toBe('Africa/Nairobi');
+    const boundary=new Date('2026-12-14T00:30:00.000Z');
+    const dossierTimezone=reportTimezoneForJourney({timezone:'Africa/Nairobi'},'America/Los_Angeles',true);
+    const legacyTimezone=reportTimezoneForJourney({timezone:'Africa/Nairobi'},'America/Los_Angeles',false);
+    expect(dateInTimezone(boundary,dossierTimezone)).toBe('2026-12-14');
+    expect(dateInTimezone(boundary,legacyTimezone)).toBe('2026-12-13');
     expect(shouldGenerateForToday(new Date('2026-10-27T14:59:00Z'),'18:00','Africa/Nairobi')).toBe(false);
     expect(shouldGenerateForToday(new Date('2026-10-27T15:00:00Z'),'18:00','Africa/Nairobi')).toBe(true);
     expect(shouldGenerateForToday(new Date('2026-10-27T16:59:00Z'),'20:00','Africa/Nairobi')).toBe(false);
