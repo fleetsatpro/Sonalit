@@ -490,17 +490,21 @@ describe('SJM validation and evidence boundaries', () => {
   });
   test('merges airport and geocoder results without duplicate pins or invalid coordinates', () => {
     const merged=mergeLocationCandidates(
-      [{name:'JFK Airport',lat:40.6413,lng:-73.7781,kind:'airport'}],
+      [
+        {name:'JFK Airport',lat:40.6413,lng:-73.7781,kind:'airport',iata:'JFK',icao:'KJFK'},
+        {name:'Alternate airport record at same reference point',lat:40.6413,lng:-73.7781,kind:'airport',iata:'JFK',icao:'KALT'},
+      ],
       [
         {name:'John F Kennedy',lat:40.641301,lng:-73.778101,kind:'place'},
         {name:'Usable place',lat:40.7,lng:-73.7,kind:'place'},
+        {name:'Duplicate usable place',lat:40.7,lng:-73.7,kind:'place'},
         {name:'Null Island',lat:0,lng:0,kind:'place'},
       ],
       8,
     );
-    expect(merged).toHaveLength(2);
-    expect(merged[0].kind).toBe('airport');
-    expect(merged[1].name).toBe('Usable place');
+    expect(merged).toHaveLength(3);
+    expect(merged.slice(0,2).map(item=>item.kind)).toEqual(['airport','airport']);
+    expect(merged.map(item=>item.name)).toEqual(['JFK Airport','Alternate airport record at same reference point','Usable place']);
   });
   test('accepts valid geographic coordinates and rejects out-of-range and null-island coordinates', () => {
     expect(validCoordinate(-90,180)).toBe(true); expect(validCoordinate(91,20)).toBe(false); expect(validCoordinate(-1,181)).toBe(false); expect(validCoordinate(0,0)).toBe(false); expect(validCoordinate(null,20)).toBe(false);
