@@ -363,7 +363,7 @@ export default function GPS() {
           <span>OPERATIONAL PICTURE</span>
           <small>LIVE SNAPSHOT</small>
         </div>
-        {metrics.map((metric, index) => (
+        {metrics.map(metric => (
           <div className="gps-console__metric" data-tone={metric.tone} key={metric.label}>
             <span>{metric.label}</span>
             <strong>{metric.value}</strong>
