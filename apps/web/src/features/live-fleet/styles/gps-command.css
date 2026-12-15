@@ -792,7 +792,7 @@
   .gps-console__alert-count { grid-column: 1 / -1; min-height: 28px; justify-content: center; }
   .gps-console__alert-count span { font-size: 6px; }
   .gps-console__retry, .gps-console__fit { min-height: 33px; padding: 0 8px; font-size: 6px; }
-  .gps-console__mobile-switch { grid-column: 3; grid-row: 2; margin: 0; }
+  .gps-console__mobile-switch { grid-column: 3; grid-row: 3; margin: 0; }
   .gps-console__mobile-switch button { min-height: 29px; padding: 0 6px; font-size: 6px; }
   .gps-console__workspace-bar { display: block; min-height: 32px; padding: 2px 10px; }
   .gps-console__workspace-intro { width: 100%; min-height: 27px; gap: 7px; }
