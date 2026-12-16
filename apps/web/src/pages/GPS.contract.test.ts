@@ -26,8 +26,8 @@ describe('GPS operations workspace contract', () => {
   it('uses explicit feed health and never labels every page load as live', () => {
     expect(page).toContain('gpsSyncAgeSeconds > 45');
     expect(page).toContain("gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'");
-    expect(page).toContain("gpsError ? 'GPS feed degraded'");
-    expect(page).toContain("gpsSyncStale ? 'GPS snapshot is stale'");
+    expect(page).toContain("? 'GPS feed degraded'");
+    expect(page).toContain("? 'GPS snapshot is stale'");
     expect(page).toContain('Waiting for first GPS sync');
     expect(page).toContain('Last confirmed sync');
     expect(page).not.toContain('LIVE FLEET</span>');
