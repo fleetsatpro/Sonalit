@@ -121,12 +121,14 @@ async function stubSjmApi(page: Page, options: SjmApiStubOptions = {}) {
         : query === 'NBO'
           ? [{ name: 'Jomo Kenyatta International Airport (NBO / HKJK) · Nairobi, KE', lat: -1.3192, lng: 36.9278, kind: 'airport', source: 'OurAirports', iata: 'NBO', icao: 'HKJK' }]
           : query === 'VOI CHECKPOINT'
-            ? [{ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556, kind: 'place', source: 'fixture' }]
+            ? [{ name: 'Voi checkpoint, Voi, Taita-Taveta County, Kenya', lat: -3.396, lng: 38.556, kind: 'place', source: 'photon' }]
             : [];
+      const photonQuery = query === 'VOI CHECKPOINT' || query === 'JFK TERMINAL 4';
+      const placesStatus = photonQuery ? (candidates.some(item => item.kind === 'place') ? 'AVAILABLE' : 'NO_MATCHES') : candidates.length ? 'AVAILABLE' : 'NOT_CONFIGURED';
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ data: { query, results: candidates, airport_reference_status: candidates.length ? 'RESOLVED' : 'NOT_FOUND', places_provider: candidates.length ? 'fixture' : null, places_status: candidates.length ? 'AVAILABLE' : 'NOT_CONFIGURED' } }),
+        body: JSON.stringify({ data: { query, results: candidates, airport_reference_status: candidates.length ? 'RESOLVED' : 'NOT_FOUND', places_provider: photonQuery ? 'photon' : null, places_status: placesStatus } }),
       });
     }
     if (pathname === '/api/v1/sjm/journeys' && route.request().method() === 'POST') {
@@ -2510,7 +2512,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await origin.fill('JFK Terminal 4');
     await expect(page.getByLabel('Origin latitude')).toHaveValue('');
     await expect(page.getByLabel('Origin longitude')).toHaveValue('');
-    await expect(page.getByText(/Place suggestions are not configured on this environment/)).toBeVisible();
+    await expect(page.getByText(/No matching places yet/)).toBeVisible();
     await origin.fill('JFK');
     await page.getByRole('option', { name: /John F\. Kennedy International Airport/ }).click();
 
@@ -2530,6 +2532,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await stopName.fill('Voi checkpoint');
     await expect(page.getByRole('option', { name: /Voi checkpoint, Voi/ })).toBeVisible();
     await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
+    await expect(page.getByText('Place reference: © OpenStreetMap contributors · Photon geocoder.')).toBeVisible();
     await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
     await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
     const stopInstructions = page.getByLabel('Stop instructions and constraints');
