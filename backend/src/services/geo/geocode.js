@@ -45,6 +45,25 @@ const PHOTON_DEFAULT_URL = 'https://photon.komoot.io/api/';
 const PHOTON_CACHE_TTL_MS = 5 * 60 * 1000;
 const PHOTON_CACHE_MAX_ENTRIES = 500;
 const photonCache = new Map();
+const PHOTON_PUBLIC_MIN_INTERVAL_MS = 1000;
+let photonPublicLastRequestAt = 0;
+let photonPublicRequestTail = Promise.resolve();
+
+async function fetchPhotonPublic(url, options, fetchImpl) {
+  let release;
+  const previous = photonPublicRequestTail;
+  photonPublicRequestTail = new Promise(resolve => { release = resolve; });
+  await previous;
+  try {
+    const waitMs = Math.max(0, PHOTON_PUBLIC_MIN_INTERVAL_MS - (Date.now() - photonPublicLastRequestAt));
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    if (options.signal && options.signal.aborted) throw new Error('Photon lookup was aborted before dispatch.');
+    photonPublicLastRequestAt = Date.now();
+    return await fetchImpl(url.toString(), options);
+  } finally {
+    release();
+  }
+}
 
 function photonFeatureName(properties, query) {
   const parts = [
@@ -85,10 +104,16 @@ async function fromPhoton(q, limit, opts, fetchImpl) {
   }
   if (cached) photonCache.delete(cacheKey);
 
-  const resp = await fetchImpl(url.toString(), {
+  const requestOptions = {
     headers: { 'User-Agent': 'Sonalit-SJM/2.1 (https://sonalit.com; location suggestions)' },
     ...(opts.signal ? { signal: opts.signal } : {}),
-  });
+  };
+  // The shared public demo explicitly asks projects to keep usage occasional.
+  // Serialize this instance to no more than one upstream request per second.
+  // A configured self-hosted endpoint is not subject to the demo's throttle.
+  const resp = url.hostname === 'photon.komoot.io'
+    ? await fetchPhotonPublic(url, requestOptions, fetchImpl)
+    : await fetchImpl(url.toString(), requestOptions);
   if (!resp.ok) throw new Error('Photon geocoding failed with HTTP ' + resp.status + '.');
   const json = await resp.json();
   const features = Array.isArray(json.features) ? json.features : [];
