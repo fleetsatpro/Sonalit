@@ -162,12 +162,17 @@ function itemInput(body, timezone) {
     user_id: String(item?.user_id || ''),
     duty_role: txt(item?.duty_role, 48),
   }));
+  const responsibleRole = txt(body.responsible_role, 48) || null;
+  if (responsibleRole && !DUTY_ROLES.has(responsibleRole)) return { error: 'invalid_responsible_role' };
+  if (body.responsible_user_id && responsibleRole &&
+      !staffAssignments.some(item => item.user_id === String(body.responsible_user_id) && item.duty_role === responsibleRole)) {
+    if (staffAssignments.length >= 30) return { error: 'invalid_itinerary_item_staff' };
+    staffAssignments.push({ user_id: String(body.responsible_user_id), duty_role: responsibleRole });
+  }
   const staffKeys = staffAssignments.map(item => item.user_id + ':' + item.duty_role);
   if (staffAssignments.some(item => !UUID.test(item.user_id) || !DUTY_ROLES.has(item.duty_role)) || new Set(staffKeys).size !== staffKeys.length) {
     return { error: 'invalid_itinerary_item_staff' };
   }
-  const responsibleRole = txt(body.responsible_role, 48) || null;
-  if (responsibleRole && !DUTY_ROLES.has(responsibleRole)) return { error: 'invalid_responsible_role' };
   return { value: {
     title, item_type: type, description: txt(body.description, 2000) || null,
     location_label: txt(body.location_label, 240) || null,
@@ -195,6 +200,13 @@ async function validateItemAllocations(db, orgId, journeyId, values) {
   if (values.journey_asset_ids.length) {
     const found = await db('SELECT id FROM sjm_journey_assets WHERE org_id=$1 AND journey_id=$2 AND id=ANY($3::uuid[]) AND removed_at IS NULL', [orgId,journeyId,values.journey_asset_ids]);
     if (found.rows.length !== values.journey_asset_ids.length) return 'journey_asset_not_found';
+  }
+  if (values.responsible_user_id) {
+    const accountable = await db(
+      "SELECT p.user_id,p.duty_role FROM sjm_journey_participants p JOIN users u ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE p.org_id=$1 AND p.journey_id=$2 AND p.user_id=$3 AND p.removed_at IS NULL AND ($4::text IS NULL OR p.duty_role=$4)",
+      [orgId,journeyId,values.responsible_user_id,values.responsible_role],
+    );
+    if (!accountable.rows.length) return 'staff_assignment_not_found';
   }
   if (values.staff_assignments.length) {
     const userIds = [...new Set(values.staff_assignments.map(item => item.user_id))];
