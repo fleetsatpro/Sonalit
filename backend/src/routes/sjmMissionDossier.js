@@ -385,7 +385,7 @@ function validateDailyTaskReport(body) {
       !['OPERATOR_ENTERED','PROGRAMME_EXECUTION'].includes(sourceType)||
       !validUuid(programmeItemId)||!validUuid(sourceEventId)||
       (endTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime))||
-      (sourceType==='PROGRAMME_EXECUTION'&&(!programmeItemId||!validActualTimes)))return null;
+      (sourceType==='PROGRAMME_EXECUTION'&&(!programmeItemId||!sourceEventId||!validActualTimes||!endTime)))return null;
     return {
       event_time:eventTime,end_time:endTime||null,location,details,remarks:remarks||null,party_size:partySize,party_reference:partyReference||null,
       source_type:sourceType,programme_item_id:programmeItemId,source_event_id:sourceEventId,
@@ -570,20 +570,37 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
       const sourceIds=programmeEntries.map(entry=>entry.programme_item_id);
       if(new Set(sourceIds).size!==sourceIds.length)return {error:'duplicate_programme_activity_source'};
       const sources=await db(
-        "SELECT i.id,i.execution_status,i.actual_start_at,i.actual_end_at,i.location_label,completion.id AS completion_event_id FROM sjm_itinerary_items i LEFT JOIN LATERAL (SELECT ev.id FROM sjm_itinerary_item_events ev WHERE ev.org_id=i.org_id AND ev.journey_id=i.journey_id AND ev.day_id=i.day_id AND ev.item_id=i.id AND ev.action='EXECUTION_COMPLETED' ORDER BY ev.observed_at DESC,ev.id DESC LIMIT 1) completion ON TRUE WHERE i.org_id=$1 AND i.journey_id=$2 AND i.id=ANY($3::uuid[]) AND i.deleted_at IS NULL",
+        "SELECT i.id,i.title,i.description,i.execution_status,i.actual_start_at,i.actual_end_at,i.location_label,completion.id AS completion_event_id,"+
+        "COALESCE((SELECT COUNT(*)::int FROM sjm_itinerary_item_travellers a WHERE a.org_id=i.org_id AND a.journey_id=i.journey_id AND a.item_id=i.id AND a.removed_at IS NULL),0) AS party_size,"+
+        "COALESCE((SELECT string_agg(t.traveller_reference,', ' ORDER BY a.sort_order,t.traveller_reference) FROM sjm_itinerary_item_travellers a JOIN sjm_travellers t ON t.id=a.traveller_id AND t.org_id=a.org_id AND t.journey_id=a.journey_id AND t.deleted_at IS NULL WHERE a.org_id=i.org_id AND a.journey_id=i.journey_id AND a.item_id=i.id AND a.removed_at IS NULL),'') AS party_reference "+
+        "FROM sjm_itinerary_items i LEFT JOIN LATERAL (SELECT ev.id FROM sjm_itinerary_item_events ev WHERE ev.org_id=i.org_id AND ev.journey_id=i.journey_id AND ev.day_id=i.day_id AND ev.item_id=i.id AND ev.action='EXECUTION_COMPLETED' ORDER BY ev.observed_at DESC,ev.id DESC LIMIT 1) completion ON TRUE WHERE i.org_id=$1 AND i.journey_id=$2 AND i.id=ANY($3::uuid[]) AND i.deleted_at IS NULL",
         [org,current.journey.id,sourceIds],
       );
       const byId=new Map(sources.rows.map(row=>[row.id,row]));
+      const missionTimezone=current.journey.timezone||'Africa/Nairobi';
+      const localTime=value=>{
+        const parts=new Intl.DateTimeFormat('en-GB',{timeZone:missionTimezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value));
+        const hour=parts.find(part=>part.type==='hour')?.value||'';
+        const minute=parts.find(part=>part.type==='minute')?.value||'';
+        return hour+':'+minute;
+      };
       for(const entry of programmeEntries){
         const source=byId.get(entry.programme_item_id);
+        const sourceDetails=source?[source.title,source.description].filter(Boolean).join(' — '):'';
+        const sourcePartySize=source&&Number(source.party_size)>0?Number(source.party_size):null;
         if(!source||String(source.execution_status||'').toUpperCase()!=='COMPLETED'||
           !source.actual_start_at||!source.actual_end_at||!source.completion_event_id||
+          entry.source_event_id!==source.completion_event_id||
           Date.parse(source.actual_start_at)!==Date.parse(entry.actual_start_at)||
           Date.parse(source.actual_end_at)!==Date.parse(entry.actual_end_at)||
-          dateInTimezone(source.actual_start_at,current.journey.timezone||'Africa/Nairobi')!==reportDate||
-          dateInTimezone(source.actual_end_at,current.journey.timezone||'Africa/Nairobi')!==reportDate||
+          dateInTimezone(source.actual_start_at,missionTimezone)!==reportDate||
+          dateInTimezone(source.actual_end_at,missionTimezone)!==reportDate||
+          localTime(source.actual_start_at)!==entry.event_time||
+          localTime(source.actual_end_at)!==entry.end_time||
           String(source.location_label||'').trim()!==entry.location.trim()||
-          (entry.source_event_id&&entry.source_event_id!==source.completion_event_id)){
+          String(sourceDetails).trim()!==entry.details.trim()||
+          (entry.party_size??null)!==sourcePartySize||
+          String(entry.party_reference||'')!==String(source.party_reference||'')){
           return {error:'programme_activity_source_not_verified'};
         }
       }
