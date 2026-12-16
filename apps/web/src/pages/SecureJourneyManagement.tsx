@@ -492,7 +492,8 @@ function IntakeMapPicker({onPick,selectedPoint,focusPoint,locations,activeLabel=
   const origin=locations?.origin,destination=locations?.destination;
   if(!map)return;
   if(origin&&destination){
-   const bounds=new maplibregl.LngLatBounds([origin.lng,origin.lat],[destination.lng,destination.lat]);
+   const bounds=new maplibregl.LngLatBounds([origin.lng,origin.lat],[origin.lng,origin.lat]);
+   bounds.extend([destination.lng,destination.lat]);
    map.fitBounds(bounds,{padding:{top:62,bottom:62,left:62,right:62},maxZoom:8,duration:320});
   }else if(origin||destination){
    const point=origin||destination;
@@ -509,8 +510,9 @@ function IntakeMapPicker({onPick,selectedPoint,focusPoint,locations,activeLabel=
  },[selectedPoint?.lat,selectedPoint?.lng,locations]);
  useEffect(()=>{
   if(!mapRef.current||!focusPoint)return;
+  if(locations?.origin&&locations?.destination)return;
   mapRef.current.flyTo({center:[focusPoint.lng,focusPoint.lat],zoom:14,duration:550});
- },[focusPoint?.lat,focusPoint?.lng]);
+ },[focusPoint?.lat,focusPoint?.lng,locations?.origin?.lat,locations?.origin?.lng,locations?.destination?.lat,locations?.destination?.lng]);
  return <div data-testid="sjm-intake-map-picker" data-focus-lat={focusPoint?.lat??''} data-focus-lng={focusPoint?.lng??''} className="sjm-route-map-shell">
   <div className="sjm-route-map-shell__bar">
    <div><span className="sjm-route-map-shell__eyebrow">MAP POINT CAPTURE</span><p>Active target <strong>{activeLabel}</strong></p></div>
