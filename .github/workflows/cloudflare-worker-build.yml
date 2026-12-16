@@ -102,7 +102,7 @@ jobs:
   deploy-canary:
     name: Controlled 10% production canary
     needs: build-and-contract-tests
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/sonalit-worker-sjm-release-20261214'
+    if: github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feat/sonalit-worker-sjm-release-20261214' || github.event.pull_request.head.ref == 'fix/sjm-photon-geocoder-storage-safe-20261216')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

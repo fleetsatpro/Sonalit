@@ -1307,7 +1307,7 @@ router.get('/journeys/location-search',authorize('admin','dispatcher'),asyncHand
   const airportReferenceOnly=exactCode&&String(req.query.airport_reference_only||'').toLowerCase()==='true';
   const [placeOutcome,airportOutcome]=await Promise.all([
     airportReferenceOnly?Promise.resolve({status:'SKIPPED',value:null})
-      :geocode(query,{mapboxToken:geoEnv.mapboxToken(),limit,proximity,timeoutMs:4000,allowNominatimFallback:false})
+      :geocode(query,{provider:'photon',photonUrl:geoEnv.photonUrl(),limit,proximity,timeoutMs:4000,allowNominatimFallback:false})
         .then(value=>({status:'READY',value})).catch(()=>({status:'UNAVAILABLE',value:null})),
     exactCode?airportReferenceForSearch():Promise.resolve({status:'NOT_REQUESTED',index:null}),
   ]);

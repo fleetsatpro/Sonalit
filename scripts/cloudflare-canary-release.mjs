@@ -4,7 +4,7 @@ const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "f045c058c56890d76c10f78
 const SCRIPT_NAME = "sonalit-api-container-staging";
 const API_ROOT = "https://api.cloudflare.com/client/v4";
 const BASELINE_VERSION = "19e72589-872f-46f3-9d91-997daa1a8a9c"; // verified production v244
-const BUILD_MARKER = "sonalit-sjm-main-20261214-r2";
+const BUILD_MARKER = "sonalit-sjm-photon-20261216-r1";
 const GATEWAY_URL = "https://sonalit-intel-ai-gateway.griffinonyari.workers.dev";
 // Probe the Worker’s direct workers.dev hostname. api.sonalit.com is protected
 // by zone-edge policy and rejects GitHub-hosted runner health probes before the
@@ -20,11 +20,12 @@ const REVIEWED_RETRYABLE_ROLLBACKS = new Map([
   ["679d11fe-11ff-4cde-8d7b-92fd5ce10572", "__dirname is not defined"]
 ]);
 const REVIEWED_ACTIVE_CANARY = Object.freeze({
-  // Exact current production state: v264 candidate at 10%, verified v244 at 90%.
+  // Exact live production state independently read from the Cloudflare
+  // deployments API on 2026-12-16: commit 73cf0146 at 10%, verified v244 at 90%.
   // Only replace this exact deployment/version/source tuple on the next roll-forward.
-  deploymentId: "a10d6694-e93e-40f3-a397-6f3114829c30",
-  versionId: "f9ecd288-fb48-488b-bb10-680468760777",
-  sourceSha: "87eff1779a58ddf0c76f4b03b2c46af91dc78479"
+  deploymentId: "af340ce7-1c60-42f6-b260-08a119058c58",
+  versionId: "4bce28bf-4d87-4d19-abe9-d05f9b163554",
+  sourceSha: "73cf0146fda1474ef1d7e123cc77136b74d1e712"
 });
 const SOURCE_SHA = String(process.env.SOURCE_SHA || "");
 const PR_NUMBER = String(process.env.PR_NUMBER || "775");

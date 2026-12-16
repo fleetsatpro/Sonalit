@@ -13,7 +13,7 @@ const pulseWorkbook = read("../backend/src/services/email/clientPulseWorkbook.se
 const pulseTemplate = read("../backend/src/services/email/clientPulseWorkbookTemplate.js");
 
 assert.match(worker, /SONALIT_AI_GATEWAY_URL: env\.SONALIT_AI_GATEWAY_URL/);
-assert.match(worker, /WORKER_BUILD_ID = "sonalit-sjm-main-20261214-r2"/);
+assert.match(worker, /WORKER_BUILD_ID = "sonalit-sjm-photon-20261216-r1"/);
 assert.match(worker, /x-sonalit-worker-build/);
 assert.match(worker, /SONALIT_AI_GATEWAY_TOKEN: env\.SONALIT_AI_GATEWAY_TOKEN \|\| ""/);
 assert.match(worker, /SONALIT_RUNTIME_PLATFORM: "cloudflare"/);
@@ -85,9 +85,9 @@ assert.doesNotMatch(workflow, /wrangler@4\.172\.1 deploy --config/);
 
 const canary = read("../scripts/cloudflare-canary-release.mjs");
 assert.match(canary, /BASELINE_VERSION = "19e72589-872f-46f3-9d91-997daa1a8a9c"/);
-assert.match(canary, /deploymentId: "a10d6694-e93e-40f3-a397-6f3114829c30"/);
-assert.match(canary, /versionId: "f9ecd288-fb48-488b-bb10-680468760777"/);
-assert.match(canary, /sourceSha: "87eff1779a58ddf0c76f4b03b2c46af91dc78479"/);
+assert.match(canary, /deploymentId: "af340ce7-1c60-42f6-b260-08a119058c58"/);
+assert.match(canary, /versionId: "4bce28bf-4d87-4d19-abe9-d05f9b163554"/);
+assert.match(canary, /sourceSha: "73cf0146fda1474ef1d7e123cc77136b74d1e712"/);
 assert.match(canary, /mode: "replace-reviewed-canary"/);
 assert.match(canary, /isReviewedActiveCanary/);
 assert.match(canary, /percentage: 10/);
