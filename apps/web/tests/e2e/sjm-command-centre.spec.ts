@@ -2532,7 +2532,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     await stopName.fill('Voi checkpoint');
     await expect(page.getByRole('option', { name: /Voi checkpoint, Voi/ })).toBeVisible();
     await page.getByRole('option', { name: /Voi checkpoint, Voi/ }).click();
-    await expect(page.getByText('Place reference: © OpenStreetMap contributors · Photon geocoder.')).toBeVisible();
+    await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' }).first()).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
     await expect(page.getByLabel('Stop 1 latitude')).toHaveValue('-3.396000');
     await expect(page.getByLabel('Stop 1 longitude')).toHaveValue('38.556000');
     const stopInstructions = page.getByLabel('Stop instructions and constraints');
