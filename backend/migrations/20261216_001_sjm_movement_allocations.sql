@@ -105,6 +105,20 @@ CREATE INDEX IF NOT EXISTS idx_sjm_item_assets_asset
   ON public.sjm_itinerary_item_assets(org_id,journey_id,journey_asset_id,item_id)
   WHERE removed_at IS NULL;
 
+-- Backfill the existing single-traveller field so previously authored programmes
+-- retain their party association after the move to the many-to-many model.
+INSERT INTO public.sjm_itinerary_item_travellers
+  (org_id,journey_id,day_id,item_id,traveller_id,assignment_role,sort_order,assigned_by)
+SELECT i.org_id,i.journey_id,i.day_id,i.id,i.traveller_id,
+       CASE WHEN t.traveller_type IN ('principal','accompanying','assistant','dependent','other')
+            THEN t.traveller_type ELSE 'traveller' END,
+       0,i.created_by
+FROM public.sjm_itinerary_items i
+JOIN public.sjm_travellers t
+  ON t.id=i.traveller_id AND t.org_id=i.org_id AND t.journey_id=i.journey_id
+WHERE i.deleted_at IS NULL AND t.deleted_at IS NULL AND i.traveller_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+
 ALTER TABLE public.sjm_itinerary_item_travellers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sjm_itinerary_item_travellers FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS sjm_org_isolation ON public.sjm_itinerary_item_travellers;
