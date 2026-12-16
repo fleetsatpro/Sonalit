@@ -15,9 +15,15 @@ function mapboxToken() {
     '';
 }
 
+function tomtomApiKey() {
+  return process.env.TOMTOM_API_KEY ||
+    process.env.TOMTOM_KEY ||
+    '';
+}
+
 // Dedicated matcher/router if provided, else the public OSRM demo server.
 function osrmUrl() {
   return process.env.OSRM_URL || 'https://router.project-osrm.org';
 }
 
-module.exports = { mapboxToken, osrmUrl };
+module.exports = { mapboxToken, tomtomApiKey, osrmUrl };

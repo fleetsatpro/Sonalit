@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import cesium from 'vite-plugin-cesium';
 import path from 'path';
+import { allowPreviewApiOrigin } from '../../scripts/allow-preview-api-origin.mjs';
 
 function clientPhoneValidationTransform(): Plugin {
   return {
@@ -27,11 +28,31 @@ function clientPhoneValidationTransform(): Plugin {
   };
 }
 
+function previewApiCspPlugin(): Plugin {
+  return {
+    name: 'sonalit-preview-api-csp',
+    apply: 'build',
+    writeBundle() {
+      if (
+        process.env.VERCEL_ENV !== 'preview' ||
+        process.env.SONALIT_PREVIEW_CSP_ENABLE !== 'true'
+      ) {
+        return;
+      }
+
+      // VitePWA generates the precache manifest in closeBundle. Mutate both
+      // HTML shells in writeBundle so their CSP and precache revisions agree.
+      allowPreviewApiOrigin(path.resolve(__dirname, 'dist'));
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     clientPhoneValidationTransform(),
     react(),
     cesium(),
+    previewApiCspPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {

@@ -230,6 +230,7 @@ describe('SJM validation and evidence boundaries', () => {
     const route=source.slice(start,end);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('allowNominatimFallback:false');
+    expect(route).toContain('tomtomApiKey:geoEnv.tomtomApiKey()');
     expect(route).toContain('airport_reference_only');
     expect(route).toContain("status:'SKIPPED'");
   });

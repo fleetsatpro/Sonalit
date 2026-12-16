@@ -3,6 +3,7 @@
 const geoEnv = require('../src/services/geo/providerEnv');
 
 const MAPBOX_VARS = ['MAPBOX_TOKEN', 'MAPBOX_ACCESS_TOKEN', 'MAPBOX_API_KEY', 'MAPBOX_KEY'];
+const TOMTOM_VARS = ['TOMTOM_API_KEY', 'TOMTOM_KEY'];
 
 describe('providerEnv.mapboxToken', () => {
   let saved;
@@ -22,6 +23,27 @@ describe('providerEnv.mapboxToken', () => {
     process.env.MAPBOX_TOKEN = 'primary';
     process.env.MAPBOX_API_KEY = 'alias';
     expect(geoEnv.mapboxToken()).toBe('primary');
+  });
+});
+
+describe('providerEnv.tomtomApiKey', () => {
+  let saved;
+  beforeEach(() => { saved = {}; for (const k of TOMTOM_VARS) { saved[k] = process.env[k]; delete process.env[k]; } });
+  afterEach(() => { for (const k of TOMTOM_VARS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } });
+
+  test('empty when none set', () => {
+    expect(geoEnv.tomtomApiKey()).toBe('');
+  });
+
+  test.each(TOMTOM_VARS)('picks up %s', (name) => {
+    process.env[name] = 'key-' + name;
+    expect(geoEnv.tomtomApiKey()).toBe('key-' + name);
+  });
+
+  test('TOMTOM_API_KEY wins over the alias', () => {
+    process.env.TOMTOM_API_KEY = 'primary';
+    process.env.TOMTOM_KEY = 'alias';
+    expect(geoEnv.tomtomApiKey()).toBe('primary');
   });
 });
 

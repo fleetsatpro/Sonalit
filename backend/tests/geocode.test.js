@@ -40,6 +40,54 @@ describe('geocode', () => {
     expect(called).toBe(false);
   });
 
+  test('uses TomTom predictive search after Mapbox has no matches and preserves coordinate order', async () => {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(url);
+      if (url.includes('api.mapbox.com')) return { ok: true, json: async () => ({ features: [] }) };
+      return {
+        ok: true,
+        json: async () => ({
+          results: [
+            { poi: { name: 'John F. Kennedy International Airport' }, address: { freeformAddress: 'Queens, NY, US' }, position: { lat: 40.6413, lon: -73.7781 } },
+            { poi: { name: 'Invalid location' }, position: { lat: null, lon: -73.7 } },
+          ],
+        }),
+      };
+    };
+    const result = await geocode('JFK', {
+      mapboxToken: 'mapbox-test',
+      tomtomApiKey: 'tomtom-test',
+      limit: 8,
+      proximity: { lat: 40.7, lng: -73.8 },
+      allowNominatimFallback: false,
+      fetchImpl,
+    });
+    expect(result.provider).toBe('tomtom');
+    expect(result.status).toBe('AVAILABLE');
+    expect(result.results).toEqual([{
+      name: 'John F. Kennedy International Airport, Queens, NY, US',
+      lat: 40.6413,
+      lng: -73.7781,
+    }]);
+    const tomtom = calls.find(url => url.includes('api.tomtom.com'));
+    expect(tomtom).toContain('/search/2/search/JFK.json');
+    expect(tomtom).toContain('typeahead=true');
+    expect(tomtom).toContain('limit=8');
+    expect(tomtom).toContain('key=tomtom-test');
+    expect(tomtom).toContain('lat=40.7');
+    expect(tomtom).toContain('lon=-73.8');
+  });
+
+  test('TomTom outages and empty results remain contained for autocomplete', async () => {
+    const result = await geocode('JFK', {
+      tomtomApiKey: 'tomtom-test',
+      allowNominatimFallback: false,
+      fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ results: [] }) }),
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'UNAVAILABLE' });
+  });
+
   // ── Keyless fallback ───────────────────────────────────────────────────────
   // Without this, a deployment with no Mapbox token had no geocoding at all,
   // so the corridor planner could never resolve a place name.

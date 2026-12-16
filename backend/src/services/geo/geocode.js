@@ -5,13 +5,10 @@
  * ("Nairobi CBD", "Mombasa Rd depot") into candidate coordinates, so an
  * operator can plan a 4D corridor without hand-entering lat/lng.
  *
- * Dual provider, the same shape as the route planner: Mapbox Geocoding first
- * when a token is configured (better ranking, proximity bias), then Nominatim
- * (OpenStreetMap) as the always-on fallback. Nominatim needs no key, so a
- * deployment with no Mapbox token still geocodes instead of silently returning
- * nothing — which previously left the planner insisting "check the backend
- * Mapbox token" on every search, and made auto-planning impossible to use out
- * of the box.
+ * Provider order: Mapbox first, TomTom predictive search second, and
+ * Nominatim only for non-typeahead geocoding. Mapbox and TomTom credentials
+ * remain server-side; autocomplete callers disable public Nominatim because it
+ * is not suitable for keystroke-driven requests.
  *
  * Nominatim's usage policy requires an identifying User-Agent and tolerates
  * only light traffic; it is a fallback for occasional corridor planning, not a
@@ -43,6 +40,37 @@ async function fromMapbox(q, limit, opts, fetchImpl) {
     .map(f => ({ name: f.place_name || f.text || q, lat: Number(f.center[1]), lng: Number(f.center[0]) }));
 }
 
+async function fromTomTom(q, limit, opts, fetchImpl) {
+  const params = new URLSearchParams({
+    key: opts.tomtomApiKey,
+    typeahead: 'true',
+    limit: String(Math.min(10, limit)),
+    language: opts.language || 'en-US',
+  });
+  if (opts.proximity && Number.isFinite(opts.proximity.lat) && Number.isFinite(opts.proximity.lng)) {
+    params.set('lat', String(opts.proximity.lat));
+    params.set('lon', String(opts.proximity.lng));
+  }
+
+  const url = `https://api.tomtom.com/search/2/search/${encodeURIComponent(q)}.json?${params}`;
+  const resp = await fetchImpl(url, { headers: { 'User-Agent': UA }, ...(opts.signal ? { signal: opts.signal } : {}) });
+  if (!resp.ok) throw new Error('TomTom search failed with HTTP '+resp.status+'.');
+  const json = await resp.json();
+  const rows = Array.isArray(json.results) ? json.results : [];
+  return rows
+    .filter(item => item && item.position &&
+      item.position.lat != null && item.position.lat !== '' &&
+      item.position.lon != null && item.position.lon !== '' &&
+      Number.isFinite(Number(item.position.lat)) && Number.isFinite(Number(item.position.lon)))
+    .map(item => {
+      const poiName = typeof item.poi?.name === 'string' ? item.poi.name.trim() : '';
+      const address = typeof item.address?.freeformAddress === 'string' ? item.address.freeformAddress.trim() : '';
+      const fallback = typeof item.address?.municipality === 'string' ? item.address.municipality.trim() : '';
+      const name = [poiName, address].filter(Boolean).join(', ') || address || fallback || q;
+      return { name, lat: Number(item.position.lat), lng: Number(item.position.lon) };
+    });
+}
+
 async function fromNominatim(q, limit, opts, fetchImpl) {
   const params = new URLSearchParams({ q, format: 'jsonv2', limit: String(limit) });
   if (opts.proximity && Number.isFinite(opts.proximity.lat) && Number.isFinite(opts.proximity.lng)) {
@@ -67,7 +95,7 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
 /**
  * Resolve a place name to candidate coordinates.
  * @param {string} query
- * @param {{mapboxToken?:string, limit?:number, proximity?:{lat:number,lng:number}, timeoutMs?:number, fetchImpl?:Function}} opts
+ * @param {{mapboxToken?:string, tomtomApiKey?:string, limit?:number, proximity?:{lat:number,lng:number}, timeoutMs?:number, language?:string, fetchImpl?:Function}} opts
  * @returns {Promise<{results:Array<{name:string,lat:number,lng:number}>, provider:string|null, status:'AVAILABLE'|'NO_MATCHES'|'NOT_CONFIGURED'|'UNAVAILABLE'|'EMPTY_QUERY'}>}
  */
 async function geocode(query, opts = {}) {
@@ -79,6 +107,7 @@ async function geocode(query, opts = {}) {
   const limit = clampLimit(opts.limit);
   const providers = [];
   if (opts.mapboxToken) providers.push({ name: 'mapbox', run: fromMapbox });
+  if (opts.tomtomApiKey) providers.push({ name: 'tomtom', run: fromTomTom });
   // Public Nominatim does not support autocomplete. Callers serving type-ahead
   // queries must explicitly disable the one-off geocoding fallback.
   if (opts.allowNominatimFallback !== false) providers.push({ name: 'nominatim', run: fromNominatim });
