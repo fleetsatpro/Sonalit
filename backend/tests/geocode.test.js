@@ -32,6 +32,78 @@ describe('geocode', () => {
     expect(mapbox).toContain('proximity=36.8%2C-1.3');
   });
 
+  test('uses the Photon OSM provider for SJM place searches and maps its GeoJSON shape', async () => {
+    let seenUrl = '';
+    const fetchImpl = async (url) => {
+      seenUrl = url;
+      return {
+        ok: true,
+        json: async () => ({
+          features: [{
+            geometry: { type: 'Point', coordinates: [36.8219, -1.2921] },
+            properties: { name: 'Nairobi CBD', city: 'Nairobi', country: 'Kenya' },
+          }],
+        }),
+      };
+    };
+    const result = await geocode('Nairobi CBD', {
+      provider: 'photon',
+      photonUrl: 'https://photon.example.test/api/',
+      mapboxToken: 'must-not-be-used',
+      allowNominatimFallback: false,
+      disableCache: true,
+      fetchImpl,
+    });
+    const url = new URL(seenUrl);
+    expect(url.origin).toBe('https://photon.example.test');
+    expect(url.pathname).toBe('/api/');
+    expect(url.searchParams.get('q')).toBe('Nairobi CBD');
+    expect(url.searchParams.get('limit')).toBe('5');
+    expect(result).toEqual({
+      results: [{ name: 'Nairobi CBD, Nairobi, Kenya', lat: -1.2921, lng: 36.8219 }],
+      provider: 'photon',
+      status: 'AVAILABLE',
+    });
+  });
+
+  test('uses Photon proximity bias and rejects malformed result coordinates', async () => {
+    let seenUrl = '';
+    const fetchImpl = async (url) => {
+      seenUrl = url;
+      return {
+        ok: true,
+        json: async () => ({
+          features: [
+            { geometry: { coordinates: [null, -1.3] }, properties: { name: 'Invalid' } },
+            { geometry: { coordinates: [36.8, 'bad'] }, properties: { name: 'Invalid' } },
+            { geometry: { coordinates: [36.8, -1.3] }, properties: { name: 'Valid depot' } },
+          ],
+        }),
+      };
+    };
+    const result = await geocode('Nairobi depot', {
+      provider: 'photon',
+      proximity: { lat: -1.2, lng: 36.9 },
+      disableCache: true,
+      fetchImpl,
+    });
+    const url = new URL(seenUrl);
+    expect(url.searchParams.get('lat')).toBe('-1.2');
+    expect(url.searchParams.get('lon')).toBe('36.9');
+    expect(result.results).toEqual([{ name: 'Valid depot', lat: -1.3, lng: 36.8 }]);
+  });
+
+  test('requires Photon endpoints to use credential-free HTTPS URLs', async () => {
+    const fetchImpl = jest.fn();
+    const result = await geocode('Nairobi', {
+      provider: 'photon',
+      photonUrl: 'http://127.0.0.1:2322/api/',
+      fetchImpl,
+    });
+    expect(result).toEqual({ results: [], provider: null, status: 'UNAVAILABLE' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   test('blank query → empty without calling any API', async () => {
     let called = false;
     const fetchImpl = async () => { called = true; return { ok: true, json: async () => ({}) }; };
