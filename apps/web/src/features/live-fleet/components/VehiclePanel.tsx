@@ -245,20 +245,20 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
                   onClick={() => onZoomToRegion(summary.bounds)}
                   aria-label={'Zoom into area ' + summary.label + ', ' + summary.total + ' units'}>
                   <span className="gps-region-card__top">
-                    <span>GRID AREA</span>
-                    <b>{summary.total} UNITS</b>
+                    <span>Area</span>
+                    <b>{summary.total} units</b>
                   </span>
                   <strong>{summary.label}</strong>
                   <span className="gps-region-card__composition">
-                    {summary.vehicles} VEHICLES <i /> {summary.guardians} GUARDIANS
+                    {summary.vehicles} vehicles <i /> {summary.guardians} officers
                   </span>
                   <span className="gps-region-card__stats">
-                    <span data-tone="moving">{summary.moving} MOVING</span>
-                    <span>{summary.idle + summary.stopped} STATIONARY</span>
-                    {summary.offline > 0 && <span data-tone="offline">{summary.offline} OFFLINE</span>}
+                    <span data-tone="moving">{summary.moving} moving</span>
+                    <span>{summary.idle + summary.stopped} stationary</span>
+                    {summary.offline > 0 && <span data-tone="offline">{summary.offline} offline</span>}
                     {summary.sos > 0 && <span data-tone="sos">{summary.sos} SOS</span>}
                   </span>
-                  <span className="gps-region-card__action">ZOOM INTO AREA <Crosshair size={12} aria-hidden="true" /></span>
+                  <span className="gps-region-card__action">Zoom to area <Crosshair size={13} aria-hidden="true" /></span>
                 </button>
               ))}
             </div>
