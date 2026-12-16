@@ -2490,7 +2490,7 @@ test.describe('SJM command-centre responsive smoke', () => {
     const routeCanvas = page.getByTestId('sjm-intake-map-picker');
     await expect(routeCanvas).toBeVisible();
     await expect(page.getByText('Coordinate capture · not route validation')).toBeVisible();
-    await expect(page.getByText('Exact coordinates', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('.sjm-route-editor__advanced summary').first()).toContainText('Exact coordinates');
     await expect(page.getByText(/Click map to set point/)).toBeVisible();
 
     const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
