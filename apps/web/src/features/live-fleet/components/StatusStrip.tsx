@@ -4,12 +4,12 @@ import type { StatusCounts, LiveStatus } from '../types/fleet.js'
 type StatusFilter = 'all' | LiveStatus
 
 const ITEMS: Array<{ key: StatusFilter; label: string; color: string }> = [
-  { key: 'all', label: 'ALL UNITS', color: '#aab6c5' },
-  { key: 'move', label: 'MOVING', color: '#45c99a' },
-  { key: 'idle', label: 'IDLE', color: '#e6b45e' },
-  { key: 'stop', label: 'STOPPED', color: '#9aa7b7' },
+  { key: 'all', label: 'All units', color: '#aab6c5' },
+  { key: 'move', label: 'Moving', color: '#45c99a' },
+  { key: 'idle', label: 'Idle', color: '#e6b45e' },
+  { key: 'stop', label: 'Stopped', color: '#9aa7b7' },
   { key: 'sos', label: 'SOS', color: '#f06b78' },
-  { key: 'offline', label: 'OFFLINE', color: '#748297' },
+  { key: 'offline', label: 'Offline', color: '#748297' },
 ]
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
 export default function StatusStrip({ counts, active, onFilter }: Props) {
   return (
     <div className="gps-status-strip">
-      <span className="gps-status-strip__label">FILTER BY STATUS</span>
+      <span className="gps-status-strip__label">Show</span>
       <div className="gps-status-strip__filters" role="group" aria-label="Filter fleet by device status">
         {ITEMS.map(item => {
           const selected = active === item.key

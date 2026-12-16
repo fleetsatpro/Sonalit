@@ -91,6 +91,9 @@ function injectStyles(): void {
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:8px}
 
     .sml-device-marker[data-profile="gps"]:hover .sml-device-marker__label,.sml-device-marker[data-profile="gps"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-profile="gps"][data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%);pointer-events:none;max-width:190px;padding:6px 9px;border:1px solid rgba(201,222,207,.42);border-radius:4px;background:rgba(5,15,17,.96);box-shadow:0 5px 16px rgba(0,0,0,.58)}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:11px;font-weight:700;letter-spacing:.005em}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:9px;font-weight:600}
     .sml-device-marker[data-selected="true"] .sml-device-marker__icon-shell{box-shadow:0 0 0 3px rgba(255,255,255,.22),0 0 0 5px color-mix(in srgb,var(--sml-accent) 45%,transparent),0 0 18px color-mix(in srgb,var(--sml-accent) 44%,transparent)}
     .sml-device-marker__icon-shell:before{content:"";position:absolute;inset:3px;border:1px solid color-mix(in srgb,var(--sml-accent) 24%,transparent);border-radius:7px}
     .sml-device-marker__icon{position:relative;z-index:2;width:58%;height:58%;display:block;fill:#edf4fa;filter:drop-shadow(0 1px 2px rgba(0,0,0,.52))}
@@ -158,7 +161,7 @@ export function updateOperationalDeviceMarker(button: HTMLButtonElement, options
   button.dataset.freshness = freshness;
   button.dataset.headingAvailable = Number.isFinite(heading) ? 'true' : 'false';
   button.dataset.selected = options.selected ? 'true' : 'false';
-  button.dataset.labels = Number.isFinite(Number(options.zoom)) && Number(options.zoom) >= 13.4 ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(Number(options.zoom)) && Number(options.zoom) >= 11.2 ? 'true' : 'false';
   button.dataset.accuracyMeters = Number.isFinite(Number(options.accuracyMeters)) && Number(options.accuracyMeters) >= 0 ? String(Number(options.accuracyMeters)) : '';
   button.dataset.latitude = Number.isFinite(Number(options.latitude)) ? String(Number(options.latitude)) : '';
   button.style.setProperty('--sml-accent', status.color);
@@ -178,7 +181,7 @@ export function setOperationalMarkerDensity(button: HTMLButtonElement, zoom: num
   const density = zoom < 7.2 ? 'overview' : zoom < 11.2 ? 'regional' : 'full';
   button.dataset.density = density;
   button.dataset.selected = selected ? 'true' : 'false';
-  button.dataset.labels = Number.isFinite(zoom) && zoom >= 13.4 ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(zoom) && zoom >= 11.2 ? 'true' : 'false';
   // At continent/country scale, show a true point, not a miniature vehicle
   // illustration whose screen footprint can imply a false location.
   const markerSize = density === 'overview'

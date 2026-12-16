@@ -264,25 +264,18 @@ export default function GPS() {
     : 'Awaiting first sync'
   const feedState = gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
   const feedLabel = gpsError
-    ? 'GPS FEED DEGRADED'
+    ? 'GPS feed degraded'
     : gpsSyncStale
-      ? 'GPS SNAPSHOT STALE'
+      ? 'GPS snapshot is stale'
       : isDegraded || auxiliaryError
-        ? 'GPS ACTIVE · SUPPORTING FEED DEGRADED'
-        : feedState === 'waiting' ? 'AWAITING FIRST GPS SYNC' : 'GPS SYNC HEALTHY'
+        ? 'GPS active · supporting feed degraded'
+        : feedState === 'waiting' ? 'Waiting for first GPS sync' : 'GPS feed healthy'
   const issueText = gpsError
     ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
     : gpsSyncStale
       ? 'No successful GPS poll has completed within 45 seconds. Last confirmed positions remain visible with their individual fix ages.'
       : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
-  const mapScaleLabel = !mapViewport ? 'AUTO FRAME' : mapViewport.zoom < 6.5 ? 'THEATRE VIEW' : mapViewport.zoom < 9.5 ? 'REGIONAL VIEW' : mapViewport.zoom < 13.5 ? 'LOCAL VIEW' : 'SITE VIEW'
-  const metrics = [
-    { label: 'TRACKED UNITS', value: counts.all, note: counts.officers + ' field officers', tone: 'neutral' },
-    { label: 'IN MOTION', value: counts.move, note: 'Confirmed moving', tone: 'positive' },
-    { label: 'STATIONARY', value: counts.idle + counts.stop, note: 'Idle or stopped', tone: 'amber' },
-    { label: 'ACTIVE SOS', value: counts.sos, note: counts.sos > 0 ? 'Response required' : 'No active emergency', tone: 'critical' },
-  ]
-
+  const mapScaleLabel = !mapViewport ? 'Auto frame' : mapViewport.zoom < 6.5 ? 'Global' : mapViewport.zoom < 9.5 ? 'Regional' : mapViewport.zoom < 13.5 ? 'Local' : 'Street'
   return (
     <section className="gps-console" aria-label="Sonalit live fleet tracking">
       <header className="gps-console__header">
@@ -292,9 +285,9 @@ export default function GPS() {
             <span />
           </div>
           <div className="gps-console__heading-copy">
-            <span className="gps-console__eyebrow"><b>SONALIT</b><i /> SPATIAL OPERATIONS</span>
-            <h1 className="gps-console__title">Live fleet <span>POSITION INTELLIGENCE</span></h1>
-            <p className="gps-console__subtitle">Verified positions across vehicles and Guardian field units</p>
+            <span className="gps-console__eyebrow"><b>SONALIT</b><i /> FLEET NETWORK</span>
+            <h1 className="gps-console__title">Live positions</h1>
+            <p className="gps-console__subtitle">Vehicles, convoys and Guardian field units</p>
           </div>
         </div>
 
@@ -303,7 +296,7 @@ export default function GPS() {
             <span className="gps-console__feed-dot" aria-hidden="true" />
             <span className="gps-console__feed-copy">
               <b>{feedLabel}</b>
-              <small><span>LAST SUCCESSFUL SYNC</span><strong>{syncLabel}</strong></small>
+              <small><span>Last successful sync</span><strong>{syncLabel}</strong></small>
             </span>
           </div>
           {counts.sos > 0 && (
@@ -315,11 +308,11 @@ export default function GPS() {
           )}
           <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}
             disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
-            <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'SYNCING' : 'SYNC NOW'}</span>
+            <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'Refreshing' : 'Refresh feed'}</span>
           </button>
           <button type="button" className="gps-console__fit" onClick={handleFitFleet}
             aria-label="Clear filters and show the whole fleet" title="Clear search and status filters, then fit the entire fleet on the map">
-            <LocateFixed size={14} aria-hidden="true" /><span>FIT FLEET</span>
+            <LocateFixed size={14} aria-hidden="true" /><span>Fit all units</span>
           </button>
           <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
             <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}><Map size={14} aria-hidden="true" /> MAP</button>
@@ -333,13 +326,13 @@ export default function GPS() {
           aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen(open => !open)}
           title={workspaceOpen ? 'Hide saved operational workspaces' : 'Show saved operational workspaces'}>
           <Bookmark size={14} aria-hidden="true" />
-          <span><strong>SAVED VIEWS</strong><small>Map position · filters · layers</small></span>
+          <span><strong>Saved workspaces</strong><small>Map extent, filters and layers</small></span>
           <b className="gps-console__workspace-count">{savedWorkspaces.length}</b>
           <span className="gps-console__workspace-chevron" aria-hidden="true">⌄</span>
         </button>
         <div className="gps-console__workspace-controls">
           <input value={workspaceDraft} maxLength={48} onChange={event => setWorkspaceDraft(event.target.value)}
-            aria-label="Workspace name" placeholder="Name this operational view" />
+            aria-label="Workspace name" placeholder="Name this view" />
           <button type="button" className="gps-console__workspace-save" onClick={saveWorkspace}
             disabled={!mapViewport || !workspaceDraft.trim()} title="Save current map position, zoom, search, status filter and map-area scope">
             <Bookmark size={13} aria-hidden="true" /> SAVE VIEW
@@ -358,30 +351,13 @@ export default function GPS() {
         </div>
       </div>
 
-      <section className="gps-console__metrics" aria-label="Fleet status summary">
-        <div className="gps-console__metrics-heading">
-          <span>OPERATIONAL PICTURE</span>
-          <small>LIVE SNAPSHOT</small>
-        </div>
-        {metrics.map(metric => (
-          <div className="gps-console__metric" data-tone={metric.tone} key={metric.label}>
-            <span>{metric.label}</span>
-            <strong>{metric.value}</strong>
-            <small>{metric.note}</small>
-          </div>
-        ))}
-        <div className="gps-console__coverage">
-          <span className="gps-console__coverage-mark" aria-hidden="true"><Activity size={15} /></span>
-          <div className="gps-console__coverage-copy">
-            <b>{positionedCount}<i>/</i>{allVehicles.length}</b>
-            <span>VALID FIXES</span>
-          </div>
-          <div className="gps-console__coverage-track" aria-hidden="true">
-            <span style={{ width: (allVehicles.length ? positionedCount / allVehicles.length * 100 : 0) + '%' }} />
-          </div>
-          {noFixCount > 0 && <small>{noFixCount} awaiting position</small>}
-        </div>
-      </section>
+      <div className="gps-console__readout" aria-label="Fleet position summary">
+        <span><strong>{counts.all}</strong> tracked units</span><i aria-hidden="true" />
+        <span><strong>{counts.move}</strong> moving</span><i aria-hidden="true" />
+        <span><strong>{positionedCount}</strong> valid GPS fixes</span><i aria-hidden="true" />
+        <span><strong>{counts.officers}</strong> Guardian officers</span>
+        {noFixCount > 0 && <span className="gps-console__readout-warning">{noFixCount} awaiting position</span>}
+      </div>
 
       {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
         <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
@@ -418,8 +394,8 @@ export default function GPS() {
 
             <div className="gps-console__map-meta" aria-label="Map position coverage">
               <div className="gps-console__map-meta-copy">
-                <span className="gps-console__map-meta-title">LIVE POSITION PICTURE</span>
-                <span className="gps-console__map-meta-sub">{mapScaleLabel} <i /> {syncListToMap ? 'MANIFEST SCOPED TO MAP' : 'ALL FILTERED UNITS'}</span>
+                <span className="gps-console__map-meta-title">Position map</span>
+                <span className="gps-console__map-meta-sub">{mapScaleLabel} <i /> {syncListToMap ? 'Units in this view' : 'All filtered units'}</span>
               </div>
               <span className="gps-console__map-meta-divider" aria-hidden="true" />
               <div className="gps-console__map-meta-stat"><b>{visiblePositionedCount}</b><span>POSITIONED</span></div>
