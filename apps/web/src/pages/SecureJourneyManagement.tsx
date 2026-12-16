@@ -418,23 +418,42 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
  </div>;
 }
 
-function IntakeMapPicker({onPick,selectedPoint,focusPoint}:{onPick:(point:{lat:number;lng:number})=>void;selectedPoint?:Point|null;focusPoint?:Point|null}){
+function IntakeMapPicker({onPick,selectedPoint,focusPoint,locations,activeLabel='Selected point'}:{
+ onPick:(point:{lat:number;lng:number})=>void;
+ selectedPoint?:Point|null;
+ focusPoint?:Point|null;
+ locations?:{origin?:Point|null;destination?:Point|null};
+ activeLabel?:string;
+}){
  const containerRef=useRef<HTMLDivElement>(null);
  const mapRef=useRef<maplibregl.Map|null>(null);
  const pickedMarkerRef=useRef<maplibregl.Marker|null>(null);
+ const originMarkerRef=useRef<maplibregl.Marker|null>(null);
+ const destinationMarkerRef=useRef<maplibregl.Marker|null>(null);
  const onPickRef=useRef(onPick);
+ const locationsRef=useRef(locations);
  useEffect(()=>{onPickRef.current=onPick},[onPick]);
+ locationsRef.current=locations;
  useEffect(()=>{
   const container=containerRef.current;
   if(!container||mapRef.current)return;
-  const map=new maplibregl.Map({container,style:STREET_STYLE,center:[37.5,-1.3],zoom:4.7,attributionControl:false,maxPitch:35});
+  const origin=locationsRef.current?.origin;
+  const destination=locationsRef.current?.destination;
+  const centre=origin&&destination
+   ?[(origin.lng+destination.lng)/2,(origin.lat+destination.lat)/2] as [number,number]
+   :origin?[origin.lng,origin.lat] as [number,number]
+   :destination?[destination.lng,destination.lat] as [number,number]
+   :[37.5,-1.3] as [number,number];
+  const map=new maplibregl.Map({container,style:STREET_STYLE,center:centre,zoom:origin&&destination?5.2:origin||destination?9:4.7,attributionControl:false,maxPitch:35});
   bindDenseMapLabels(map);
   map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:true}),'top-right');
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');
   map.on('click',(event)=>{
    const point={lat:Number(event.lngLat.lat.toFixed(6)),lng:Number(event.lngLat.lng.toFixed(6))};
-   if(pickedMarkerRef.current)pickedMarkerRef.current.setLngLat([point.lng,point.lat]);
-   else pickedMarkerRef.current=new maplibregl.Marker({color:'#6ee7a0'}).setLngLat([point.lng,point.lat]).addTo(map);
+   if(!locationsRef.current){
+    if(pickedMarkerRef.current)pickedMarkerRef.current.setLngLat([point.lng,point.lat]);
+    else pickedMarkerRef.current=new maplibregl.Marker({color:'#6ee7a0'}).setLngLat([point.lng,point.lat]).addTo(map);
+   }
    onPickRef.current(point);
   });
   mapRef.current=map;
@@ -443,27 +462,62 @@ function IntakeMapPicker({onPick,selectedPoint,focusPoint}:{onPick:(point:{lat:n
   return ()=>{
    resizeObserver.disconnect();
    pickedMarkerRef.current?.remove();
+   originMarkerRef.current?.remove();
+   destinationMarkerRef.current?.remove();
    pickedMarkerRef.current=null;
+   originMarkerRef.current=null;
+   destinationMarkerRef.current=null;
    map.remove();
    mapRef.current=null;
   };
  },[]);
  useEffect(()=>{
-   const map=mapRef.current;
-   if(!map)return;
-   if(!selectedPoint){pickedMarkerRef.current?.remove();pickedMarkerRef.current=null;return;}
-   const coordinate:[number,number]=[selectedPoint.lng,selectedPoint.lat];
-   if(pickedMarkerRef.current)pickedMarkerRef.current.setLngLat(coordinate);
-   else pickedMarkerRef.current=new maplibregl.Marker({color:'#6ee7a0'}).setLngLat(coordinate).addTo(map);
-  },[selectedPoint?.lat,selectedPoint?.lng]);
-  useEffect(()=>{
-   if(!mapRef.current||!focusPoint)return;
-   mapRef.current.flyTo({center:[focusPoint.lng,focusPoint.lat],zoom:14,duration:550});
-  },[focusPoint?.lat,focusPoint?.lng]);
- return <div data-testid="sjm-intake-map-picker" data-focus-lat={focusPoint?.lat??''} data-focus-lng={focusPoint?.lng??''} className="overflow-hidden rounded-md border border-emerald-300/15 bg-[#07111d]">
-  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-black/20 px-3 py-2.5"><div><p className="font-mono text-[11px] font-semibold  tracking-[.16em] text-emerald-200">Refine selected location</p><p className="mt-1 text-[11px] text-slate-500">Choose a suggested airport or place first, then click to fine-tune its exact point.</p></div><span className="rounded-md border border-white/[0.08] px-2 py-1 font-mono text-[11px] text-slate-500">Choose on map</span></div>
-  <div ref={containerRef} className="h-[260px] w-full bg-[#07111d] sm:h-[340px]"/>
-  <div className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-5 text-slate-600">Selecting a result fills its name and coordinates. Map clicks refine coordinates without changing the selected place name.</div>
+  const map=mapRef.current;
+  if(!map)return;
+  const point=locations?.origin;
+  if(!point){originMarkerRef.current?.remove();originMarkerRef.current=null;return;}
+  if(originMarkerRef.current)originMarkerRef.current.setLngLat([point.lng,point.lat]);
+  else originMarkerRef.current=new maplibregl.Marker({color:'#63c5ff'}).setLngLat([point.lng,point.lat]).addTo(map);
+ },[locations?.origin?.lat,locations?.origin?.lng]);
+ useEffect(()=>{
+  const map=mapRef.current;
+  if(!map)return;
+  const point=locations?.destination;
+  if(!point){destinationMarkerRef.current?.remove();destinationMarkerRef.current=null;return;}
+  if(destinationMarkerRef.current)destinationMarkerRef.current.setLngLat([point.lng,point.lat]);
+  else destinationMarkerRef.current=new maplibregl.Marker({color:'#58d4a5'}).setLngLat([point.lng,point.lat]).addTo(map);
+ },[locations?.destination?.lat,locations?.destination?.lng]);
+ useEffect(()=>{
+  const map=mapRef.current;
+  const origin=locations?.origin,destination=locations?.destination;
+  if(!map)return;
+  if(origin&&destination){
+   const bounds=new maplibregl.LngLatBounds([origin.lng,origin.lat],[destination.lng,destination.lat]);
+   map.fitBounds(bounds,{padding:{top:62,bottom:62,left:62,right:62},maxZoom:8,duration:320});
+  }else if(origin||destination){
+   const point=origin||destination;
+   if(point)map.easeTo({center:[point.lng,point.lat],zoom:9,duration:320});
+  }
+ },[locations?.origin?.lat,locations?.origin?.lng,locations?.destination?.lat,locations?.destination?.lng]);
+ useEffect(()=>{
+  const map=mapRef.current;
+  if(!map||locations)return;
+  if(!selectedPoint){pickedMarkerRef.current?.remove();pickedMarkerRef.current=null;return;}
+  const coordinate:[number,number]=[selectedPoint.lng,selectedPoint.lat];
+  if(pickedMarkerRef.current)pickedMarkerRef.current.setLngLat(coordinate);
+  else pickedMarkerRef.current=new maplibregl.Marker({color:'#6ee7a0'}).setLngLat(coordinate).addTo(map);
+ },[selectedPoint?.lat,selectedPoint?.lng,locations]);
+ useEffect(()=>{
+  if(!mapRef.current||!focusPoint)return;
+  mapRef.current.flyTo({center:[focusPoint.lng,focusPoint.lat],zoom:14,duration:550});
+ },[focusPoint?.lat,focusPoint?.lng]);
+ return <div data-testid="sjm-intake-map-picker" data-focus-lat={focusPoint?.lat??''} data-focus-lng={focusPoint?.lng??''} className="sjm-route-map-shell">
+  <div className="sjm-route-map-shell__bar">
+   <div><span className="sjm-route-map-shell__eyebrow">MAP POINT CAPTURE</span><p>Active target <strong>{activeLabel}</strong></p></div>
+   <span className="sjm-route-map-shell__hint">Click map to set point</span>
+  </div>
+  <div ref={containerRef} className="sjm-route-map-canvas"/>
+  <div className="sjm-route-map-shell__foot">Map clicks capture coordinates only. They do not geocode a place name, verify property access or certify a traversable route.</div>
  </div>;
 }
 
@@ -1291,7 +1345,7 @@ return (
 
    <form onSubmit={e=>{e.preventDefault();if(intakeStep===3&&!intakeStepIssue){if(intakeMode==='edit')updateJourney.mutate();else create.mutate()}}} className="space-y-4">
     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" aria-label="Journey request steps">
-     {INTAKE_STEPS.map((step,index)=><button type="button" key={step.label} onClick={()=>{if(index<=intakeStep||(index===intakeStep+1&&!intakeStepIssue)){setIntakePickTarget(null);setIntakeStep(index as 0|1|2|3)}}} className={'relative rounded-md border p-3 text-left transition '+(intakeStep===index?'border-emerald-300/30 bg-emerald-300/[0.075]':'border-white/[0.07] bg-black/15 hover:border-white/[0.14]')}><span className={'font-mono text-[11px] '+(intakeStep===index?'text-emerald-200':'text-slate-600')}>STEP {String(index+1).padStart(2,'0')}</span><span className={'mt-1 block text-[11px] font-semibold '+(intakeStep===index?'text-white':'text-slate-300')}>{step.label}</span><span className="mt-1 hidden text-[11px] leading-4 text-slate-600 sm:block">{step.detail}</span></button>)}
+     {INTAKE_STEPS.map((step,index)=><button type="button" key={step.label} onClick={()=>{if(index<=intakeStep||(index===intakeStep+1&&!intakeStepIssue)){setIntakePickTarget(index===1?'origin':null);setIntakeStep(index as 0|1|2|3)}}} className={'relative rounded-md border p-3 text-left transition '+(intakeStep===index?'border-emerald-300/30 bg-emerald-300/[0.075]':'border-white/[0.07] bg-black/15 hover:border-white/[0.14]')}><span className={'font-mono text-[11px] '+(intakeStep===index?'text-emerald-200':'text-slate-600')}>STEP {String(index+1).padStart(2,'0')}</span><span className={'mt-1 block text-[11px] font-semibold '+(intakeStep===index?'text-white':'text-slate-300')}>{step.label}</span><span className="mt-1 hidden text-[11px] leading-4 text-slate-600 sm:block">{step.detail}</span></button>)}
     </div>
     <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-emerald-300 transition-all" style={{width:((intakeStep+1)/INTAKE_STEPS.length*100)+'%'}}/></div>
 
@@ -1321,17 +1375,95 @@ return (
      </div></div>
     </div>}
 
-    {intakeStep===1&&<div className="space-y-4">
-     <div className="rounded-md border border-white/[0.08] bg-white/[0.025] p-3"><Kicker>02 / CORRIDOR & MOVEMENT WINDOW</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Type an airport code or place name and choose a suggestion to fill its name and coordinates. Refine the pin on the map or edit coordinates manually; route assessability is checked separately.</p></div>
-     <div className="grid grid-cols-1 gap-3 rounded-md border border-white/[0.07] bg-black/15 p-3 md:grid-cols-2">
-      <div className="space-y-3"><div className="flex items-center justify-between gap-2"><Kicker>01 / ORIGIN</Kicker><Btn onClick={()=>{setIntakeFocusPoint(coordinatePoint(form.origin_lat,form.origin_lng));setIntakePickTarget('origin')}} tone="green"><MapPinned size={12}/>Pick on map</Btn></div><IntakeLocationSearch label="Origin / departure point name" ariaLabel="Origin / departure point name" value={form.origin_label} onChange={value=>setForm(prev=>({...prev,origin_label:value,...(prev.origin_label.trim()&&value!==prev.origin_label&&mapCoord(prev.origin_lat,prev.origin_lng)?{origin_lat:'',origin_lng:''}:{})}))} onSelect={location=>applyIntakeLocation('origin',location)} placeholder="Search airport code, airport, yard or place"/><Input label="Planned departure · local time"><input required type="datetime-local" className={field} value={form.planned_departure_at} onChange={e=>{setDepartureTimeChoice('');setForm({...form,planned_departure_at:e.target.value})}}/></Input>
-        {departureTimeCandidates.length>1&&<Input label="Repeated departure time · choose occurrence"><select className={field} value={departureTimeChoice} onChange={e=>setDepartureTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{departureTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(departureTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(departureTimeCandidates[departureTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}<div className="grid grid-cols-2 gap-2"><Input label="Latitude"><input aria-label="Origin latitude" required type="number" step="any" min="-90" max="90" className={field} value={form.origin_lat} onChange={e=>setForm({...form,origin_lat:e.target.value})} placeholder="-1.2864"/></Input><Input label="Longitude"><input aria-label="Origin longitude" required type="number" step="any" min="-180" max="180" className={field} value={form.origin_lng} onChange={e=>setForm({...form,origin_lng:e.target.value})} placeholder="36.8172"/></Input></div></div>
-      <div className="space-y-3"><div className="flex items-center justify-between gap-2"><Kicker>02 / DESTINATION</Kicker><Btn onClick={()=>{setIntakeFocusPoint(coordinatePoint(form.destination_lat,form.destination_lng));setIntakePickTarget('destination')}} tone="green"><MapPinned size={12}/>Pick on map</Btn></div><IntakeLocationSearch label="Destination / arrival point name" ariaLabel="Destination / arrival point name" value={form.destination_label} onChange={value=>setForm(prev=>({...prev,destination_label:value,...(prev.destination_label.trim()&&value!==prev.destination_label&&mapCoord(prev.destination_lat,prev.destination_lng)?{destination_lat:'',destination_lng:''}:{})}))} onSelect={location=>applyIntakeLocation('destination',location)} placeholder="Search airport code, airport, port or place"/><Input label="Planned arrival · local time"><input required type="datetime-local" className={field} value={form.planned_arrival_at} onChange={e=>{setArrivalTimeChoice('');setForm({...form,planned_arrival_at:e.target.value})}}/></Input>
-        {arrivalTimeCandidates.length>1&&<Input label="Repeated arrival time · choose occurrence"><select className={field} value={arrivalTimeChoice} onChange={e=>setArrivalTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{arrivalTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(arrivalTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(arrivalTimeCandidates[arrivalTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}<div className="grid grid-cols-2 gap-2"><Input label="Latitude"><input aria-label="Destination latitude" required type="number" step="any" min="-90" max="90" className={field} value={form.destination_lat} onChange={e=>setForm({...form,destination_lat:e.target.value})} placeholder="-4.0435"/></Input><Input label="Longitude"><input aria-label="Destination longitude" required type="number" step="any" min="-180" max="180" className={field} value={form.destination_lng} onChange={e=>setForm({...form,destination_lng:e.target.value})} placeholder="39.6682"/></Input></div></div>
+    {intakeStep===1&&<div className="sjm-route-editor space-y-4">
+     <header className="sjm-route-editor__header">
+      <div className="sjm-route-editor__step">02</div>
+      <div className="min-w-0 flex-1">
+       <Kicker>ROUTE DESIGN / MOVEMENT WINDOW</Kicker>
+       <h3>Define the movement corridor</h3>
+       <p>Choose place suggestions for each endpoint, then refine their exact positions on the map. The route itself is assessed separately.</p>
+      </div>
+      <div className="sjm-route-editor__timezone"><span>LOCAL TIME ZONE</span><strong>{form.timezone}</strong></div>
+     </header>
+
+     <div className="sjm-route-editor__layout">
+      <section className="sjm-route-editor__map-panel">
+       <div className="sjm-route-editor__panel-heading">
+        <div><Kicker>01 / SPATIAL WORKSPACE</Kicker><h4>Corridor locations</h4></div>
+        <span className="sjm-route-editor__map-state">Coordinate capture · not route validation</span>
+       </div>
+       <IntakeMapPicker
+        key="sjm-route-corridor-map"
+        selectedPoint={null}
+        focusPoint={intakeFocusPoint}
+        locations={{origin:coordinatePoint(form.origin_lat,form.origin_lng),destination:coordinatePoint(form.destination_lat,form.destination_lng)}}
+        activeLabel={intakePickLabel}
+        onPick={applyIntakeMapPoint}
+       />
+       <div className="sjm-route-editor__legend">
+        <span><i className="sjm-route-editor__dot is-origin"/>Origin</span>
+        <span><i className="sjm-route-editor__dot is-destination"/>Destination</span>
+        <span className="sjm-route-editor__legend-note">No road line is drawn until a routing provider returns assessed geometry.</span>
+       </div>
+      </section>
+
+      <aside className="sjm-route-editor__endpoints">
+       <section className="sjm-route-editor__endpoint is-origin">
+        <div className="sjm-route-editor__endpoint-heading">
+         <div className="sjm-route-editor__endpoint-index">A</div>
+         <div className="min-w-0 flex-1"><Kicker>DEPARTURE / ORIGIN</Kicker><h4>Starting point</h4></div>
+         <Btn tone={intakePickTarget==='origin'?'green':'neutral'} onClick={()=>{setIntakePickTarget('origin');setIntakeFocusPoint(coordinatePoint(form.origin_lat,form.origin_lng))}}><MapPinned size={12}/>{intakePickTarget==='origin'?'Map target':'Set on map'}</Btn>
+        </div>
+        <IntakeLocationSearch label="Origin / departure point name" ariaLabel="Origin / departure point name" value={form.origin_label} onChange={value=>setForm(prev=>({...prev,origin_label:value,...(prev.origin_label.trim()&&value!==prev.origin_label&&mapCoord(prev.origin_lat,prev.origin_lng)?{origin_lat:'',origin_lng:''}:{})}))} onSelect={location=>applyIntakeLocation('origin',location)} placeholder="Search airport code, airport, yard or place"/>
+        <p className="sjm-route-editor__endpoint-note">{form.origin_lat&&form.origin_lng?'Position selected · '+Number(form.origin_lat).toFixed(5)+', '+Number(form.origin_lng).toFixed(5):'Choose a result or set the position on the map.'}</p>
+        <details className="sjm-route-editor__advanced">
+         <summary>Exact coordinates <span>Advanced override</span></summary>
+         <div className="grid grid-cols-2 gap-2 pt-3">
+          <Input label="Latitude"><input aria-label="Origin latitude" required type="number" step="any" min="-90" max="90" className={field} value={form.origin_lat} onChange={e=>setForm({...form,origin_lat:e.target.value})} placeholder="-1.2864"/></Input>
+          <Input label="Longitude"><input aria-label="Origin longitude" required type="number" step="any" min="-180" max="180" className={field} value={form.origin_lng} onChange={e=>setForm({...form,origin_lng:e.target.value})} placeholder="36.8172"/></Input>
+         </div>
+        </details>
+       </section>
+
+       <section className="sjm-route-editor__endpoint is-destination">
+        <div className="sjm-route-editor__endpoint-heading">
+         <div className="sjm-route-editor__endpoint-index">B</div>
+         <div className="min-w-0 flex-1"><Kicker>ARRIVAL / DESTINATION</Kicker><h4>Final point</h4></div>
+         <Btn tone={intakePickTarget==='destination'?'green':'neutral'} onClick={()=>{setIntakePickTarget('destination');setIntakeFocusPoint(coordinatePoint(form.destination_lat,form.destination_lng))}}><MapPinned size={12}/>{intakePickTarget==='destination'?'Map target':'Set on map'}</Btn>
+        </div>
+        <IntakeLocationSearch label="Destination / arrival point name" ariaLabel="Destination / arrival point name" value={form.destination_label} onChange={value=>setForm(prev=>({...prev,destination_label:value,...(prev.destination_label.trim()&&value!==prev.destination_label&&mapCoord(prev.destination_lat,prev.destination_lng)?{destination_lat:'',destination_lng:''}:{})}))} onSelect={location=>applyIntakeLocation('destination',location)} placeholder="Search airport code, airport, port or place"/>
+        <p className="sjm-route-editor__endpoint-note">{form.destination_lat&&form.destination_lng?'Position selected · '+Number(form.destination_lat).toFixed(5)+', '+Number(form.destination_lng).toFixed(5):'Choose a result or set the position on the map.'}</p>
+        <details className="sjm-route-editor__advanced">
+         <summary>Exact coordinates <span>Advanced override</span></summary>
+         <div className="grid grid-cols-2 gap-2 pt-3">
+          <Input label="Latitude"><input aria-label="Destination latitude" required type="number" step="any" min="-90" max="90" className={field} value={form.destination_lat} onChange={e=>setForm({...form,destination_lat:e.target.value})} placeholder="-4.0435"/></Input>
+          <Input label="Longitude"><input aria-label="Destination longitude" required type="number" step="any" min="-180" max="180" className={field} value={form.destination_lng} onChange={e=>setForm({...form,destination_lng:e.target.value})} placeholder="39.6682"/></Input>
+         </div>
+        </details>
+       </section>
+      </aside>
      </div>
-     {intakePickTarget&&<div className="space-y-2 rounded-md border border-emerald-300/15 bg-emerald-300/[0.02] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[11px] font-semibold text-emerald-100">Selecting: {intakePickLabel}</p><p className="mt-1 text-[11px] text-slate-500">Pan and zoom to the intended point, then click once. The selected coordinate will fill the matching fields.</p></div><Btn onClick={()=>{setIntakeFocusPoint(null);setIntakePickTarget(null)}}><Check size={12}/>Done picking</Btn></div><IntakeMapPicker key={intakePickLabel} selectedPoint={intakePickPoint} focusPoint={intakeFocusPoint} onPick={applyIntakeMapPoint}/></div>}
-     {!intakePickTarget&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-white/[0.09] p-3"><p className="text-[11px] text-slate-500">Map-assisted point capture is optional; the coordinate fields remain editable.</p><Btn onClick={()=>{setIntakeFocusPoint(coordinatePoint(form.origin_lat,form.origin_lng));setIntakePickTarget('origin')}}><MapPinned size={12}/>Open coordinate map</Btn></div>}
-    </div>}
+
+     <section className="sjm-route-editor__movement">
+      <div className="sjm-route-editor__panel-heading">
+       <div><Kicker>02 / MOVEMENT WINDOW</Kicker><h4>Planned local times</h4></div>
+       <span className="sjm-route-editor__time-zone">{form.timezone} · local clock</span>
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+       <div className="sjm-route-editor__time-field">
+        <div className="sjm-route-editor__time-label"><span>01</span> Planned departure</div>
+        <Input label="Planned departure · local time"><input required type="datetime-local" className={field} value={form.planned_departure_at} onChange={e=>{setDepartureTimeChoice('');setForm({...form,planned_departure_at:e.target.value})}}/></Input>
+        {departureTimeCandidates.length>1&&<Input label="Repeated departure time · choose occurrence"><select className={field} value={departureTimeChoice} onChange={e=>setDepartureTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{departureTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(departureTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(departureTimeCandidates[departureTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}
+       </div>
+       <div className="sjm-route-editor__time-field">
+        <div className="sjm-route-editor__time-label"><span>02</span> Planned arrival</div>
+        <Input label="Planned arrival · local time"><input required type="datetime-local" className={field} value={form.planned_arrival_at} onChange={e=>{setArrivalTimeChoice('');setForm({...form,planned_arrival_at:e.target.value})}}/></Input>
+        {arrivalTimeCandidates.length>1&&<Input label="Repeated arrival time · choose occurrence"><select className={field} value={arrivalTimeChoice} onChange={e=>setArrivalTimeChoice(e.target.value as IntakeTimeChoice)}><option value="">{arrivalTimeUnchanged?'Keep existing occurrence':'Choose first or second occurrence'}</option><option value="earlier">First occurrence · {utcOffsetLabel(arrivalTimeCandidates[0].offsetMinutes)}</option><option value="later">Second occurrence · {utcOffsetLabel(arrivalTimeCandidates[arrivalTimeCandidates.length-1].offsetMinutes)}</option></select></Input>}
+       </div>
+      </div>
+      <p className="sjm-route-editor__movement-note">Times are interpreted in the selected journey time zone. Ambiguous daylight-saving clock times require an explicit occurrence. Planned times are not proof of actual movement.</p>
+     </section>
+    </div>
 
     {intakeStep===2&&<div className="space-y-3">
      <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-orange-300/15 bg-orange-300/[0.025] p-3"><div><Kicker>ROUTE STOPS</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Add checkpoints in travel order. Route Safety assesses the itinerary using stop coordinates. These are planned stops, not live tracking.</p></div><Btn disabled={stopDrafts.length>=23} onClick={()=>setStopDrafts([...stopDrafts,{name:'',stop_type:'checkpoint',lat:'',lng:'',instructions:''}])}><Plus size={12}/>Add stop</Btn></div>
@@ -1350,7 +1482,7 @@ return (
 
     {((intakeMode==='edit'&&updateJourney.isError)||(intakeMode==='create'&&create.isError))&&<p role="alert" className="rounded-md border border-red-400/20 bg-red-500/[0.06] p-3 text-[11px] text-red-200">{errorText(intakeMode==='edit'?updateJourney.error:create.error,intakeMode==='edit'?'Journey revision failed.':'Journey creation failed.')}</p>}
     {intakeStepIssue&&<p role="status" className="rounded-md border border-amber-300/15 bg-amber-300/[0.025] px-3 py-2.5 text-[11px] leading-5 text-amber-100/90">Before continuing: {intakeStepIssue}</p>}
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-4"><Btn onClick={resetIntake}>Cancel</Btn><div className="flex flex-wrap items-center gap-2">{intakeStep>0&&<Btn onClick={()=>{setIntakePickTarget(null);setIntakeStep((intakeStep-1) as 0|1|2|3)}}><ArrowLeft size={12}/>Back</Btn>}{intakeStep<3?<Btn tone="green" disabled={Boolean(intakeStepIssue)} onClick={()=>{setIntakePickTarget(null);setIntakeStep((intakeStep+1) as 0|1|2|3)}}>Continue to {INTAKE_STEPS[(intakeStep+1) as 1|2|3].label}<ArrowRight size={12}/></Btn>:<button type="submit" disabled={create.isPending||updateJourney.isPending||Boolean(intakeStepIssue)} className="inline-flex items-center gap-2 rounded-md border border-emerald-300/30 bg-emerald-300/15 px-4 py-2.5 text-[11px] font-semibold text-emerald-100 disabled:opacity-40"><Check size={13}/>{intakeMode==='edit'?(updateJourney.isPending?'Saving revision…':'Save revision & restart assessment'):create.isPending?'Saving request…':'Create journey request'}</button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-4"><Btn onClick={resetIntake}>Cancel</Btn><div className="flex flex-wrap items-center gap-2">{intakeStep>0&&<Btn onClick={()=>{setIntakePickTarget(intakeStep===2?'origin':null);setIntakeStep((intakeStep-1) as 0|1|2|3)}}><ArrowLeft size={12}/>Back</Btn>}{intakeStep<3?<Btn tone="green" disabled={Boolean(intakeStepIssue)} onClick={()=>{setIntakePickTarget(intakeStep===0?'origin':null);setIntakeStep((intakeStep+1) as 0|1|2|3)}}>Continue to {INTAKE_STEPS[(intakeStep+1) as 1|2|3].label}<ArrowRight size={12}/></Btn>:<button type="submit" disabled={create.isPending||updateJourney.isPending||Boolean(intakeStepIssue)} className="inline-flex items-center gap-2 rounded-md border border-emerald-300/30 bg-emerald-300/15 px-4 py-2.5 text-[11px] font-semibold text-emerald-100 disabled:opacity-40"><Check size={13}/>{intakeMode==='edit'?(updateJourney.isPending?'Saving revision…':'Save revision & restart assessment'):create.isPending?'Saving request…':'Create journey request'}</button>}</div></div>
    </form>
 
   </Panel></div></div>}
