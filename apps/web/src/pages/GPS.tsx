@@ -234,11 +234,6 @@ export default function GPS() {
     return buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)
   }, [syncListToMap, mapVisibleIdSet, mapViewport, filteredVehicles])
 
-  const positionedCount = useMemo(
-    () => allVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
-    [allVehicles],
-  )
-  const noFixCount = allVehicles.length - positionedCount
   const visiblePositionedCount = useMemo(
     () => filteredVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
     [filteredVehicles],
