@@ -2487,6 +2487,12 @@ test.describe('SJM command-centre responsive smoke', () => {
     await page.getByLabel('Meet-and-greet / team instructions').fill('Meet at Terminal 4 arrivals; verify the booking reference before handover.');
     await page.getByRole('button', { name: /Continue to Route/ }).click();
 
+    const routeCanvas = page.getByTestId('sjm-intake-map-picker');
+    await expect(routeCanvas).toBeVisible();
+    await expect(page.getByText('Coordinate capture · not route validation')).toBeVisible();
+    await expect(page.getByText('Exact coordinates', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Click map to set point/)).toBeVisible();
+
     const origin = page.getByRole('combobox', { name: 'Origin / departure point name' });
     await origin.fill('JFK');
     const jfkOption = page.getByRole('option', { name: /John F\. Kennedy International Airport/ });
