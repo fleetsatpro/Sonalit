@@ -404,7 +404,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
   <label htmlFor={inputId} className="mb-1.5 block text-xs font-medium text-slate-300">{label}</label>
   <div className="relative">
   <input id={inputId} maxLength={180} aria-label={ariaLabel} role="combobox" aria-autocomplete="list" aria-expanded={listVisible} aria-controls={listId} aria-activedescendant={listVisible&&results.length?listId+'-option-'+activeIndex:undefined} autoComplete="off" className={field} value={value} onFocus={()=>setOpen(true)} onBlur={()=>setOpen(false)} onKeyDown={onKeyDown} onChange={event=>{setSelectedSource(null);setSearchActive(true);onChange(event.target.value);setOpen(true);}} placeholder={placeholder}/>
-  {selectedSource==='photon'&&<p className="mt-1 text-[10px] text-slate-500">Place reference: © OpenStreetMap contributors · Photon geocoder.</p>}
+  {selectedSource==='photon'&&<p className="mt-1 text-[10px] text-slate-500">Place reference: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline decoration-slate-500 underline-offset-2 hover:text-slate-300">© OpenStreetMap contributors</a> · Photon geocoder (ODbL).</p>}
   {listVisible&&<div id={listId} role="listbox" aria-label={ariaLabel+' suggestions'} className="absolute left-0 right-0 z-[120] mt-1 max-h-72 overflow-y-auto rounded-lg border border-sky-300/20 bg-[#0b1420] p-1.5 shadow-2xl shadow-black/60">
    {lookup.isFetching&&<p role="status" className="px-3 py-2 text-[11px] text-sky-200/80">Searching airports and places…</p>}
    {!lookup.isFetching&&lookup.isError&&<p role="status" className="px-3 py-2 text-[11px] leading-5 text-amber-200">Location search is unavailable. You can still choose on the map or enter coordinates manually.</p>}
@@ -415,7 +415,7 @@ function IntakeLocationSearch({value,onChange,onSelect,ariaLabel,label,placehold
     <span className="mt-1 text-[10px] text-slate-500">Select</span>
    </button>)}
    {lookup.data?.data.airport_reference_status==='PENDING'&&<p role="status" className="px-3 py-2 text-[10px] text-slate-500">Loading airport reference matches…</p>}
-   {lookup.data?.data.places_provider==='photon'&&<p className="border-t border-white/[0.06] px-3 py-2 text-[10px] text-slate-500">© OpenStreetMap contributors · Search by Photon</p>}
+   {lookup.data?.data.places_provider==='photon'&&<p className="border-t border-white/[0.06] px-3 py-2 text-[10px] text-slate-500"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline decoration-slate-500 underline-offset-2 hover:text-slate-300">© OpenStreetMap contributors</a> · Search by Photon (ODbL).</p>}
   </div>}
   </div>
  </div>;
