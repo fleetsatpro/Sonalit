@@ -5,6 +5,7 @@ const page = readFileSync(new URL('./GPS.tsx', import.meta.url), 'utf8');
 const status = readFileSync(new URL('../features/live-fleet/components/StatusStrip.tsx', import.meta.url), 'utf8');
 const register = readFileSync(new URL('../features/live-fleet/components/VehiclePanel.tsx', import.meta.url), 'utf8');
 const map = readFileSync(new URL('../features/live-fleet/components/FleetMap.tsx', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.css', import.meta.url), 'utf8');
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -112,4 +113,9 @@ describe('GPS operations workspace contract', () => {
     expect(register).toContain('onStatusFilter:');
     expect(register).toContain('<StatusStrip counts={counts} active={activeStatus} onFilter={onStatusFilter} />');
   });
-});
+
+  
+  it('gives each narrow-screen masthead action a distinct grid column', () => {
+    expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto auto auto auto');
+    expect(styles).toContain('.gps-console__mobile-switch{grid-column:5;grid-row:1;margin:0}');
+  });});
