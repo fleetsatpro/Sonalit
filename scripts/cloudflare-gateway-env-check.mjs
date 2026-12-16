@@ -13,7 +13,7 @@ const pulseWorkbook = read("../backend/src/services/email/clientPulseWorkbook.se
 const pulseTemplate = read("../backend/src/services/email/clientPulseWorkbookTemplate.js");
 
 assert.match(worker, /SONALIT_AI_GATEWAY_URL: env\.SONALIT_AI_GATEWAY_URL/);
-assert.match(worker, /WORKER_BUILD_ID = "sonalit-sjm-main-20261214-r2"/);
+assert.match(worker, /WORKER_BUILD_ID = "sonalit-sjm-photon-20261216-r1"/);
 assert.match(worker, /x-sonalit-worker-build/);
 assert.match(worker, /SONALIT_AI_GATEWAY_TOKEN: env\.SONALIT_AI_GATEWAY_TOKEN \|\| ""/);
 assert.match(worker, /SONALIT_RUNTIME_PLATFORM: "cloudflare"/);
