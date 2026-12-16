@@ -54,7 +54,12 @@ type IncidentCommandEvent = {
   destination_reference?:string|null;occurred_at:string;note:string;created_at:string;
 };
 type Incident = {id:string;incident_ref:string;incident_type:string;severity:string;status:string;title:string;occurred_at:string;location_label?:string|null;updates:IncidentUpdate[];command_events?:IncidentCommandEvent[]};
-type DailyReportActivity = {event_time:string;location:string;details:string;remarks:string;party_size?:number|null;party_reference?:string|null};
+type DailyReportActivity = {
+  event_time:string;end_time?:string|null;location:string;details:string;remarks:string;
+  party_size?:number|null;party_reference?:string|null;
+  source_type?:'OPERATOR_ENTERED'|'PROGRAMME_EXECUTION';programme_item_id?:string|null;source_event_id?:string|null;
+  actual_start_at?:string|null;actual_end_at?:string|null;
+};
 type DailyReportRevision = {id:string;report_date:string;revision:number;day_number:number;report_reference:string;activity_log:DailyReportActivity[];task_update:string;issues?:string|null;future_intentions:string;threat_posture?:string|null;status:string;created_at:string;approved_at?:string|null};
 type DossierResponse = {
   latest?:{id:string;revision:number;status:string;dossier:Dossier;created_at:string;approved_at?:string|null}|null;
@@ -181,6 +186,8 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
   });
   const [dailyReportDate,setDailyReportDate]=useState(()=>localDateTimeInputInTimezone(new Date().toISOString(),timezone).slice(0,10));
   const [dailyReportDraft,setDailyReportDraft]=useState<{day_number:string;task_update:string;issues:string;future_intentions:string;threat_posture:string;activity_log:DailyReportActivity[]}>({day_number:'1',task_update:'',issues:'',future_intentions:'',threat_posture:'',activity_log:[]});
+  const [importingProgramme,setImportingProgramme]=useState(false);
+  const [programmeImportMessage,setProgrammeImportMessage]=useState('');
   const dataQ=useQuery<{data:DossierResponse}>({queryKey:['sjm-mission-dossier',journeyId],queryFn:async()=>(await api.get(base)).data,enabled:Boolean(journeyId),staleTime:10000});
   const record=dataQ.data?.data;
   useEffect(()=>{
@@ -230,6 +237,38 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
     },
     onSuccess:async()=>{setIncidentDraft({...incidentDraft,title:'',narrative:'',current_situation:'',actions_recorded:'',assistance_required:''});await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});},
   });
+  const importCompletedProgrammeActivities=async()=>{
+    setImportingProgramme(true);setProgrammeImportMessage('');
+    try{
+      const response=await api.get('/sjm/journeys/'+journeyId+'/travel-workspace');
+      const workspace=response.data?.data;
+      const activities=(workspace?.days||[]).flatMap((day:any)=>day.items||[]);
+      const parts=(value:string)=>new Intl.DateTimeFormat('en-GB',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)).reduce((acc:any,p)=>{if(p.type!=='literal')acc[p.type]=p.value;return acc;},{});
+      const localDay=(value:string)=>{const p=parts(value);return p.year+'-'+p.month+'-'+p.day;};
+      const localTime=(value:string)=>{const p=parts(value);return p.hour+':'+p.minute;};
+      const existing=new Set(dailyReportDraft.activity_log.map(item=>item.programme_item_id).filter(Boolean) as string[]);
+      const eligible=activities.filter((item:any)=>String(item.execution_status||'').toUpperCase()==='COMPLETED'&&item.actual_start_at&&item.actual_end_at&&item.completion_event_id&&item.location_label&&localDay(item.actual_start_at)===dailyReportDate&&localDay(item.actual_end_at)===dailyReportDate&&!existing.has(item.id));
+      const imported:DailyReportActivity[]=eligible.map((item:any)=>({
+        event_time:localTime(item.actual_start_at),end_time:localTime(item.actual_end_at),
+        location:String(item.location_label).trim(),
+        details:[item.title,item.description].filter(Boolean).join(' — '),
+        remarks:item.execution_note||'Imported from the programme execution ledger. Operator-recorded; not GPS proof.',
+        party_size:Array.isArray(item.assigned_travellers)&&item.assigned_travellers.length?item.assigned_travellers.length:null,
+        party_reference:Array.isArray(item.assigned_travellers)&&item.assigned_travellers.length
+          ?item.assigned_travellers.map((person:any)=>person.reference).filter(Boolean).join(', '):'',
+        source_type:'PROGRAMME_EXECUTION',programme_item_id:item.id,source_event_id:item.completion_event_id||null,
+        actual_start_at:item.actual_start_at,actual_end_at:item.actual_end_at,
+      })).filter(item=>item.details.trim().length>=5);
+      if(!imported.length){
+        setProgrammeImportMessage('No new eligible completed programme activities for '+dailyReportDate+'. A source activity must have a recorded venue and actual start/end times on this mission-local date.');
+      }else{
+        setDailyReportDraft(previous=>({...previous,activity_log:[...previous.activity_log,...imported].sort((a,b)=>a.event_time.localeCompare(b.event_time))}));
+        setProgrammeImportMessage(imported.length+' completed programme activity '+(imported.length===1?'was':'were')+' imported with source links. Review the remarks before saving the DTR.');
+      }
+    }catch(error){
+      setProgrammeImportMessage(error instanceof Error?error.message:'Unable to load completed programme activities.');
+    }finally{setImportingProgramme(false);}
+  };
   const saveDailyReport=useMutation({
     mutationFn:async()=>(await api.post(base+'/daily-reports',{...dailyReportDraft,report_date:dailyReportDate,day_number:Number(dailyReportDraft.day_number)})).data,
     onSuccess:async()=>{await qc.invalidateQueries({queryKey:['sjm-mission-dossier',journeyId]});await qc.invalidateQueries({queryKey:['sjm-journey-detail']});},
@@ -529,17 +568,23 @@ export default function SjmMissionDossier({journeyId,timezone,plannedDepartureAt
         <Field label="Current revision"><input className={inputClass} value={activeDailyReport?'R'+activeDailyReport.revision+' · '+activeDailyReport.status:'No report submitted for this date'} readOnly/></Field>
         <div className="sjm-dossier-activity-log">
           <div className="sjm-dossier-repeat__head"><strong>Diary of actual events</strong><span>{dailyReportDraft.activity_log.length} entries · mission local time</span></div>
-          <p className="sjm-dossier-note">Record confirmed activity in chronological order. Each entry needs a local time, location and factual detail. Add the party size and a neutral group/principal reference for each movement where known. Do not copy planned activity here unless it actually occurred.</p>
-          {dailyReportDraft.activity_log.map((entry,index)=><div className="sjm-dossier-activity-row" key={index}>
-            <Field label="Time"><input type="time" className={inputClass} value={entry.event_time} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,event_time:e.target.value}:item)}))} disabled={!canOperate||readOnly}/></Field>
-            <Field label="Location"><input className={inputClass} value={entry.location} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,location:e.target.value}:item)}))} placeholder="Venue / movement reference" disabled={!canOperate||readOnly}/></Field>
-            <Field label="Party size"><input type="number" min={0} max={999} step={1} className={inputClass} value={entry.party_size==null?'':String(entry.party_size)} onChange={e=>{const raw=e.target.value;const party_size=raw===''?null:Number(raw);setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,party_size}:item)}));}} disabled={!canOperate||readOnly}/></Field>
-            <Field label="Party / principal reference"><input className={inputClass} maxLength={120} value={entry.party_reference||''} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,party_reference:e.target.value}:item)}))} placeholder="Client group or traveller reference" disabled={!canOperate||readOnly}/></Field>
-            <Field label="Activity details" wide><textarea className={inputClass} rows={2} value={entry.details} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,details:e.target.value}:item)}))} disabled={!canOperate||readOnly}/></Field>
+          <p className="sjm-dossier-note">Record confirmed activity in chronological order. Or import a completed programme event below; the source link and actual timestamps are verified against the programme execution ledger. Imported entries remain operator-reported and are not GPS proof.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="sjm-dossier-add" onClick={importCompletedProgrammeActivities} disabled={!canOperate||readOnly||importingProgramme||!/^\d{4}-\d{2}-\d{2}$/.test(dailyReportDate)}><RefreshCw size={14} className={importingProgramme?'animate-spin':''}/>{importingProgramme?'Loading completed events…':'Import completed programme activities'}</button>
+            {programmeImportMessage&&<span className="text-[11px] text-slate-400" role="status">{programmeImportMessage}</span>}
+          </div>
+          {dailyReportDraft.activity_log.map((entry,index)=><div className="sjm-dossier-activity-row" key={entry.programme_item_id||index}>
+            {entry.source_type==='PROGRAMME_EXECUTION'&&<div className="col-span-full rounded border border-emerald-300/15 bg-emerald-300/[0.04] px-3 py-2 text-[10px] text-emerald-100/80">Linked to completed programme execution · {entry.actual_start_at?formatMissionDateTime(entry.actual_start_at,timezone):'Source time unavailable'} – {entry.actual_end_at?formatMissionDateTime(entry.actual_end_at,timezone):'Source time unavailable'} · operator-recorded, not GPS-verified</div>}
+            <Field label="Start time"><input type="time" className={inputClass} value={entry.event_time} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,event_time:e.target.value}:item)}))} disabled={!canOperate||readOnly||entry.source_type==='PROGRAMME_EXECUTION'}/></Field>
+            <Field label="End time"><input type="time" className={inputClass} value={entry.end_time||''} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,end_time:e.target.value||null}:item)}))} disabled={!canOperate||readOnly||entry.source_type==='PROGRAMME_EXECUTION'}/></Field>
+            <Field label="Location"><input className={inputClass} value={entry.location} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,location:e.target.value}:item)}))} placeholder="Venue / movement reference" disabled={!canOperate||readOnly||entry.source_type==='PROGRAMME_EXECUTION'}/></Field>
+            <Field label="Party size"><input type="number" min={0} max={999} step={1} className={inputClass} value={entry.party_size==null?'':String(entry.party_size)} onChange={e=>{const raw=e.target.value;const party_size=raw===''?null:Number(raw);setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,party_size}:item)}));}} disabled={!canOperate||readOnly||entry.source_type==='PROGRAMME_EXECUTION'}/></Field>
+            <Field label="Party / principal reference"><input className={inputClass} maxLength={120} value={entry.party_reference||''} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,party_reference:e.target.value}:item)}))} placeholder="Client group or traveller reference" disabled={!canOperate||readOnly||entry.source_type==='PROGRAMME_EXECUTION'}/></Field>
+            <Field label="Activity details" wide><textarea className={inputClass} rows={2} value={entry.details} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,details:e.target.value}:item)}))} disabled={!canOperate||readOnly||entry.source_type==='PROGRAMME_EXECUTION'}/></Field>
             <Field label="Remarks" wide><textarea className={inputClass} rows={2} value={entry.remarks} onChange={e=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.map((item,i)=>i===index?{...item,remarks:e.target.value}:item)}))} disabled={!canOperate||readOnly}/></Field>
             <button type="button" className="sjm-dossier-remove-event" onClick={()=>setDailyReportDraft(prev=>({...prev,activity_log:prev.activity_log.filter((_,i)=>i!==index)}))} disabled={!canOperate||readOnly}>Remove diary entry</button>
           </div>)}
-          <button type="button" className="sjm-dossier-add" onClick={()=>setDailyReportDraft(prev=>({...prev,activity_log:[...prev.activity_log,{event_time:'',location:'',details:'',remarks:'',party_size:null,party_reference:''}]}))} disabled={!canOperate||readOnly||dailyReportDraft.activity_log.length>=60}><Plus size={14}/> Add actual event</button>
+          <button type="button" className="sjm-dossier-add" onClick={()=>setDailyReportDraft(prev=>({...prev,activity_log:[...prev.activity_log,{event_time:'',end_time:'',location:'',details:'',remarks:'',party_size:null,party_reference:'',source_type:'OPERATOR_ENTERED'}]}))} disabled={!canOperate||readOnly||dailyReportDraft.activity_log.length>=60}><Plus size={14}/> Add manual actual event</button>
         </div>
         <Field label="Task update / actual activities" wide><textarea className={inputClass} rows={5} value={dailyReportDraft.task_update} onChange={e=>setDailyReportDraft(p=>({...p,task_update:e.target.value}))} placeholder="Record verified activity in chronological sequence, with time and location where known. Distinguish confirmed execution from planned activity." disabled={!canOperate||readOnly}/></Field>
         <Field label="Issues / delays / exceptions" wide><textarea className={inputClass} rows={3} value={dailyReportDraft.issues} onChange={e=>setDailyReportDraft(p=>({...p,issues:e.target.value}))} placeholder="Record issues and their operational impact. Use the incident ledger for formal incident records." disabled={!canOperate||readOnly}/></Field>
