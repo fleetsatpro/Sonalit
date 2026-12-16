@@ -5,19 +5,16 @@
  * ("Nairobi CBD", "Mombasa Rd depot") into candidate coordinates, so an
  * operator can plan a 4D corridor without hand-entering lat/lng.
  *
- * Dual provider, the same shape as the route planner: Mapbox Geocoding first
- * when a token is configured (better ranking, proximity bias), then Nominatim
- * (OpenStreetMap) as the always-on fallback. Nominatim needs no key, so a
- * deployment with no Mapbox token still geocodes instead of silently returning
- * nothing — which previously left the planner insisting "check the backend
- * Mapbox token" on every search, and made auto-planning impossible to use out
- * of the box.
+ * Mapbox remains available for non-persistent legacy lookups. SJM explicitly
+ * selects Photon (OpenStreetMap) because its selected place coordinates are
+ * persisted in journey records and must not come from a temporary Mapbox result.
+ * Photon supports search-as-you-type; its public demo is intended for occasional
+ * lookups only, so results are cached in-process and the endpoint is configurable
+ * for a self-hosted deployment. Nominatim is retained only for non-autocomplete
+ * callers because its public usage policy forbids autocomplete.
  *
- * Nominatim's usage policy requires an identifying User-Agent and tolerates
- * only light traffic; it is a fallback for occasional corridor planning, not a
- * bulk geocoder. Best-effort throughout: a bad query or an unreachable API
- * returns an empty result rather than throwing. The network call is injectable
- * for tests.
+ * All network calls are injectable for tests. Provider failures degrade to an
+ * explicit unavailable/empty result rather than throwing into route intake.
  */
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -41,6 +38,81 @@ async function fromMapbox(q, limit, opts, fetchImpl) {
   return feats
     .filter(f => Array.isArray(f.center) && f.center.length === 2 && f.center.every(value => value != null && value !== '' && Number.isFinite(Number(value))))
     .map(f => ({ name: f.place_name || f.text || q, lat: Number(f.center[1]), lng: Number(f.center[0]) }));
+}
+
+
+const PHOTON_DEFAULT_URL = 'https://photon.komoot.io/api/';
+const PHOTON_CACHE_TTL_MS = 5 * 60 * 1000;
+const PHOTON_CACHE_MAX_ENTRIES = 500;
+const photonCache = new Map();
+
+function photonFeatureName(properties, query) {
+  const parts = [
+    properties.name,
+    properties.housenumber && properties.street
+      ? `${properties.housenumber} ${properties.street}`
+      : properties.street,
+    properties.city || properties.locality || properties.district || properties.county,
+    properties.state,
+    properties.postcode,
+    properties.country,
+  ].map(value => typeof value === 'string' ? value.trim() : '').filter(Boolean);
+  return [...new Set(parts)].join(', ') || query;
+}
+
+async function fromPhoton(q, limit, opts, fetchImpl) {
+  const baseUrl = String(opts.photonUrl || process.env.SJM_PHOTON_GEOCODER_URL || process.env.PHOTON_GEOCODER_URL || PHOTON_DEFAULT_URL);
+  const url = new URL(baseUrl);
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) {
+    throw new Error('Photon geocoder URL must be a credential-free HTTPS URL.');
+  }
+
+  const params = url.searchParams;
+  params.set('q', q);
+  params.set('limit', String(limit));
+  if (opts.proximity && Number.isFinite(opts.proximity.lat) && Number.isFinite(opts.proximity.lng)) {
+    params.set('lat', String(opts.proximity.lat));
+    params.set('lon', String(opts.proximity.lng));
+  }
+
+  const cacheKey = `${url.origin}${url.pathname}?${params.toString()}`;
+  const now = Date.now();
+  const cached = opts.disableCache ? null : photonCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    photonCache.delete(cacheKey);
+    photonCache.set(cacheKey, cached);
+    return cached.results.map(item => ({ ...item }));
+  }
+  if (cached) photonCache.delete(cacheKey);
+
+  const resp = await fetchImpl(url.toString(), {
+    headers: { 'User-Agent': 'Sonalit-SJM/2.1 (https://sonalit.com; location suggestions)' },
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  });
+  if (!resp.ok) throw new Error('Photon geocoding failed with HTTP ' + resp.status + '.');
+  const json = await resp.json();
+  const features = Array.isArray(json.features) ? json.features : [];
+  const results = features.map(feature => {
+    const coordinates = feature && feature.geometry && feature.geometry.coordinates;
+    const properties = feature && feature.properties && typeof feature.properties === 'object'
+      ? feature.properties : {};
+    if (!Array.isArray(coordinates) || coordinates.length < 2 ||
+        coordinates[0] == null || coordinates[1] == null ||
+        !Number.isFinite(Number(coordinates[0])) || !Number.isFinite(Number(coordinates[1]))) return null;
+    return {
+      name: photonFeatureName(properties, q),
+      lat: Number(coordinates[1]),
+      lng: Number(coordinates[0]),
+    };
+  }).filter(Boolean);
+
+  if (!opts.disableCache) {
+    photonCache.set(cacheKey, { results, expiresAt: now + PHOTON_CACHE_TTL_MS });
+    while (photonCache.size > PHOTON_CACHE_MAX_ENTRIES) {
+      photonCache.delete(photonCache.keys().next().value);
+    }
+  }
+  return results;
 }
 
 async function fromNominatim(q, limit, opts, fetchImpl) {
@@ -67,7 +139,7 @@ async function fromNominatim(q, limit, opts, fetchImpl) {
 /**
  * Resolve a place name to candidate coordinates.
  * @param {string} query
- * @param {{mapboxToken?:string, limit?:number, proximity?:{lat:number,lng:number}, timeoutMs?:number, fetchImpl?:Function}} opts
+ * @param {{provider?:'photon'|'mapbox'|'nominatim', photonUrl?:string, mapboxToken?:string, limit?:number, proximity?:{lat:number,lng:number}, timeoutMs?:number, fetchImpl?:Function, disableCache?:boolean}} opts
  * @returns {Promise<{results:Array<{name:string,lat:number,lng:number}>, provider:string|null, status:'AVAILABLE'|'NO_MATCHES'|'NOT_CONFIGURED'|'UNAVAILABLE'|'EMPTY_QUERY'}>}
  */
 async function geocode(query, opts = {}) {
@@ -78,10 +150,16 @@ async function geocode(query, opts = {}) {
 
   const limit = clampLimit(opts.limit);
   const providers = [];
-  if (opts.mapboxToken) providers.push({ name: 'mapbox', run: fromMapbox });
-  // Public Nominatim does not support autocomplete. Callers serving type-ahead
-  // queries must explicitly disable the one-off geocoding fallback.
-  if (opts.allowNominatimFallback !== false) providers.push({ name: 'nominatim', run: fromNominatim });
+  if (opts.provider === 'photon') {
+    providers.push({ name: 'photon', run: fromPhoton });
+  } else if (opts.provider === 'nominatim') {
+    providers.push({ name: 'nominatim', run: fromNominatim });
+  } else {
+    if (opts.mapboxToken) providers.push({ name: 'mapbox', run: fromMapbox });
+    // Public Nominatim does not support autocomplete. Callers serving type-ahead
+    // queries must explicitly disable the one-off geocoding fallback.
+    if (opts.allowNominatimFallback !== false) providers.push({ name: 'nominatim', run: fromNominatim });
+  }
   if (!providers.length) return { results: [], provider: null, status: 'NOT_CONFIGURED' };
 
   let providerResponded = false;
