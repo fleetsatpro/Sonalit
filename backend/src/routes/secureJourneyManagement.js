@@ -370,7 +370,14 @@ function toCsv(report) {
     for(const day of programmeDays) {
       const items=day.items||[];
       rows.push(['programme_day',day.journey_date||'',day.day_title||'Daily movement programme',items.length?'HAS_ACTIVITIES':'NO_ACTIVITIES',{timezone:day.timezone||report.timezone||null,activity_count:items.length}]);
-      for(const item of items)rows.push(['daily_programme_activity',item.planned_start_at||'',item.title||'',item.execution_status||'planned',{programme_date:day.journey_date,timezone:day.timezone,day_title:day.day_title,sequence:item.sequence,item_type:item.item_type,location:item.location_label||null,traveller_reference:item.traveller_reference||null,responsible_role:item.responsible_role||null,planned_end_at:item.planned_end_at,actual_start_at:item.actual_start_at,actual_end_at:item.actual_end_at}]);
+      for(const item of items)rows.push(['daily_programme_activity',item.planned_start_at||'',item.title||'',item.execution_status||'planned',{
+        programme_date:day.journey_date,timezone:day.timezone,day_title:day.day_title,sequence:item.sequence,item_type:item.item_type,
+        location:item.location_label||null,host:item.host_name||null,host_organisation:item.host_organisation||null,expected_outcome:item.expected_outcome||null,
+        traveller_party:(item.assigned_travellers||[]).map(person=>enabled.has('traveller_dossier')?(person.display_name||person.reference):(person.reference||person.type)).filter(Boolean),
+        crew:(item.assigned_staff||[]).map(person=>({name:person.user_name,role:person.duty_role})),
+        resources:(item.assigned_assets||[]).map(asset=>asset.asset_type==='vehicle'?{type:'vehicle',registration:asset.registration,make:asset.make,model:asset.model}:{type:'guardian_tracking_device',assigned:true}),
+        accountable_role:item.responsible_role||null,planned_end_at:item.planned_end_at,actual_start_at:item.actual_start_at,actual_end_at:item.actual_end_at,
+      }]);
     }
   }
   if(enabled.has('travel_readiness'))rows.push(['travel_readiness',report.generated_at||'','Departure dossier',report.travel_readiness?.ready?'READY':'ACTION_REQUIRED',{blockers:report.travel_readiness?.blockers||[],warnings:report.travel_readiness?.warnings||[],counts:report.travel_readiness?.counts||{}}]);
@@ -387,7 +394,10 @@ function toCsv(report) {
       (entry.event_time||'Time not recorded')+' · '+(entry.location||'Location not recorded'),
       'APPROVED',
       {details:entry.details,remarks:entry.remarks||null,party_size:entry.party_size??null,
-       party_reference:entry.party_reference||null,timezone:report.timezone||null,classification:'INTERNAL_OPERATIONS'},
+       party_reference:entry.party_reference||null,end_time:entry.end_time||null,source_type:entry.source_type||'OPERATOR_ENTERED',
+       programme_item_id:entry.programme_item_id||null,source_event_id:entry.source_event_id||null,
+       actual_start_at:entry.actual_start_at||null,actual_end_at:entry.actual_end_at||null,
+       timezone:report.timezone||null,classification:'INTERNAL_OPERATIONS'},
     ]);
     rows.push(['daily_task_update',dtr.report_date||'','Actual activities','APPROVED',{narrative:dtr.task_update}]);
     rows.push(['daily_task_issues',dtr.report_date||'','Issues and delays','APPROVED',{narrative:dtr.issues||'None recorded.'}]);
@@ -795,7 +805,7 @@ function reportFocusSections(report) {
       dailySections.push({
         title:'Daily Activity Diary — INTERNAL OPERATIONS',
         body:activityLog.length?activityLog.map(entry=>[
-          (entry.event_time||'Time not recorded')+' · '+(entry.location||'Location not recorded'),
+          (entry.event_time||'Time not recorded')+(entry.end_time?'–'+entry.end_time:'')+' · '+(entry.location||'Location not recorded')+(entry.source_type==='PROGRAMME_EXECUTION'?' · linked programme execution':' · operator-entered'),
           entry.details,
           entry.remarks?'Remarks: '+entry.remarks:null,
           entry.party_size!=null?'Party size: '+entry.party_size:null,
