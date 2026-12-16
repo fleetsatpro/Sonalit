@@ -1463,7 +1463,7 @@ return (
       </div>
       <p className="sjm-route-editor__movement-note">Times are interpreted in the selected journey time zone. Ambiguous daylight-saving clock times require an explicit occurrence. Planned times are not proof of actual movement.</p>
      </section>
-    </div>
+    </div>}
 
     {intakeStep===2&&<div className="space-y-3">
      <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-orange-300/15 bg-orange-300/[0.025] p-3"><div><Kicker>ROUTE STOPS</Kicker><p className="mt-1 text-[11px] leading-5 text-slate-400">Add checkpoints in travel order. Route Safety assesses the itinerary using stop coordinates. These are planned stops, not live tracking.</p></div><Btn disabled={stopDrafts.length>=23} onClick={()=>setStopDrafts([...stopDrafts,{name:'',stop_type:'checkpoint',lat:'',lng:'',instructions:''}])}><Plus size={12}/>Add stop</Btn></div>
