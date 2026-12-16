@@ -1899,3 +1899,147 @@
   font-size: 10px;
   font-weight: 650;
 }
+
+
+/* SJM route intake — a map-led corridor workspace rather than a coordinate form. */
+.sjm-console .sjm-route-editor__header {
+  display:flex; align-items:center; gap:16px; padding:18px 20px;
+  border:1px solid rgba(128,174,224,.26); border-radius:15px;
+  background:radial-gradient(ellipse 55% 150% at 0 0,rgba(76,149,220,.17),transparent 74%),linear-gradient(115deg,rgba(20,48,78,.96),rgba(9,25,43,.98));
+}
+.sjm-console .sjm-route-editor__step {
+  display:grid; width:54px; height:54px; flex:0 0 54px; place-items:center;
+  border:1px solid rgba(125,190,251,.42); border-radius:13px;
+  background:linear-gradient(145deg,rgba(91,163,230,.24),rgba(21,57,93,.34));
+  color:#d9edff; font:700 22px/1 'IBM Plex Mono',ui-monospace,monospace;
+}
+.sjm-console .sjm-route-editor__header h3 {
+  margin-top:3px; color:#f4f8ff; font:700 clamp(20px,1.8vw,25px)/1.18 'Space Grotesk','Archivo',sans-serif;
+  letter-spacing:-.035em;
+}
+.sjm-console .sjm-route-editor__header p {
+  max-width:68ch; margin-top:6px; color:#b4c8df; font-size:13px; line-height:1.5;
+}
+.sjm-console .sjm-route-editor__timezone {
+  display:grid; min-width:154px; gap:5px; padding:10px 12px;
+  border:1px solid rgba(128,174,224,.21); border-radius:10px; background:rgba(4,17,30,.54);
+}
+.sjm-console .sjm-route-editor__timezone span {
+  color:#91aac5; font:600 9px/1.3 'IBM Plex Mono',ui-monospace,monospace; letter-spacing:.1em;
+}
+.sjm-console .sjm-route-editor__timezone strong {
+  color:#e5f2ff; font:600 12px/1.4 'IBM Plex Mono',ui-monospace,monospace; overflow-wrap:anywhere;
+}
+.sjm-console .sjm-route-editor__layout {
+  display:grid; grid-template-columns:minmax(0,1.18fr) minmax(330px,.82fr); align-items:stretch; gap:14px;
+}
+.sjm-console .sjm-route-editor__map-panel,
+.sjm-console .sjm-route-editor__endpoint,
+.sjm-console .sjm-route-editor__movement {
+  min-width:0; border:1px solid rgba(128,174,224,.22); border-radius:14px;
+  background:linear-gradient(145deg,rgba(24,53,84,.58),rgba(8,25,43,.98) 62%);
+  box-shadow:inset 0 1px 0 rgba(222,239,255,.035);
+}
+.sjm-console .sjm-route-editor__map-panel,
+.sjm-console .sjm-route-editor__movement { padding:14px; }
+.sjm-console .sjm-route-editor__panel-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px;
+}
+.sjm-console .sjm-route-editor__panel-heading h4 {
+  margin-top:3px; color:#eff6ff; font:650 16px/1.3 'Space Grotesk','Archivo',sans-serif;
+}
+.sjm-console .sjm-route-editor__map-state,
+.sjm-console .sjm-route-editor__time-zone {
+  color:#9fb8d3; font:600 10px/1.4 'IBM Plex Mono',ui-monospace,monospace; text-align:right;
+}
+.sjm-console .sjm-route-map-shell {
+  overflow:hidden; border:1px solid rgba(131,182,231,.25); border-radius:12px; background:#071522;
+}
+.sjm-console .sjm-route-map-shell__bar {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px;
+  border-bottom:1px solid rgba(128,174,224,.15);
+  background:linear-gradient(100deg,rgba(25,59,92,.84),rgba(7,22,37,.96));
+}
+.sjm-console .sjm-route-map-shell__eyebrow {
+  color:#83bfff; font:650 9px/1.3 'IBM Plex Mono',ui-monospace,monospace; letter-spacing:.12em;
+}
+.sjm-console .sjm-route-map-shell__bar p { margin-top:3px; color:#a9bfd7; font-size:11px; }
+.sjm-console .sjm-route-map-shell__bar strong { color:#eaf5ff; font-weight:700; }
+.sjm-console .sjm-route-map-shell__hint {
+  border:1px solid rgba(112,184,246,.27); border-radius:7px; padding:5px 8px;
+  color:#c8e4ff; background:rgba(61,139,207,.11);
+  font:600 10px/1.3 'IBM Plex Mono',ui-monospace,monospace; white-space:nowrap;
+}
+.sjm-console .sjm-route-map-canvas { width:100%; height:410px; background:#071522; }
+.sjm-console .sjm-route-map-shell__foot {
+  padding:9px 12px; border-top:1px solid rgba(128,174,224,.13);
+  color:#a5bbd2; background:rgba(4,15,27,.85); font-size:11px; line-height:1.5;
+}
+.sjm-console .sjm-route-editor__legend {
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:11px 2px 0;
+  color:#c0d2e7; font-size:11px;
+}
+.sjm-console .sjm-route-editor__legend>span { display:inline-flex; align-items:center; gap:6px; }
+.sjm-console .sjm-route-editor__dot {
+  display:inline-block; width:9px; height:9px; border:2px solid #061421; border-radius:50%;
+  box-shadow:0 0 0 2px currentColor;
+}
+.sjm-console .sjm-route-editor__dot.is-origin { color:#63c5ff; background:#63c5ff; }
+.sjm-console .sjm-route-editor__dot.is-destination { color:#58d4a5; background:#58d4a5; }
+.sjm-console .sjm-route-editor__legend-note { margin-left:auto; color:#9fb5cf; }
+.sjm-console .sjm-route-editor__endpoints { display:grid; grid-template-rows:1fr 1fr; gap:14px; }
+.sjm-console .sjm-route-editor__endpoint { padding:14px; }
+.sjm-console .sjm-route-editor__endpoint.is-origin { border-left:3px solid #63c5ff; }
+.sjm-console .sjm-route-editor__endpoint.is-destination { border-left:3px solid #58d4a5; }
+.sjm-console .sjm-route-editor__endpoint-heading { display:flex; align-items:center; gap:10px; margin-bottom:13px; }
+.sjm-console .sjm-route-editor__endpoint-index {
+  display:grid; width:34px; height:34px; flex:0 0 34px; place-items:center;
+  border:1px solid rgba(142,188,235,.25); border-radius:9px; background:rgba(8,22,38,.72);
+  color:#e7f3ff; font:700 14px/1 'IBM Plex Mono',ui-monospace,monospace;
+}
+.sjm-console .sjm-route-editor__endpoint h4 {
+  margin-top:2px; color:#f1f7ff; font:650 15px/1.25 'Space Grotesk','Archivo',sans-serif;
+}
+.sjm-console .sjm-route-editor__endpoint-note {
+  min-height:18px; margin-top:7px; color:#a8bfd7; font-size:11px; line-height:1.45; overflow-wrap:anywhere;
+}
+.sjm-console .sjm-route-editor__advanced {
+  margin-top:9px; border-top:1px solid rgba(128,174,224,.13); padding-top:8px;
+}
+.sjm-console .sjm-route-editor__advanced summary {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer;
+  color:#bbcee4; font-size:11px; font-weight:650; list-style-position:inside;
+}
+.sjm-console .sjm-route-editor__advanced summary span {
+  color:#8fa9c5; font:500 10px/1.3 'IBM Plex Mono',ui-monospace,monospace;
+}
+.sjm-console .sjm-route-editor__advanced[open] summary { color:#e6f3ff; }
+.sjm-console .sjm-route-editor__advanced input { min-height:40px; }
+.sjm-console .sjm-route-editor__movement { border-top:2px solid rgba(114,180,255,.55); }
+.sjm-console .sjm-route-editor__time-field {
+  min-width:0; border:1px solid rgba(128,174,224,.17); border-radius:11px;
+  padding:12px; background:rgba(4,17,30,.39);
+}
+.sjm-console .sjm-route-editor__time-label {
+  display:flex; align-items:center; gap:8px; margin-bottom:10px;
+  color:#d9eaff; font-size:12px; font-weight:700;
+}
+.sjm-console .sjm-route-editor__time-label span { color:#79b8f1; font:650 10px/1 'IBM Plex Mono',ui-monospace,monospace; }
+.sjm-console .sjm-route-editor__movement-note { margin-top:11px; color:#a5bbd3; font-size:11px; line-height:1.5; }
+.sjm-console .sjm-route-editor__header button,
+.sjm-console .sjm-route-editor__endpoint button { flex-shrink:0; }
+@media (max-width:1000px) {
+  .sjm-console .sjm-route-editor__layout { grid-template-columns:minmax(0,1fr); }
+  .sjm-console .sjm-route-editor__endpoints { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto; }
+}
+@media (max-width:680px) {
+  .sjm-console .sjm-route-editor__header { align-items:flex-start; flex-wrap:wrap; padding:14px; }
+  .sjm-console .sjm-route-editor__step { width:44px; height:44px; flex-basis:44px; font-size:18px; }
+  .sjm-console .sjm-route-editor__timezone { width:100%; margin-left:60px; }
+  .sjm-console .sjm-route-editor__endpoints { grid-template-columns:minmax(0,1fr); }
+  .sjm-console .sjm-route-map-canvas { height:310px; }
+  .sjm-console .sjm-route-editor__panel-heading { align-items:flex-start; flex-direction:column; }
+  .sjm-console .sjm-route-editor__map-state,
+  .sjm-console .sjm-route-editor__time-zone { text-align:left; }
+  .sjm-console .sjm-route-editor__legend-note { width:100%; margin-left:0; }
+}
