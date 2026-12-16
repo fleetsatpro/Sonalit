@@ -155,6 +155,84 @@ describe('SJM traveller and travel programme contracts', () => {
     });
   });
 
+  test('allocates a movement to multiple principals, named crew, vehicles and outcomes', () => {
+    const activity = itemInput({
+      title: 'Airport arrival and secure transfer',
+      item_type: 'airport_arrival',
+      planned_start_at: '2026-11-01T08:00:00.000Z',
+      planned_end_at: '2026-11-01T09:00:00.000Z',
+      traveller_ids: [
+        '30000000-0000-4000-8000-000000000001',
+        '30000000-0000-4000-8000-000000000002',
+      ],
+      journey_asset_ids: [
+        '40000000-0000-4000-8000-000000000001',
+        '40000000-0000-4000-8000-000000000002',
+      ],
+      staff_assignments: [
+        { user_id: '50000000-0000-4000-8000-000000000001', duty_role: 'driver' },
+        { user_id: '50000000-0000-4000-8000-000000000002', duty_role: 'cpo' },
+        { user_id: '50000000-0000-4000-8000-000000000003', duty_role: 'meet_greet' },
+      ],
+      host_name: 'Airport protocol officer',
+      host_organisation: 'Airport operations',
+      expected_outcome: 'All principals handed over to the assigned protection team.',
+    }, 'Africa/Nairobi');
+
+    expect(activity.error).toBeUndefined();
+    expect(activity.value).toMatchObject({
+      traveller_id: null,
+      traveller_ids: [
+        '30000000-0000-4000-8000-000000000001',
+        '30000000-0000-4000-8000-000000000002',
+      ],
+      journey_asset_ids: [
+        '40000000-0000-4000-8000-000000000001',
+        '40000000-0000-4000-8000-000000000002',
+      ],
+      staff_assignments: [
+        { user_id: '50000000-0000-4000-8000-000000000001', duty_role: 'driver' },
+        { user_id: '50000000-0000-4000-8000-000000000002', duty_role: 'cpo' },
+        { user_id: '50000000-0000-4000-8000-000000000003', duty_role: 'meet_greet' },
+      ],
+      host_name: 'Airport protocol officer',
+      host_organisation: 'Airport operations',
+      expected_outcome: 'All principals handed over to the assigned protection team.',
+    });
+  });
+
+  test('rejects malformed or duplicate movement party, resource and crew allocations', () => {
+    const base = {
+      title: 'Security briefing',
+      planned_start_at: '2026-11-01T08:00:00.000Z',
+      planned_end_at: '2026-11-01T09:00:00.000Z',
+    };
+    expect(itemInput({ ...base, traveller_ids: ['not-a-uuid'] }, 'Africa/Nairobi').error).toBe('invalid_itinerary_item_allocations');
+    expect(itemInput({ ...base, traveller_ids: ['30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001'] }, 'Africa/Nairobi').error).toBe('invalid_itinerary_item_allocations');
+    expect(itemInput({ ...base, journey_asset_ids: ['not-a-uuid'] }, 'Africa/Nairobi').error).toBe('invalid_itinerary_item_allocations');
+    expect(itemInput({ ...base, staff_assignments: [{ user_id: 'not-a-uuid', duty_role: 'driver' }] }, 'Africa/Nairobi').error).toBe('invalid_itinerary_item_staff');
+    expect(itemInput({ ...base, staff_assignments: [{ user_id: '50000000-0000-4000-8000-000000000001', duty_role: 'untrusted_role' }] }, 'Africa/Nairobi').error).toBe('invalid_itinerary_item_staff');
+    expect(itemInput({ ...base, staff_assignments: [
+      { user_id: '50000000-0000-4000-8000-000000000001', duty_role: 'driver' },
+      { user_id: '50000000-0000-4000-8000-000000000001', duty_role: 'driver' },
+    ] }, 'Africa/Nairobi').error).toBe('invalid_itinerary_item_staff');
+  });
+
+  test('preserves legacy single-traveller and accountable-person inputs', () => {
+    const activity = itemInput({
+      title: 'Single principal movement',
+      traveller_id: '30000000-0000-4000-8000-000000000001',
+      responsible_user_id: '50000000-0000-4000-8000-000000000001',
+      responsible_role: 'driver',
+      planned_start_at: '2026-11-01T08:00:00.000Z',
+      planned_end_at: '2026-11-01T09:00:00.000Z',
+    }, 'Africa/Nairobi');
+    expect(activity.value.traveller_ids).toEqual(['30000000-0000-4000-8000-000000000001']);
+    expect(activity.value.staff_assignments).toEqual([
+      { user_id: '50000000-0000-4000-8000-000000000001', duty_role: 'driver' },
+    ]);
+  });
+
   test('rejects invalid activity ownership, relationships, timezone windows and roles', () => {
     const base = {
       title: 'Security briefing',
