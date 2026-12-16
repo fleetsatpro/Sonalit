@@ -996,7 +996,7 @@ function renderPdf(doc,r) {
       let x=42;
       for(let index=0;index<values.length;index++){
         const width=widths[index];
-        doc.rect(x,y,width,height).fillAndStroke(isHeader?'#0b132b':'#f8fafc',{color:isHeader?'#0b132b':'#cbd5e1',lineWidth:0.45});
+        doc.lineWidth(0.45).rect(x,y,width,height).fillAndStroke(isHeader?'#0b132b':'#f8fafc',isHeader?'#0b132b':'#cbd5e1');
         doc.fillColor(isHeader?'#ffffff':'#1e293b').font(isHeader?'Helvetica-Bold':'Helvetica').fontSize(fontSize)
           .text(values[index],x+5,y+4,{width:width-10,height:height-8,lineGap:1});
         x+=width;
@@ -1013,10 +1013,10 @@ function renderPdf(doc,r) {
     if(!Number.isFinite(date.getTime()))return '—';
     return date.toLocaleTimeString('en-GB',{timeZone:zone||r.timezone||'Africa/Nairobi',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   };
-  const movementParty=(item)=>{
+  const movementParty=(item,includeNames)=>{
     const people=item.assigned_travellers||[];
     if(!people.length)return 'Shared / not specified';
-    return people.map(person=>person.display_name||person.reference||person.type||'Traveller').filter(Boolean).join(', ');
+    return people.map(person=>(includeNames&&person.display_name)||person.reference||person.type||'Traveller').filter(Boolean).join(', ');
   };
   if(type==='management_summary') {
     const s=r.summary||{},counts=s.status_counts||{},scope=r.data_scope||{};
@@ -1044,7 +1044,7 @@ function renderPdf(doc,r) {
         const resources=(item.assigned_assets||[]).map(asset=>asset.asset_type==='vehicle'?[asset.registration,asset.make,asset.model].filter(Boolean).join(' '):'Guardian tracker assigned').join(' / ');
         const place=[item.location_label,item.host_name,item.host_organisation].filter(Boolean).join(' · ');
         const activity=[item.title,item.item_type,item.expected_outcome].filter(Boolean).join(' · ');
-        return [localClock(item.planned_start_at,zone)+'–'+localClock(item.planned_end_at,zone),activity,place,movementParty(item),[crew,resources].filter(Boolean).join(' / ')||'Not assigned'];
+        return [localClock(item.planned_start_at,zone)+'–'+localClock(item.planned_end_at,zone),activity,place,movementParty(item,enabled.has('traveller_dossier')),[crew,resources].filter(Boolean).join(' / ')||'Not assigned'];
       });
       drawTable('Movement programme · '+String(day.journey_date).slice(0,10)+' · '+(day.day_title||'Daily programme'),['LOCAL TIME','ACTIVITY / EXPECTED OUTCOME','LOCATION / HOST','PRINCIPAL PARTY','ASSIGNED CREW / RESOURCES'],rows,[68,130,92,92,128]);
     }
