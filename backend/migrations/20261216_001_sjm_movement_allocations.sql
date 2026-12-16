@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS public.sjm_itinerary_item_travellers (
   item_id UUID NOT NULL,
   traveller_id UUID NOT NULL,
   assignment_role TEXT NOT NULL DEFAULT 'traveller'
-    CHECK (assignment_role IN ('principal','accompanying','assistant','dependent','traveller')),
+    CHECK (assignment_role IN ('principal','accompanying','assistant','dependent','other','traveller')),
   sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 999),
   assigned_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
   assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -104,6 +104,68 @@ CREATE INDEX IF NOT EXISTS idx_sjm_item_assets_item
 CREATE INDEX IF NOT EXISTS idx_sjm_item_assets_asset
   ON public.sjm_itinerary_item_assets(org_id,journey_id,journey_asset_id,item_id)
   WHERE removed_at IS NULL;
+
+-- Named crew are allocated per movement; a journey-wide roster alone cannot
+-- express who is assigned to the airport transfer versus the meeting convoy.
+CREATE TABLE IF NOT EXISTS public.sjm_itinerary_item_staff (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL,
+  journey_id UUID NOT NULL,
+  day_id UUID NOT NULL,
+  item_id UUID NOT NULL,
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
+  assignment_role TEXT NOT NULL
+    CHECK (assignment_role IN ('driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher')),
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 999),
+  assigned_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  removed_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  removed_at TIMESTAMPTZ,
+  UNIQUE (org_id,journey_id,id),
+  FOREIGN KEY (org_id,journey_id,day_id,item_id)
+    REFERENCES public.sjm_itinerary_items(org_id,journey_id,day_id,id) ON DELETE RESTRICT,
+  CHECK (removed_at IS NULL OR removed_at>=assigned_at)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sjm_item_staff_active
+  ON public.sjm_itinerary_item_staff(org_id,journey_id,item_id,user_id,assignment_role)
+  WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_sjm_item_staff_item
+  ON public.sjm_itinerary_item_staff(org_id,journey_id,item_id,sort_order)
+  WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_sjm_item_staff_user
+  ON public.sjm_itinerary_item_staff(org_id,journey_id,user_id,item_id)
+  WHERE removed_at IS NULL;
+
+-- Preserve previously selected accountable people when their active mission
+-- roster assignment can still be proven. The legacy role-only assignment remains
+-- a valid accountability control when no individual user was selected.
+INSERT INTO public.sjm_itinerary_item_staff
+  (org_id,journey_id,day_id,item_id,user_id,assignment_role,sort_order,assigned_by)
+SELECT i.org_id,i.journey_id,i.day_id,i.id,i.responsible_user_id,i.responsible_role,0,i.created_by
+FROM public.sjm_itinerary_items i
+JOIN public.sjm_journey_participants p
+  ON p.org_id=i.org_id AND p.journey_id=i.journey_id
+ AND p.user_id=i.responsible_user_id AND p.duty_role=i.responsible_role
+ AND p.removed_at IS NULL
+JOIN public.users u
+  ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active'
+WHERE i.deleted_at IS NULL
+  AND i.responsible_user_id IS NOT NULL
+  AND i.responsible_role IS NOT NULL
+  AND i.responsible_role IN ('driver','backup_driver','cpo','meet_greet','security_escort','business_assurance_officer','dispatcher')
+ON CONFLICT DO NOTHING;
+
+ALTER TABLE public.sjm_itinerary_item_staff ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sjm_itinerary_item_staff FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS sjm_org_isolation ON public.sjm_itinerary_item_staff;
+CREATE POLICY sjm_org_isolation ON public.sjm_itinerary_item_staff
+  USING (org_id=current_setting('app.current_org_id',true)::uuid)
+  WITH CHECK (org_id=current_setting('app.current_org_id',true)::uuid);
+DROP POLICY IF EXISTS tenant_isolation_hardening ON public.sjm_itinerary_item_staff;
+CREATE POLICY tenant_isolation_hardening ON public.sjm_itinerary_item_staff AS RESTRICTIVE FOR ALL
+  USING (org_id::text=NULLIF(current_setting('app.current_org_id',true),''))
+  WITH CHECK (org_id::text=NULLIF(current_setting('app.current_org_id',true),''));
+GRANT SELECT,INSERT,UPDATE ON public.sjm_itinerary_item_staff TO sonalit_app;
 
 -- Backfill the existing single-traveller field so previously authored programmes
 -- retain their party association after the move to the many-to-many model.
