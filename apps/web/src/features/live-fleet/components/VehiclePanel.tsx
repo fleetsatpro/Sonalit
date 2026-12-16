@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Crosshair, RadioTower, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
+import type { ConvoyGroup, LiveVehicle, LiveStatus, StatusCounts } from '../types/fleet.js'
+import StatusStrip from './StatusStrip.js'
 import { calculateFixedVirtualWindow } from '../utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../utils/fleetViewportModel.js'
 
@@ -179,6 +180,9 @@ function ConvoySection({ group, selectedId, onSelect }: {
 
 interface Props {
   groups: ConvoyGroup[]
+  counts: StatusCounts
+  activeStatus: 'all' | LiveStatus
+  onStatusFilter: (filter: 'all' | LiveStatus) => void
   selectedId: string | null
   collapsed: boolean
   onToggleCollapse: () => void
@@ -192,7 +196,7 @@ interface Props {
   onZoomToRegion: (bounds: FleetRegionSummary['bounds']) => void
 }
 
-export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap, regionalSummaries, onZoomToRegion }: Props) {
+export default function VehiclePanel({ groups, counts, activeStatus, onStatusFilter, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap, regionalSummaries, onZoomToRegion }: Props) {
 
   return (
     <div className="gps-vehicle-panel" data-collapsed={collapsed}>
@@ -227,6 +231,10 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
           aria-label="Search operational units"
         />
         {search && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search">×</button>}
+      </div>
+
+      <div className="gps-vehicle-panel__filters">
+        <StatusStrip counts={counts} active={activeStatus} onFilter={onStatusFilter} />
       </div>
 
       <div className="gps-vehicle-panel__list">
