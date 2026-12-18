@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 
 const page = readFileSync(new URL('./GPS.tsx', import.meta.url), 'utf8');
 const status = readFileSync(new URL('../features/live-fleet/components/StatusStrip.tsx', import.meta.url), 'utf8');
+const register = readFileSync(new URL('../features/live-fleet/components/VehiclePanel.tsx', import.meta.url), 'utf8');
 const map = readFileSync(new URL('../features/live-fleet/components/FleetMap.tsx', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.css', import.meta.url), 'utf8');
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -12,19 +14,22 @@ describe('GPS operations workspace contract', () => {
     expect(page).not.toContain('useState<LiveVehicle | null>');
   });
 
-  it('counts only validated coordinates as positioned and discloses units without a fix', () => {
+  it('counts only validated coordinates and clearly discloses units without a fix', () => {
     expect(page).toContain('function validPosition(vehicle: LiveVehicle): boolean');
-    expect(page).toContain('const noFixCount = allVehicles.length - positionedCount');
-    expect(page).toContain('NOT PLACED ON MAP');
+    expect(page).toContain('const visiblePositionedCount = useMemo(');
+    expect(page).toContain('const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount');
+    expect(page).toContain('validPosition(vehicle)');
+    expect(page).toContain('NO VALID COORDINATE');
+    expect(page).toContain('NOT PLOTTED');
   });
 
   it('uses explicit feed health and never labels every page load as live', () => {
     expect(page).toContain('gpsSyncAgeSeconds > 45');
     expect(page).toContain("gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'");
-    expect(page).toContain('GPS SNAPSHOT STALE');
-    expect(page).toContain('GPS SYNC HEALTHY');
-    expect(page).toContain("gpsLastSyncAt ? 'available' : 'waiting'");
-    expect(page).toContain('AWAITING FIRST GPS SYNC');
+    expect(page).toContain("? 'GPS feed degraded'");
+    expect(page).toContain("? 'GPS snapshot is stale'");
+    expect(page).toContain('Waiting for first GPS sync');
+    expect(page).toContain('Last confirmed sync');
     expect(page).not.toContain('LIVE FLEET</span>');
   });
 
@@ -58,7 +63,8 @@ describe('GPS operations workspace contract', () => {
 
   it('keeps valid-coordinate coverage distinct from filtered and unpositioned units', () => {
     expect(page).toContain('const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount');
-    expect(page).toContain('WITH VALID COORDINATES');
+    expect(page).toContain('WITH FIX');
+    expect(page).toContain('NO COORDINATE');
   });
 
   it('switches the manifest between regional summaries and individual units by map zoom', () => {
@@ -75,7 +81,9 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('statusFilter');
     expect(page).toContain('syncListToMap');
     expect(page).toContain('cameraRequest={cameraRequest}');
-    expect(page).toContain('SAVE VIEW');
+    expect(page).toContain('gps-console__workspace-popover');
+    expect(page).toContain('onClick={saveWorkspace}');
+    expect(page).toContain('Save view');
   });
 
   it('saves and restores basemap and overlay configuration with each named workspace', () => {
@@ -89,4 +97,25 @@ describe('GPS operations workspace contract', () => {
   it('keeps expensive world-context enrichment opt-in on the GPS map', () => {
     expect(map).toContain('useState(false)');
   });
-});
+
+  it('keeps the map as the main work surface and moves saved views off the permanent header stack', () => {
+    expect(page).toContain('gps-console__body');
+    expect(page).toContain('gps-console__workspace-popover');
+    expect(page).not.toContain('gps-console__readout');
+    expect(page).not.toContain('gps-console__status-wrap');
+    expect(page).not.toContain('gps-console__workspace-bar');
+  });
+
+  it('keeps the counted status filters beside the register they control', () => {
+    expect(register).toContain("import StatusStrip from './StatusStrip.js'");
+    expect(register).toContain('counts: StatusCounts');
+    expect(register).toContain('activeStatus:');
+    expect(register).toContain('onStatusFilter:');
+    expect(register).toContain('<StatusStrip counts={counts} active={activeStatus} onFilter={onStatusFilter} />');
+  });
+
+  
+  it('gives each narrow-screen masthead action a distinct grid column', () => {
+    expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto auto auto auto');
+    expect(styles).toContain('.gps-console__mobile-switch{grid-column:5;grid-row:1;margin:0}');
+  });});

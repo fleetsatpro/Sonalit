@@ -68,10 +68,11 @@ function injectStyles(): void {
     .sml-device-marker[data-density="overview"] .sml-device-marker__icon-shell,.sml-device-marker[data-density="regional"] .sml-device-marker__icon-shell{border:1.5px solid rgba(245,250,255,.9);border-radius:50%;background:var(--sml-accent);box-shadow:0 0 0 2px rgba(4,10,18,.8),0 0 9px color-mix(in srgb,var(--sml-accent) 50%,transparent)}
     .sml-device-marker[data-density="overview"] .sml-device-marker__icon-shell:before,.sml-device-marker[data-density="regional"] .sml-device-marker__icon-shell:before{display:none}
     .sml-device-marker[data-density="overview"] .sml-device-marker__icon,.sml-device-marker[data-density="regional"] .sml-device-marker__icon,.sml-device-marker[data-density="overview"] .sml-device-marker__bearing,.sml-device-marker[data-density="regional"] .sml-device-marker__bearing{display:none}
-    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell{border:2px solid #f8fcff;border-radius:10px;background:linear-gradient(145deg,#193247,#06111d);box-shadow:0 0 0 3px rgba(2,8,16,.96),0 0 0 5px color-mix(in srgb,var(--sml-accent) 72%,transparent),0 6px 16px rgba(0,0,0,.72)}
-    .sml-device-marker[data-profile="gps"][data-density="overview"] .sml-device-marker__icon-shell{display:grid;border:2px solid #f8fcff;border-radius:9px;background:linear-gradient(145deg,#193247,#06111d);box-shadow:0 0 0 3px rgba(2,8,16,.96),0 0 0 5px color-mix(in srgb,var(--sml-accent) 72%,transparent),0 5px 13px rgba(0,0,0,.72)}
+    .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell{border:2px solid #f2f0df;border-radius:9px;background:linear-gradient(145deg,#2b3d52,#101b2a);box-shadow:0 0 0 3px rgba(3,8,15,.98),0 0 0 5px color-mix(in srgb,var(--sml-accent) 78%,transparent),0 6px 16px rgba(0,0,0,.76)}
+    .sml-device-marker[data-profile="gps"][data-density="overview"] .sml-device-marker__icon-shell{display:grid;border:2px solid #f2f0df;border-radius:8px;background:linear-gradient(145deg,#2b3d52,#101b2a);box-shadow:0 0 0 3px rgba(3,8,15,.98),0 0 0 5px color-mix(in srgb,var(--sml-accent) 78%,transparent),0 5px 13px rgba(0,0,0,.76)}
     .sml-device-marker[data-profile="gps"][data-density="overview"] .sml-device-marker__icon{display:block;width:68%;height:68%}
     .sml-device-marker[data-profile="gps"] .sml-device-marker__label{backdrop-filter:none}
+    .sml-device-marker[data-profile="gps"] .sml-device-marker__icon-shell{border-color:#f2f0df;background:linear-gradient(145deg,#2b3d52,#101b2a);box-shadow:0 0 0 3px rgba(3,8,15,.98),0 0 0 5px color-mix(in srgb,var(--sml-accent) 78%,transparent),0 7px 18px rgba(0,0,0,.78)}
     .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__icon{display:block;width:72%;height:72%}
     .sml-device-marker[data-profile="gps"][data-density="regional"] .sml-device-marker__bearing:not([hidden]){display:block;top:-5px;border-left-width:3px;border-right-width:3px;border-bottom-width:6px}
     .sml-device-marker[data-density="regional"] .sml-device-marker__icon{width:68%;height:68%}
@@ -91,6 +92,9 @@ function injectStyles(): void {
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:8px}
 
     .sml-device-marker[data-profile="gps"]:hover .sml-device-marker__label,.sml-device-marker[data-profile="gps"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-profile="gps"][data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%);pointer-events:none;max-width:190px;padding:6px 9px;border:1px solid rgba(196,211,226,.5);border-radius:4px;background:rgba(7,16,27,.97);box-shadow:0 5px 16px rgba(0,0,0,.62)}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:11px;font-weight:700;letter-spacing:.005em}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:9px;font-weight:600}
     .sml-device-marker[data-selected="true"] .sml-device-marker__icon-shell{box-shadow:0 0 0 3px rgba(255,255,255,.22),0 0 0 5px color-mix(in srgb,var(--sml-accent) 45%,transparent),0 0 18px color-mix(in srgb,var(--sml-accent) 44%,transparent)}
     .sml-device-marker__icon-shell:before{content:"";position:absolute;inset:3px;border:1px solid color-mix(in srgb,var(--sml-accent) 24%,transparent);border-radius:7px}
     .sml-device-marker__icon{position:relative;z-index:2;width:58%;height:58%;display:block;fill:#edf4fa;filter:drop-shadow(0 1px 2px rgba(0,0,0,.52))}
@@ -158,7 +162,7 @@ export function updateOperationalDeviceMarker(button: HTMLButtonElement, options
   button.dataset.freshness = freshness;
   button.dataset.headingAvailable = Number.isFinite(heading) ? 'true' : 'false';
   button.dataset.selected = options.selected ? 'true' : 'false';
-  button.dataset.labels = Number.isFinite(Number(options.zoom)) && Number(options.zoom) >= 13.4 ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(Number(options.zoom)) && Number(options.zoom) >= 11.2 ? 'true' : 'false';
   button.dataset.accuracyMeters = Number.isFinite(Number(options.accuracyMeters)) && Number(options.accuracyMeters) >= 0 ? String(Number(options.accuracyMeters)) : '';
   button.dataset.latitude = Number.isFinite(Number(options.latitude)) ? String(Number(options.latitude)) : '';
   button.style.setProperty('--sml-accent', status.color);
@@ -178,7 +182,7 @@ export function setOperationalMarkerDensity(button: HTMLButtonElement, zoom: num
   const density = zoom < 7.2 ? 'overview' : zoom < 11.2 ? 'regional' : 'full';
   button.dataset.density = density;
   button.dataset.selected = selected ? 'true' : 'false';
-  button.dataset.labels = Number.isFinite(zoom) && zoom >= 13.4 ? 'true' : 'false';
+  button.dataset.labels = Number.isFinite(zoom) && zoom >= 11.2 ? 'true' : 'false';
   // At continent/country scale, show a true point, not a miniature vehicle
   // illustration whose screen footprint can imply a false location.
   const markerSize = density === 'overview'
