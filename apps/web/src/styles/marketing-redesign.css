@@ -192,6 +192,13 @@
   margin-top: 22px; color: var(--site-ink); font-size: clamp(44px, 5.2vw, 72px);
   font-weight: 700; line-height: 1.02; letter-spacing: -.062em; text-wrap: balance;
 }
+/* Override the legacy marketing stylesheet's restrictive 9.5ch headline width. */
+.sonalit-public.site-redesign .home-hero h1 {
+  max-width: none;
+  font-size: clamp(44px, 4.5vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -.06em;
+}
 .sonalit-public.site-redesign .home-hero h1 span { color: var(--site-orange-dark); }
 .sonalit-public.site-redesign .home-hero-lead {
   max-width: 540px; margin-top: 25px; color: var(--site-ink-soft);
@@ -546,7 +553,11 @@
   .sonalit-public.site-redesign .redesign-home,
   .sonalit-public.site-redesign .redesign-detail-page { width: min(100% - 36px, 1320px); }
   .sonalit-public.site-redesign .home-hero { min-height: 0; padding: 62px 0 48px; }
-  .sonalit-public.site-redesign .home-hero h1,
+  .sonalit-public.site-redesign .home-hero h1 {
+    max-width: none;
+    font-size: clamp(38px, 10vw, 48px);
+    line-height: 1.06;
+  }
   .sonalit-public.site-redesign .public-page-intro h1 { font-size: clamp(39px, 11vw, 52px); line-height: 1.04; }
   .sonalit-public.site-redesign .home-hero-lead { margin-top: 18px; font-size: 16px; }
   .sonalit-public.site-redesign .home-hero-actions { align-items: stretch; flex-direction: column; gap: 10px; }
