@@ -30,6 +30,11 @@ function isOfflineCapable(pathname: string): boolean {
   return OFFLINE_CAPABLE.some(re => re.test(pathname));
 }
 
+function isPublicMarketingPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\\/+$/, '') || '/';
+  return PUBLIC_PAGES.some((page) => page.path === normalized);
+}
+
 export default function OfflineGuard({ children }: { children: React.ReactNode }) {
   // Sourced from the connectivity manager rather than reading navigator.onLine
   // directly, so there is one place that owns the OS events — but deliberately
@@ -42,6 +47,15 @@ export default function OfflineGuard({ children }: { children: React.ReactNode }
   const [, tick] = useState(0);
 
   useEffect(() => {
+    // Public pages are statically rendered and intentionally make no API
+    // requests. Do not start the operational reachability probe on marketing
+    // routes; the authenticated and field applications retain the shared
+    // connectivity lifecycle below.
+    if (isPublicMarketingPath(window.location.pathname)) {
+      setOnline(true);
+      return;
+    }
+
     startConnectivity();
     setOnline(!isNetworkDown());
     return subscribeConnectivity(() => { setOnline(!isNetworkDown()); });
