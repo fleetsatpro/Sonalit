@@ -14,6 +14,7 @@
   --site-line-strong: #b9b9b1;
   --site-orange: #c96d32;
   --site-orange-dark: #a65323;
+  --site-orange-hover: #85421e;
   --site-green: #3e6757;
   --site-sans: 'Archivo', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --site-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -123,11 +124,11 @@
 }
 .sonalit-public.site-redesign .btn-primary,
 .sonalit-public.site-redesign .nav .btn-primary {
-  color: #fff; background: var(--site-orange); border-color: var(--site-orange);
+  color: #fff; background: var(--site-orange-dark); border-color: var(--site-orange-dark);
 }
 .sonalit-public.site-redesign .btn-primary:hover,
 .sonalit-public.site-redesign .nav .btn-primary:hover {
-  color: #fff; background: var(--site-orange-dark); border-color: var(--site-orange-dark);
+  color: #fff; background: var(--site-orange-hover); border-color: var(--site-orange-hover);
   box-shadow: none; transform: none;
 }
 .sonalit-public.site-redesign .btn-secondary {
@@ -155,7 +156,7 @@
 }
 .sonalit-public.site-redesign .nav-panel a:hover { background: var(--site-paper); }
 .sonalit-public.site-redesign .nav-panel .nav-panel-cta {
-  margin-top: 10px; color: #fff; background: var(--site-orange); text-align: center;
+  margin-top: 10px; color: #fff; background: var(--site-orange-dark); text-align: center;
 }
 
 /* Editorial labels and layout */
