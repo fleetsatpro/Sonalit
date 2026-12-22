@@ -1,23 +1,60 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { gsap } from 'gsap';
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
 import { ContactBand } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/');
 
+// Mixkit Stock Video Free License: commercial use permitted.
+// Decorative footage only. No video frame is presented as Sonalit telemetry.
+const FILM = {
+  truckAerial: 'https://assets.mixkit.co/videos/52019/52019-720.mp4',
+  convoyRoad: 'https://assets.mixkit.co/videos/52013/52013-360.mp4',
+  portCargo: 'https://assets.mixkit.co/videos/4011/4011-360.mp4',
+};
+
 const PRODUCTS = [
-  { index: '01', title: 'Fleet Management', href: '/fleet-management', tag: 'ASSET & MOVEMENT',
-    summary: 'Keep vehicles, drivers, devices and movement history in one fleet view.',
-    detail: 'GPS position records, journey history, geofence activity, shifts, maintenance, fuel and claims.' },
-  { index: '02', title: 'Convoy Management', href: '/convoy-management', tag: 'ROUTE & FIELD',
-    summary: 'Plan and coordinate multi-vehicle movements with the route and field teams in view.',
-    detail: 'Routes, corridors, waypoints, Convoy Field Officer workflows, field updates and evidence.' },
-  { index: '03', title: 'Container Delivery System', href: '/container-delivery', tag: 'CARGO & CUSTODY',
-    summary: 'Follow container work from booking and dispatch through custody and delivery.',
-    detail: 'Container and trip records, yard and port activity, electronic-lock events and delivery records.' },
-  { index: '04', title: 'Security Operations', href: '/security-operations', tag: 'ALERT & RESPONSE',
-    summary: 'Give alerts and incidents the movement, device and response context around them.',
-    detail: 'Alert handling, incident chronology, field response, geofences and signal-condition review.' },
+  {
+    index: '01',
+    title: 'Fleet Management',
+    href: '/fleet-management',
+    tag: 'ASSET / MOVEMENT',
+    summary: 'Know the asset, the people assigned to it and the movement record behind every position.',
+    detail: 'Vehicles · Drivers · Devices · GPS history',
+    film: FILM.truckAerial,
+    visual: 'fleet',
+  },
+  {
+    index: '02',
+    title: 'Convoy Management',
+    href: '/convoy-management',
+    tag: 'ROUTE / FIELD',
+    summary: 'Plan the corridor, coordinate field teams and preserve the checks made along the way.',
+    detail: 'Routes · Waypoints · Field evidence · Reports',
+    film: FILM.convoyRoad,
+    visual: 'convoy',
+  },
+  {
+    index: '03',
+    title: 'Container Delivery System',
+    href: '/container-delivery',
+    tag: 'CARGO / CUSTODY',
+    summary: 'Follow the container from booking and allocation through custody and delivery.',
+    detail: 'Bookings · Trips · Electronic locks · POD',
+    film: FILM.portCargo,
+    visual: 'container',
+  },
+  {
+    index: '04',
+    title: 'Security Operations',
+    href: '/security-operations',
+    tag: 'SIGNAL / RESPONSE',
+    summary: 'Give alerts the source, movement and response context needed for a proper assessment.',
+    detail: 'Guardian · Alerts · Incidents · Response history',
+    film: null,
+    visual: 'security',
+  },
 ] as const;
 
 const MOVEMENT_EVENTS = [
@@ -35,78 +72,329 @@ const INFORMATION_STATES = [
   ['PREDICTED', 'An estimate of a possible future state, never a confirmed event.'],
 ] as const;
 
+function setHeroParallax(event: React.PointerEvent<HTMLDivElement>): void {
+  if (event.pointerType !== 'mouse') return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  event.currentTarget.style.setProperty('--pointer-x', x.toFixed(3));
+  event.currentTarget.style.setProperty('--pointer-y', y.toFixed(3));
+}
+
+function resetHeroParallax(event: React.PointerEvent<HTMLDivElement>): void {
+  event.currentTarget.style.setProperty('--pointer-x', '0');
+  event.currentTarget.style.setProperty('--pointer-y', '0');
+}
+
+function setCardTilt(event: React.PointerEvent<HTMLAnchorElement>): void {
+  if (event.pointerType !== 'mouse') return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  event.currentTarget.style.setProperty('--card-rotate-x', `${(-y * 4).toFixed(2)}deg`);
+  event.currentTarget.style.setProperty('--card-rotate-y', `${(x * 5).toFixed(2)}deg`);
+}
+
+function resetCardTilt(event: React.PointerEvent<HTMLAnchorElement>): void {
+  event.currentTarget.style.setProperty('--card-rotate-x', '0deg');
+  event.currentTarget.style.setProperty('--card-rotate-y', '0deg');
+}
+
 export default function Home(): React.ReactElement {
+  const homeRef = useRef<HTMLDivElement>(null);
+  const motionPausedRef = useRef(
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const [motionPaused, setMotionPaused] = useState(motionPausedRef.current);
+  motionPausedRef.current = motionPaused;
+
+  useEffect(() => {
+    const root = homeRef.current;
+    if (!root) return;
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const context = gsap.context(() => {
+      const intro = gsap.timeline({ defaults: { ease: 'power4.out' } });
+
+      intro
+        .fromTo('.hero-eyebrow',
+          { autoAlpha: 0, x: -24, clipPath: 'inset(0 100% 0 0)' },
+          { autoAlpha: 1, x: 0, clipPath: 'inset(0 0% 0 0)', duration: 0.82 },
+          0.08,
+        )
+        .fromTo('.hero-title-line > span',
+          { yPercent: 132, rotateX: -18, transformOrigin: '0% 100%' },
+          { yPercent: 0, rotateX: 0, duration: 1.12, stagger: 0.13 },
+          0.18,
+        )
+        .fromTo('.hero-lead',
+          { autoAlpha: 0, y: 26, filter: 'blur(8px)' },
+          { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.92 },
+          '-=0.58',
+        )
+        .fromTo('.hero-actions > *',
+          { autoAlpha: 0, y: 18, rotateX: -8 },
+          { autoAlpha: 1, y: 0, rotateX: 0, duration: 0.72, stagger: 0.12 },
+          '-=0.52',
+        )
+        .fromTo('.hero-visual-shell',
+          { clipPath: 'inset(10% 0 90% 0 round 30px)', scale: 1.075, y: 26 },
+          { clipPath: 'inset(0% 0 0% 0 round 30px)', scale: 1, y: 0, duration: 1.42 },
+          0.16,
+        )
+        .fromTo('.hero-visual-index, .hero-visual-caption',
+          { autoAlpha: 0, y: 16 },
+          { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.1 },
+          '-=0.42',
+        )
+        .fromTo('.hero-bottom-rail',
+          { autoAlpha: 0, y: 16, clipPath: 'inset(0 0 100% 0)' },
+          { autoAlpha: 1, y: 0, clipPath: 'inset(0 0 0% 0)', duration: 0.8 },
+          '-=0.32',
+        );
+
+      gsap.to('.hero-orbit-system', {
+        rotation: 360,
+        duration: 56,
+        ease: 'none',
+        repeat: -1,
+        transformOrigin: '50% 50%',
+      });
+      gsap.to('.hero-route-path', {
+        strokeDashoffset: 0,
+        duration: 4.2,
+        ease: 'power2.inOut',
+        repeat: -1,
+        repeatDelay: 1.1,
+      });
+    }, root);
+
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const target = entry.target as HTMLElement;
+        gsap.fromTo(target,
+          { clipPath: 'inset(0 0 100% 0 round 18px)', y: 34, rotateX: 5 },
+          { clipPath: 'inset(0 0 0% 0 round 18px)', y: 0, rotateX: 0, duration: 1.05, ease: 'power4.out' },
+        );
+        revealObserver.unobserve(target);
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.14 });
+
+    root.querySelectorAll<HTMLElement>('[data-motion-reveal]').forEach((node) => revealObserver.observe(node));
+
+    return () => {
+      revealObserver.disconnect();
+      context.revert();
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = homeRef.current;
+    if (!root) return;
+
+    const videos = Array.from(root.querySelectorAll<HTMLVideoElement>('video[data-motion-video]'));
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        const video = entry.target as HTMLVideoElement;
+        if (entry.isIntersecting && !motionPausedRef.current) {
+          void video.play().catch(() => undefined);
+        } else {
+          video.pause();
+        }
+      });
+    }, { rootMargin: '140px 0px', threshold: 0.08 });
+
+    videos.forEach((video) => observer.observe(video));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const root = homeRef.current;
+    if (!root) return;
+
+    root.classList.toggle('motion-paused', motionPaused);
+    const videos = root.querySelectorAll<HTMLVideoElement>('video[data-motion-video]');
+    videos.forEach((video) => {
+      if (motionPaused) {
+        video.pause();
+      } else {
+        const rect = video.getBoundingClientRect();
+        if (rect.bottom > 0 && rect.top < window.innerHeight) {
+          void video.play().catch(() => undefined);
+        }
+      }
+    });
+  }, [motionPaused]);
+
   return (
     <MarketingLayout page={PAGE}>
-      <div className="redesign-home">
-        <section className="home-hero" aria-labelledby="home-heading">
-          <div className="home-hero-copy">
-            <p className="public-eyebrow">SONALIT / OPERATIONAL INTELLIGENCE PLATFORM</p>
-            <h1 id="home-heading">One operational picture.<br /><span>Complete control.</span></h1>
-            <p className="home-hero-lead">Manage fleet movements, coordinate convoys, maintain container custody and connect security response through one operational platform.</p>
-            <div className="home-hero-actions">
-              <a className="btn btn-primary" href="/contact">Discuss your operation <span aria-hidden="true">↗</span></a>
-              <a className="btn btn-secondary" href="/login">Access Platform <span aria-hidden="true">↗</span></a>
+      <div ref={homeRef} className={`redesign-home cinematic-home${motionPaused ? ' motion-paused' : ''}`}>
+        <section className="cinematic-hero" aria-labelledby="home-heading">
+          <div className="cinematic-hero-grid" aria-hidden="true" />
+          <div className="hero-copy">
+            <p className="hero-eyebrow"><span /> SONALIT / OPERATIONAL INTELLIGENCE PLATFORM</p>
+            <h1 id="home-heading" className="hero-title">
+              <span className="hero-title-line"><span>One operational</span></span>
+              <span className="hero-title-line"><span>picture.</span></span>
+              <span className="hero-title-line hero-title-accent"><span>Complete control.</span></span>
+            </h1>
+            <p className="hero-lead">
+              Manage fleet movements, coordinate convoys, maintain container custody and connect security response through one operational platform.
+            </p>
+            <div className="hero-actions">
+              <a className="hero-action-primary" href="/contact">Discuss your operation <span aria-hidden="true">↗</span></a>
+              <a className="hero-action-secondary" href="#products"><span className="hero-action-play" aria-hidden="true">↘</span> Explore the platform</a>
             </div>
-            <div className="home-hero-proof" aria-label="Four connected operational areas">
-              <span>FLEET</span><span>CONVOY</span><span>CONTAINER</span><span>SECURITY</span>
+            <div className="hero-proof-line" aria-label="Four connected operational areas">
+              <span>FLEET</span><i aria-hidden="true" /><span>CONVOY</span><i aria-hidden="true" /><span>CONTAINER</span><i aria-hidden="true" /><span>SECURITY</span>
             </div>
           </div>
 
-          <figure className="movement-record" aria-labelledby="movement-record-caption">
-            <div className="movement-record-heading">
-              <div><span className="movement-record-kicker">ILLUSTRATIVE EXAMPLE</span><strong>One container move</strong></div>
-              <span className="movement-record-reference">MOVEMENT RECORD / 01</span>
+          <div className="hero-visual" onPointerMove={setHeroParallax} onPointerLeave={resetHeroParallax}>
+            <div className="hero-visual-shell">
+              <video className="hero-film" muted loop playsInline preload="none" data-motion-video aria-hidden="true" tabIndex={-1}>
+                <source src={FILM.truckAerial} type="video/mp4" />
+              </video>
+              <div className="hero-film-grade" aria-hidden="true" />
+              <div className="hero-film-grain" aria-hidden="true" />
+              <div className="hero-visual-index">
+                <span>01 / MOVEMENT</span><span>ILLUSTRATIVE FILM</span>
+              </div>
+              <svg className="hero-route-art" viewBox="0 0 680 600" fill="none" aria-hidden="true">
+                <g className="hero-orbit-system">
+                  <ellipse cx="342" cy="290" rx="235" ry="116" transform="rotate(-19 342 290)" stroke="rgba(255,255,255,.25)" strokeWidth="1" strokeDasharray="5 12" />
+                  <ellipse cx="342" cy="290" rx="286" ry="166" transform="rotate(18 342 290)" stroke="rgba(255,138,53,.45)" strokeWidth="1.2" />
+                  <circle cx="342" cy="290" r="5" fill="#ff8a35" />
+                  <circle cx="342" cy="290" r="17" stroke="#ff8a35" strokeOpacity=".8" />
+                </g>
+                <path className="hero-route-path" d="M78 432 C154 392 174 298 266 318 S396 388 448 290 S542 163 618 182" stroke="#ff943f" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="980" strokeDashoffset="980" />
+                <g fill="#fff" stroke="#ff943f" strokeWidth="2">
+                  <circle cx="78" cy="432" r="5" /><circle cx="266" cy="318" r="5" /><circle cx="448" cy="290" r="5" /><circle cx="618" cy="182" r="5" />
+                </g>
+              </svg>
+              <div className="hero-visual-caption">
+                <span className="hero-caption-mark" aria-hidden="true" />
+                <div><small>CONNECTED OPERATIONAL CONTEXT</small><strong>From route to final proof.</strong></div>
+              </div>
+              <span className="hero-visual-coordinate" aria-hidden="true">ROUTE / CUSTODY / RESPONSE</span>
             </div>
-            <ol className="movement-record-list">
-              {MOVEMENT_EVENTS.map((event, index) => (
-                <li key={event.title}>
-                  <span className="movement-record-number">{String(index + 1).padStart(2, '0')}</span>
-                  <div>
-                    <small>{event.domain}</small>
-                    <strong>{event.title}</strong>
-                    <p>{event.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <figcaption id="movement-record-caption">Illustrative sequence only—not a live shipment, device feed or customer record. Actual events depend on configured workflows and submitted source data.</figcaption>
-          </figure>
+            <div className="hero-visual-orbit hero-visual-orbit-a" aria-hidden="true" />
+            <div className="hero-visual-orbit hero-visual-orbit-b" aria-hidden="true" />
+          </div>
+
+          <div className="hero-bottom-rail">
+            <span>ONE OPERATIONAL RECORD</span>
+            <div className="hero-bottom-track" aria-hidden="true"><span /></div>
+            <span>FLEET → CONVOY → CUSTODY → RESPONSE</span>
+          </div>
+
+          <button
+            className="hero-motion-toggle"
+            type="button"
+            aria-pressed={motionPaused}
+            onClick={() => setMotionPaused((current) => !current)}
+          >
+            <span className={motionPaused ? 'motion-toggle-icon is-paused' : 'motion-toggle-icon'} aria-hidden="true" />
+            {motionPaused ? 'Play motion' : 'Pause motion'}
+          </button>
+          <a className="hero-scroll-cue" href="#products"><span>SCROLL TO EXPLORE</span><i aria-hidden="true" /></a>
         </section>
 
-        <section className="home-products" id="products" aria-labelledby="products-heading">
-          <div className="section-heading-row">
-            <div><p className="public-eyebrow">FOUR OPERATIONAL DOMAINS</p><h2 id="products-heading">The work, organised around the operation.</h2></div>
-            <p>Four connected product areas. One consistent operational context.</p>
+        <section className="cinematic-domains" id="products" aria-labelledby="products-heading">
+          <div className="cinematic-section-heading">
+            <div>
+              <p className="cinematic-kicker">THE SONALIT PLATFORM / 01—04</p>
+              <h2 id="products-heading">Four disciplines.<br /><span>One connected operation.</span></h2>
+            </div>
+            <p>Explore the work through the systems that keep assets, routes, custody and response connected.</p>
           </div>
-          <div className="domain-list">
+
+          <div className="domain-film-grid">
             {PRODUCTS.map((product) => (
-              <article className="domain-row" key={product.href}>
-                <div className="domain-row-index">{product.index}</div>
-                <div className="domain-row-main">
-                  <p className="domain-row-tag">{product.tag}</p>
-                  <h3><a href={product.href}>{product.title}</a></h3>
-                  <p>{product.summary}</p>
+              <a
+                className={`domain-film-card domain-film-${product.visual}`}
+                href={product.href}
+                key={product.href}
+                data-motion-reveal
+                onPointerMove={setCardTilt}
+                onPointerLeave={resetCardTilt}
+              >
+                <div className="domain-film-media" aria-hidden="true">
+                  {product.film ? (
+                    <video muted loop playsInline preload="none" data-motion-video tabIndex={-1}>
+                      <source src={product.film} type="video/mp4" />
+                    </video>
+                  ) : (
+                    <div className="security-film-art">
+                      <svg viewBox="0 0 520 340" fill="none">
+                        <defs>
+                          <radialGradient id="security-radar-gradient" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stopColor="#ff8a35" stopOpacity=".18" />
+                            <stop offset="100%" stopColor="#ff8a35" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+                        <rect width="520" height="340" fill="#07111d" />
+                        <g stroke="rgba(180,210,235,.13)" strokeWidth="1">
+                          {Array.from({length: 11}, (_, index) => <path key={`v${index}`} d={`M${36 + index * 45} 0 V340`} />)}
+                          {Array.from({length: 8}, (_, index) => <path key={`h${index}`} d={`M0 ${34 + index * 42} H520`} />)}
+                        </g>
+                        <circle cx="264" cy="174" r="132" stroke="rgba(255,255,255,.17)" />
+                        <circle cx="264" cy="174" r="92" stroke="rgba(255,255,255,.14)" />
+                        <circle cx="264" cy="174" r="51" stroke="rgba(255,255,255,.12)" />
+                        <path d="M264 174 L394 86 A158 158 0 0 1 408 222 Z" fill="url(#security-radar-gradient)" />
+                        <path d="M264 174 L394 86" stroke="#ff8a35" strokeWidth="2" />
+                        <path d="M54 256 C118 226 145 228 186 180 S286 120 334 149 S407 226 470 184" stroke="#6ba7c8" strokeOpacity=".6" strokeWidth="1.5" strokeDasharray="5 8" />
+                        <g fill="#ff8a35"><circle cx="264" cy="174" r="4" /><circle cx="394" cy="86" r="4" /><circle cx="334" cy="149" r="3" /></g>
+                        <g stroke="#ff8a35" strokeOpacity=".65"><circle cx="394" cy="86" r="15" /><circle cx="334" cy="149" r="11" /></g>
+                      </svg>
+                    </div>
+                  )}
+                  <div className="domain-film-shade" />
+                  <span className="domain-film-index">{product.index} / 04</span>
+                  <span className="domain-film-tag">{product.tag}</span>
                 </div>
-                <div className="domain-row-detail">
-                  <p>{product.detail}</p>
-                  <a className="text-link" href={product.href}>Explore {product.title} <span aria-hidden="true">↗</span></a>
+                <div className="domain-film-copy">
+                  <div><h3>{product.title}</h3><p>{product.summary}</p></div>
+                  <span className="domain-film-arrow" aria-hidden="true">↗</span>
+                  <small>{product.detail}</small>
                 </div>
-              </article>
+              </a>
             ))}
           </div>
+          <p className="cinematic-media-note">Cinematic footage is illustrative and does not show a live Sonalit screen or operational feed.</p>
         </section>
 
-        <section className="home-continuity home-certainty" aria-labelledby="continuity-heading">
-          <div className="home-continuity-intro">
-            <p className="public-eyebrow">INFORMATION INTEGRITY</p>
-            <h2 id="continuity-heading">Facts and estimates must never look the same.</h2>
-            <p>Operational decisions depend on knowing how a piece of information was obtained. Sonalit keeps recorded evidence distinct from derived models, analytical interpretation and forecasts.</p>
-            <a className="text-link" href="/technology">How Sonalit handles information <span aria-hidden="true">↗</span></a>
+        <section className="home-movement-story" aria-labelledby="movement-story-heading">
+          <div className="movement-story-intro">
+            <p className="cinematic-kicker">A MOVEMENT, CONNECTED</p>
+            <h2 id="movement-story-heading">Keep the context<br /><span>through every hand-off.</span></h2>
+            <p>A single container movement can cross teams, locations and responsibilities. The record should carry the relevant context with it.</p>
+            <a className="home-text-link" href="/container-delivery">Explore the custody lifecycle <span aria-hidden="true">↗</span></a>
+          </div>
+          <ol className="movement-story-timeline">
+            {MOVEMENT_EVENTS.map((event, index) => (
+              <li key={event.title} data-motion-reveal>
+                <span className="movement-story-index">{String(index + 1).padStart(2, '0')}</span>
+                <div><small>{event.domain}</small><strong>{event.title}</strong><p>{event.detail}</p></div>
+              </li>
+            ))}
+          </ol>
+          <p className="cinematic-media-note">Illustrative sequence only—not a live shipment, device feed or customer record.</p>
+        </section>
+
+        <section className="home-certainty home-certainty-cinematic" aria-labelledby="continuity-heading">
+          <div className="home-certainty-intro">
+            <p className="cinematic-kicker">INFORMATION INTEGRITY</p>
+            <h2 id="continuity-heading">Facts and estimates<br /><span>must never look the same.</span></h2>
+            <p>Operational decisions depend on knowing how information was obtained. Sonalit keeps recorded evidence distinct from derived models, analytical interpretation and forecasts.</p>
+            <a className="home-text-link" href="/technology">Explore the 8D model <span aria-hidden="true">↗</span></a>
           </div>
           <div className="home-certainty-grid">
             {INFORMATION_STATES.map(([label, detail], index) => (
-              <article className={`home-certainty-item home-certainty-${label.toLowerCase()}`} key={label}>
+              <article className={`home-certainty-item home-certainty-${label.toLowerCase()}`} key={label} data-motion-reveal>
                 <span>{String(index + 1).padStart(2, '0')} / {label}</span>
                 <p>{detail}</p>
               </article>
@@ -114,13 +402,13 @@ export default function Home(): React.ReactElement {
           </div>
         </section>
 
-        <section className="home-intelligence" aria-labelledby="intelligence-heading">
-          <div className="home-intelligence-number">02</div>
+        <section className="home-intelligence-cinematic" aria-labelledby="intelligence-heading">
+          <div className="home-intelligence-mark" aria-hidden="true"><span>8D</span><i /></div>
           <div>
-            <p className="public-eyebrow">SHARED PLATFORM CAPABILITY</p>
-            <h2 id="intelligence-heading">Context that stays attached to the record.</h2>
-            <p>Location, time, identity, motion, source integrity, security, evidence and future state give operators a way to examine more than a point on a map. Analytical and predicted information remains distinct from observed information.</p>
-            <a className="text-link" href="/technology">Explore the platform architecture <span aria-hidden="true">↗</span></a>
+            <p className="cinematic-kicker">SHARED PLATFORM CAPABILITY</p>
+            <h2 id="intelligence-heading">A route is one dimension.<br /><span>Context is the system.</span></h2>
+            <p>Location, time, identity, motion, source integrity, security, evidence and future state let operators examine more than a point on a map.</p>
+            <a className="home-text-link" href="/technology">Explore the platform architecture <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
