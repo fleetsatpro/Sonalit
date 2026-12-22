@@ -1739,3 +1739,234 @@
 .sonalit-public.site-redesign .home-certainty-cinematic .home-text-link {
   color: #8f441d;
 }
+
+
+/* SECOND-PASS ART DIRECTION — full-stage freight film and editorial typography */
+.sonalit-public.site-redesign {
+  --site-display: 'Syne', 'Space Grotesk', system-ui, sans-serif;
+  --site-display-accent: 'Fraunces', Georgia, serif;
+  --site-sans: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --site-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .cinematic-hero {
+  display:block; position:relative; isolation:isolate;
+  min-height:max(820px,100svh); height:min(1020px,100svh);
+  overflow:hidden; padding:158px clamp(24px,6.4vw,104px) 150px;
+  background:#050a12;
+}
+.sonalit-public.site-redesign .cinematic-hero::before {
+  z-index:1; opacity:.18; background-size:112px 112px;
+  mask-image:linear-gradient(90deg,black,transparent 66%);
+}
+.sonalit-public.site-redesign .cinematic-hero-grid {
+  z-index:1; opacity:.62;
+  background:
+    linear-gradient(90deg,rgba(4,9,16,.3),transparent 66%),
+    radial-gradient(circle at 70% 26%,rgba(255,255,255,.09),transparent 1px) 0 0 / 34px 34px;
+}
+.sonalit-public.site-redesign .hero-visual {
+  position:absolute; z-index:0; inset:0; width:100%; height:100%;
+  margin:0; padding:0; perspective:none; pointer-events:none;
+}
+.sonalit-public.site-redesign .hero-visual-shell {
+  position:absolute; inset:0; width:100%; height:100%; min-height:0;
+  overflow:hidden; border:0; border-radius:0; background:#101a25;
+  box-shadow:none; transform:none; transition:none;
+}
+.sonalit-public.site-redesign .hero-film {
+  object-fit:cover; object-position:64% 49%;
+  filter:brightness(.72) contrast(1.12) saturate(.92);
+  transform:scale(1.025);
+  animation:sonalit-hero-film-drift 24s cubic-bezier(.42,0,.58,1) infinite alternate;
+}
+.sonalit-public.site-redesign .hero-film-grade {
+  background:
+    linear-gradient(90deg,rgba(4,9,16,.97) 0%,rgba(4,9,16,.93) 22%,rgba(4,9,16,.80) 40%,rgba(4,9,16,.34) 64%,rgba(4,9,16,.12) 100%),
+    linear-gradient(0deg,rgba(4,9,16,.88) 0%,rgba(4,9,16,.16) 34%,rgba(4,9,16,.04) 76%,rgba(4,9,16,.28) 100%),
+    radial-gradient(ellipse at 71% 42%,transparent 18%,rgba(3,8,14,.19) 100%);
+}
+.sonalit-public.site-redesign .hero-film-grain { opacity:.095; mix-blend-mode:soft-light; }
+.sonalit-public.site-redesign .hero-copy {
+  position:relative; z-index:3; width:min(760px,65%); max-width:760px;
+  padding:38px 0 0; margin:0;
+}
+.sonalit-public.site-redesign .hero-eyebrow {
+  color:#ffab70; font-size:10px; letter-spacing:.18em;
+}
+.sonalit-public.site-redesign .hero-eyebrow > span {
+  width:32px; background:#ff8a32; box-shadow:0 0 22px rgba(255,138,50,.76);
+}
+.sonalit-public.site-redesign .hero-title {
+  max-width:920px; margin-top:31px; font-family:var(--site-display);
+  font-size:clamp(66px,7.8vw,116px); font-weight:750;
+  line-height:.93; letter-spacing:-.085em; text-wrap:balance;
+}
+.sonalit-public.site-redesign .hero-title-line { padding:.035em .08em .12em 0; }
+.sonalit-public.site-redesign .hero-title-line > span { transform-origin:0% 100%; }
+.sonalit-public.site-redesign .hero-title-accent {
+  color:#ff964f; text-shadow:0 9px 55px rgba(255,123,45,.16);
+}
+.sonalit-public.site-redesign .hero-title-accent > span {
+  font-family:var(--site-display-accent); font-size:.93em;
+  font-weight:500; font-style:italic; letter-spacing:-.075em;
+}
+.sonalit-public.site-redesign .hero-lead {
+  max-width:570px; margin-top:26px; color:rgba(235,242,250,.79);
+  font-size:clamp(16px,1.35vw,19px); line-height:1.7; text-wrap:pretty;
+}
+.sonalit-public.site-redesign .hero-actions { margin-top:31px; }
+.sonalit-public.site-redesign .hero-action-primary {
+  min-height:55px; padding-inline:23px; border-radius:3px;
+  background:#ff8a32; border-color:#ff8a32; box-shadow:0 12px 36px rgba(255,123,45,.24);
+}
+.sonalit-public.site-redesign .hero-action-primary:hover {
+  background:#ff9d52; border-color:#ff9d52; box-shadow:0 18px 52px rgba(255,123,45,.32);
+}
+.sonalit-public.site-redesign .hero-action-secondary {
+  border-color:rgba(229,239,250,.4); background:rgba(7,14,23,.32);
+}
+.sonalit-public.site-redesign .hero-proof-line {
+  margin-top:46px; color:rgba(229,240,252,.68); gap:14px; font-size:9px;
+}
+.sonalit-public.site-redesign .hero-route-art {
+  inset:1% 0 auto auto; width:min(68%,960px); height:96%;
+  opacity:.74; filter:drop-shadow(0 0 10px rgba(255,134,49,.34));
+}
+.sonalit-public.site-redesign .hero-orbit-system { opacity:.62; }
+.sonalit-public.site-redesign .hero-visual-index {
+  z-index:3; top:30px; left:auto; right:clamp(24px,6.4vw,104px);
+  color:rgba(239,246,254,.86); font-size:9px;
+}
+.sonalit-public.site-redesign .hero-visual-index span:last-child { color:#ffc18f; }
+.sonalit-public.site-redesign .hero-visual-caption {
+  z-index:3; right:clamp(24px,6.4vw,104px); bottom:82px; left:auto;
+  width:min(350px,31vw); max-width:350px; padding:17px 20px;
+  border-color:rgba(230,241,253,.24); background:rgba(4,10,18,.61);
+}
+.sonalit-public.site-redesign .hero-visual-caption strong { font-size:15px; }
+.sonalit-public.site-redesign .hero-visual-coordinate {
+  z-index:3; right:24px; bottom:190px; color:rgba(239,246,254,.72); font-size:8px;
+}
+.sonalit-public.site-redesign .hero-visual-orbit { display:none; }
+.sonalit-public.site-redesign .hero-bottom-rail { z-index:4; bottom:21px; }
+.sonalit-public.site-redesign .hero-motion-toggle {
+  z-index:5; bottom:55px; right:clamp(24px,6.4vw,104px);
+  border-color:rgba(230,241,253,.26); background:rgba(4,10,18,.72);
+}
+.sonalit-public.site-redesign .hero-scroll-cue {
+  z-index:5; bottom:31px; right:50%; color:rgba(231,241,251,.65);
+}
+/* Two large editorial cards per row replace the catalogue-like four-up grid. */
+.sonalit-public.site-redesign .domain-film-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px; row-gap:18px;
+}
+.sonalit-public.site-redesign .domain-film-card { min-height:520px; border-radius:12px; }
+.sonalit-public.site-redesign .domain-film-card:nth-child(2),
+.sonalit-public.site-redesign .domain-film-card:nth-child(3) { min-height:490px; }
+.sonalit-public.site-redesign .domain-film-copy { padding:320px 23px 22px; }
+.sonalit-public.site-redesign .domain-film-copy h3 {
+  font-size:clamp(20px,1.8vw,25px);
+}
+.sonalit-public.site-redesign .domain-film-copy p { max-width:42ch; font-size:13px; }
+.sonalit-public.site-redesign .domain-film-copy small { font-size:8px; }
+.sonalit-public.site-redesign .domain-film-tag,
+.sonalit-public.site-redesign .domain-film-index { top:20px; font-size:9px; }
+.sonalit-public.site-redesign .cinematic-section-heading h2,
+.sonalit-public.site-redesign .movement-story-intro h2,
+.sonalit-public.site-redesign .home-certainty-intro h2,
+.sonalit-public.site-redesign .home-intelligence-cinematic h2 {
+  font-family:var(--site-display); letter-spacing:-.065em;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-intro h2 span {
+  font-family:var(--site-display-accent); font-style:italic; font-weight:500;
+}
+.sonalit-public.site-redesign .home-intelligence-mark {
+  font-family:var(--site-display-accent); font-style:italic;
+}
+@keyframes sonalit-hero-film-drift {
+  0% { transform:scale(1.025) translate3d(0,0,0); }
+  100% { transform:scale(1.095) translate3d(-.6%,.25%,0); }
+}
+.sonalit-public.site-redesign .motion-paused .hero-film { animation-play-state:paused !important; }
+@media (max-width:1120px) {
+  .sonalit-public.site-redesign .hero-copy { width:min(720px,70%); }
+  .sonalit-public.site-redesign .hero-title { font-size:clamp(60px,8.3vw,92px); }
+  .sonalit-public.site-redesign .hero-visual-caption { width:320px; }
+}
+@media (max-width:800px) {
+  .sonalit-public.site-redesign[data-page-kind="home"] .cinematic-hero {
+    height:auto; min-height:max(900px,100svh); padding:128px 22px 106px; display:block;
+  }
+  .sonalit-public.site-redesign .hero-copy {
+    width:100%; max-width:690px; padding:26px 0 0;
+  }
+  .sonalit-public.site-redesign .hero-title {
+    margin-top:23px; font-size:clamp(54px,10.2vw,82px); line-height:.98;
+  }
+  .sonalit-public.site-redesign .hero-lead {
+    max-width:48ch; margin-top:20px; font-size:16px;
+  }
+  .sonalit-public.site-redesign .hero-proof-line { margin-top:30px; }
+  .sonalit-public.site-redesign .hero-visual {
+    position:absolute; inset:0; width:100%; max-width:none; margin:0; padding:0;
+  }
+  .sonalit-public.site-redesign .hero-visual-shell {
+    position:absolute; inset:0; height:100%; min-height:0;
+  }
+  .sonalit-public.site-redesign .hero-film {
+    object-position:64% center; filter:brightness(.6) contrast(1.13) saturate(.9);
+  }
+  .sonalit-public.site-redesign .hero-film-grade {
+    background:
+      linear-gradient(90deg,rgba(4,9,16,.91),rgba(4,9,16,.58) 48%,rgba(4,9,16,.15)),
+      linear-gradient(0deg,rgba(4,9,16,.92) 0%,rgba(4,9,16,.2) 55%,rgba(4,9,16,.4) 100%);
+  }
+  .sonalit-public.site-redesign .hero-route-art {
+    width:100%; height:65%; top:29%; opacity:.42;
+  }
+  .sonalit-public.site-redesign .hero-visual-index {
+    top:24px; right:22px; left:auto; font-size:8px;
+  }
+  .sonalit-public.site-redesign .hero-visual-caption {
+    right:18px; left:auto; bottom:58px; width:min(340px,calc(100% - 36px)); max-width:none;
+  }
+  .sonalit-public.site-redesign .hero-visual-coordinate { display:none; }
+  .sonalit-public.site-redesign .hero-bottom-rail { display:none; }
+  .sonalit-public.site-redesign .hero-motion-toggle { right:18px; bottom:17px; }
+  .sonalit-public.site-redesign .hero-scroll-cue { right:auto; left:20px; bottom:27px; transform:none; }
+  .sonalit-public.site-redesign .domain-film-grid { grid-template-columns:1fr; gap:13px; }
+  .sonalit-public.site-redesign .domain-film-card,
+  .sonalit-public.site-redesign .domain-film-card:nth-child(2),
+  .sonalit-public.site-redesign .domain-film-card:nth-child(3) { min-height:430px; }
+  .sonalit-public.site-redesign .domain-film-copy { padding:260px 20px 20px; }
+}
+@media (max-width:620px) {
+  .sonalit-public.site-redesign[data-page-kind="home"] .cinematic-hero {
+    min-height:max(860px,100svh); padding:112px 18px 94px;
+  }
+  .sonalit-public.site-redesign .hero-eyebrow { font-size:8px; letter-spacing:.1em; }
+  .sonalit-public.site-redesign .hero-title {
+    font-size:clamp(49px,12vw,68px); line-height:.99; letter-spacing:-.08em;
+  }
+  .sonalit-public.site-redesign .hero-title-accent > span { font-size:.92em; }
+  .sonalit-public.site-redesign .hero-lead { font-size:15px; line-height:1.62; }
+  .sonalit-public.site-redesign .hero-actions {
+    flex-direction:row; align-items:center; flex-wrap:wrap; gap:9px; margin-top:22px;
+  }
+  .sonalit-public.site-redesign .hero-actions > a {
+    width:auto; min-height:48px; padding-inline:14px; font-size:12px;
+  }
+  .sonalit-public.site-redesign .hero-proof-line { font-size:7px; gap:8px; }
+  .sonalit-public.site-redesign .hero-visual-caption { bottom:55px; padding:12px; }
+  .sonalit-public.site-redesign .hero-visual-caption strong { font-size:13px; }
+  .sonalit-public.site-redesign .cinematic-domains { padding:66px 18px 58px; }
+  .sonalit-public.site-redesign .domain-film-card,
+  .sonalit-public.site-redesign .domain-film-card:nth-child(2),
+  .sonalit-public.site-redesign .domain-film-card:nth-child(3) { min-height:390px; }
+  .sonalit-public.site-redesign .domain-film-copy { padding:225px 17px 17px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .sonalit-public.site-redesign .hero-film {
+    animation:none !important; transform:none !important;
+  }
+}

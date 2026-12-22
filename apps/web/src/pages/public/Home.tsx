@@ -5,15 +5,17 @@ import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/');
 
-// Mixkit Stock Video Free License: commercial use permitted.
-// Decorative footage only. No video frame is presented as Sonalit telemetry.
+// Licensed illustrative stock footage (Pexels / Mixkit).
+// Cinematic media only: never presented as a live Sonalit camera or customer feed.
 const FILM = {
-  truckAerial: 'https://assets.mixkit.co/videos/52019/52019-720.mp4',
-  truckPoster: 'https://assets.mixkit.co/videos/52019/52019-thumb-720-0.jpg',
+  heroTruck: 'https://videos.pexels.com/video-files/4320049/4320049-hd_1920_1080_30fps.mp4',
+  heroPoster: 'https://images.pexels.com/photos/11087837/pexels-photo-11087837.jpeg?auto=compress&dpr=1&h=750&w=1260',
+  fleet: 'https://assets.mixkit.co/videos/2741/2741-360.mp4',
+  fleetPoster: 'https://assets.mixkit.co/videos/2741/2741-thumb-720-0.jpg',
   convoyRoad: 'https://assets.mixkit.co/videos/52013/52013-360.mp4',
   convoyPoster: 'https://assets.mixkit.co/videos/52013/52013-thumb-720-0.jpg',
-  portCargo: 'https://assets.mixkit.co/videos/4011/4011-360.mp4',
-  portPoster: 'https://assets.mixkit.co/videos/4011/4011-thumb-720-0.jpg',
+  portCargo: 'https://assets.mixkit.co/videos/4450/4450-360.mp4',
+  portPoster: 'https://assets.mixkit.co/videos/4450/4450-thumb-720-0.jpg',
 };
 
 const PRODUCTS = [
@@ -24,8 +26,8 @@ const PRODUCTS = [
     tag: 'ASSET / MOVEMENT',
     summary: 'Know the asset, the people assigned to it and the movement record behind every position.',
     detail: 'Vehicles · Drivers · Devices · GPS history',
-    film: FILM.truckAerial,
-    poster: FILM.truckPoster,
+    film: FILM.fleet,
+    poster: FILM.fleetPoster,
     visual: 'fleet',
   },
   {
@@ -266,14 +268,13 @@ export default function Home(): React.ReactElement {
         <section className="cinematic-hero" aria-labelledby="home-heading">
           <div className="cinematic-hero-grid" aria-hidden="true" />
           <div className="hero-copy">
-            <p className="hero-eyebrow"><span /> SONALIT / OPERATIONAL INTELLIGENCE PLATFORM</p>
+            <p className="hero-eyebrow"><span /> SONALIT / MOVEMENT INTELLIGENCE</p>
             <h1 id="home-heading" className="hero-title">
-              <span className="hero-title-line"><span>One operational</span></span>
-              <span className="hero-title-line"><span>picture.</span></span>
-              <span className="hero-title-line hero-title-accent"><span>Complete control.</span></span>
+              <span className="hero-title-line"><span>Movement,</span></span>
+              <span className="hero-title-line hero-title-accent"><span>made intelligible.</span></span>
             </h1>
             <p className="hero-lead">
-              Manage fleet movements, coordinate convoys, maintain container custody and connect security response through one operational platform.
+              Connect fleet movements, convoy planning, container custody and security response—with the context teams need at every hand-off.
             </p>
             <div className="hero-actions">
               <a className="hero-action-primary" href="/contact">Discuss your operation <span aria-hidden="true">↗</span></a>
@@ -286,13 +287,13 @@ export default function Home(): React.ReactElement {
 
           <div className="hero-visual" onPointerMove={setHeroParallax} onPointerLeave={resetHeroParallax}>
             <div className="hero-visual-shell">
-              <video className="hero-film" poster={FILM.truckPoster} muted loop playsInline preload="none" data-motion-video aria-hidden="true" tabIndex={-1}>
-                <source src={FILM.truckAerial} type="video/mp4" />
+              <video className="hero-film" poster={FILM.heroPoster} muted loop playsInline preload="none" data-motion-video aria-hidden="true" tabIndex={-1}>
+                <source src={FILM.heroTruck} type="video/mp4" />
               </video>
               <div className="hero-film-grade" aria-hidden="true" />
               <div className="hero-film-grain" aria-hidden="true" />
               <div className="hero-visual-index">
-                <span>01 / MOVEMENT</span><span>ILLUSTRATIVE FILM</span>
+                <span>FIELD FILM / 01</span><span>ILLUSTRATIVE FOOTAGE</span>
               </div>
               <svg className="hero-route-art" viewBox="0 0 680 600" fill="none" aria-hidden="true">
                 <g className="hero-orbit-system">
@@ -308,16 +309,16 @@ export default function Home(): React.ReactElement {
               </svg>
               <div className="hero-visual-caption">
                 <span className="hero-caption-mark" aria-hidden="true" />
-                <div><small>CONNECTED OPERATIONAL CONTEXT</small><strong>From route to final proof.</strong></div>
+                <div><small>ONE CONNECTED OPERATION</small><strong>Movement, with context.</strong></div>
               </div>
-              <span className="hero-visual-coordinate" aria-hidden="true">ROUTE / CUSTODY / RESPONSE</span>
+              <span className="hero-visual-coordinate" aria-hidden="true">FLEET / ROUTE / CUSTODY / RESPONSE</span>
             </div>
             <div className="hero-visual-orbit hero-visual-orbit-a" aria-hidden="true" />
             <div className="hero-visual-orbit hero-visual-orbit-b" aria-hidden="true" />
           </div>
 
           <div className="hero-bottom-rail">
-            <span>ONE OPERATIONAL RECORD</span>
+            <span>ONE CONNECTED OPERATING PICTURE</span>
             <div className="hero-bottom-track" aria-hidden="true"><span /></div>
             <span>FLEET → CONVOY → CUSTODY → RESPONSE</span>
           </div>
