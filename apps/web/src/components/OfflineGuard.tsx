@@ -31,7 +31,7 @@ function isOfflineCapable(pathname: string): boolean {
 }
 
 function isPublicMarketingPath(pathname: string): boolean {
-  const normalized = pathname.replace(/\\/+$/, '') || '/';
+  const normalized = pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
   return PUBLIC_PAGES.some((page) => page.path === normalized);
 }
 
