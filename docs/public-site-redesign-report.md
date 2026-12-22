@@ -55,8 +55,17 @@ The new technical explainer route is \`/technology\`. It is registered in the ro
 - Static HTML prerendering remains in place; new public content is added to its route/component registry.
 - The shared site header uses ordinary anchors and native disclosure elements, preserving useful navigation without requiring custom menu JavaScript.
 
+## Verification results
+
+- Cloudflare Pages completed a successful build and branch-preview deployment for commit `8dceb8cabe189f971640a411f75058aa5984735f`.
+- Preview: [feat/public-site-brand-redes.sonalit.pages.dev](https://feat-public-site-brand-redes.sonalit.pages.dev/).
+- Vercel Preview Comments completed successfully and reported no unresolved feedback.
+- Supabase Preview was skipped because this branch is not associated with a Supabase preview database.
+- Source-level checks confirmed the eight public routes in the router and SEO registry, the Technology page in the static prerender map, the Technology crawl allow-list, and the preserved `/login` route target.
+- A source-level responsive review found and corrected an inherited rule that hid the Access Platform button below 560px.
+
 ## Verification limits
 
-This work was authored on an isolated feature branch. The current execution environment did not provide a local repository checkout or a browser runtime, and outbound GitHub access from the local container was unavailable. Consequently, no local install, TypeScript build, lint run, Playwright run, browser screenshot, Lighthouse report, real-device responsive inspection or production session test is claimed here.
+The Cloudflare result confirms the configured branch build/deployment completed; it does not prove visual correctness or substitute for browser and end-to-end tests. The current execution environment did not provide a local repository checkout or an existing browser runtime. Therefore no separate local package install, direct TypeScript/lint command, Playwright execution, rendered screenshot review, six-pass visual inspection, Lighthouse report, real-device check or authenticated production session test is claimed.
 
-Those checks must be run against the committed branch in the repository's supported CI or authorised preview environment before merge. No production deployment is part of this change.
+Those checks remain release gates to run against the branch preview in the repository's supported browser-testing environment before merge. No production deployment is part of this change.
