@@ -535,7 +535,12 @@
   .sonalit-public.site-redesign .nav { height: 66px; padding-inline: 16px; }
   .sonalit-public.site-redesign .logo { font-size: 18px; }
   .sonalit-public.site-redesign .logo-mark { width: 30px; height: 30px; }
-  .sonalit-public.site-redesign .nav-access { min-height: 40px; padding-inline: 11px; font-size: 11px; }
+  .sonalit-public.site-redesign .nav-right > .nav-access {
+    display: inline-flex;
+    min-height: 40px;
+    padding-inline: 11px;
+    font-size: 11px;
+  }
   .sonalit-public.site-redesign .nav-menu > summary { width: 40px; height: 40px; }
   .sonalit-public.site-redesign .redesign-home,
   .sonalit-public.site-redesign .redesign-detail-page { width: min(100% - 36px, 1320px); }
