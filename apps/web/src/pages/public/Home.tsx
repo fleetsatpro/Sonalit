@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { gsap } from 'gsap';
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
 import { ContactBand } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
@@ -110,6 +109,7 @@ function resetCardTilt(event: React.PointerEvent<HTMLAnchorElement>): void {
 export default function Home(): React.ReactElement {
   const homeRef = useRef<HTMLDivElement>(null);
   const motionPausedRef = useRef(false);
+  const animationsRef = useRef<Animation[]>([]);
   const [motionPaused, setMotionPaused] = useState(false);
   motionPausedRef.current = motionPaused;
 
@@ -128,56 +128,79 @@ export default function Home(): React.ReactElement {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    const context = gsap.context(() => {
-      const intro = gsap.timeline({ defaults: { ease: 'power4.out' } });
+    const animate = (target: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      if (typeof target.animate !== 'function') {
+        target.classList.add('is-revealed');
+        return;
+      }
+      const animation = target.animate(keyframes, options);
+      if (motionPausedRef.current) animation.pause();
+      animationsRef.current.push(animation);
+      animation.onfinish = () => target.classList.add('is-revealed');
+    };
 
-      intro
-        .fromTo('.hero-eyebrow',
-          { autoAlpha: 0, x: -24, clipPath: 'inset(0 100% 0 0)' },
-          { autoAlpha: 1, x: 0, clipPath: 'inset(0 0% 0 0)', duration: 0.82 },
-          0.08,
-        )
-        .fromTo('.hero-title-line > span',
-          { yPercent: 132, rotateX: -18, transformOrigin: '0% 100%' },
-          { yPercent: 0, rotateX: 0, duration: 1.12, stagger: 0.13 },
-          0.18,
-        )
-        .fromTo('.hero-lead',
-          { autoAlpha: 0, y: 26, filter: 'blur(8px)' },
-          { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.92 },
-          '-=0.58',
-        )
-        .fromTo('.hero-actions > *',
-          { autoAlpha: 0, y: 18, rotateX: -8 },
-          { autoAlpha: 1, y: 0, rotateX: 0, duration: 0.72, stagger: 0.12 },
-          '-=0.52',
-        )
-        .fromTo('.hero-visual-shell',
-          { clipPath: 'inset(10% 0 90% 0 round 30px)', scale: 1.075, y: 26 },
-          { clipPath: 'inset(0% 0 0% 0 round 30px)', scale: 1, y: 0, duration: 1.42 },
-          0.16,
-        )
-        .fromTo('.hero-visual-index, .hero-visual-caption',
-          { autoAlpha: 0, y: 16 },
-          { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.1 },
-          '-=0.42',
-        )
-        .fromTo('.hero-bottom-rail',
-          { autoAlpha: 0, y: 16, clipPath: 'inset(0 0 100% 0)' },
-          { autoAlpha: 1, y: 0, clipPath: 'inset(0 0 0% 0)', duration: 0.8 },
-          '-=0.32',
-        );
+    const intro = (selector: string, frames: Keyframe[], duration: number, delay: number, stagger = 0) => {
+      root.querySelectorAll(selector).forEach((target, index) => {
+        animate(target, frames, {
+          duration,
+          delay: delay + index * stagger,
+          easing: 'cubic-bezier(.2,.85,.24,1)',
+          fill: 'both',
+        });
+      });
+    };
 
-    }, root);
+    intro('.hero-eyebrow',
+      [
+        { opacity: 0, transform: 'translateX(-24px)', clipPath: 'inset(0 100% 0 0)' },
+        { opacity: 1, transform: 'translateX(0)', clipPath: 'inset(0 0% 0 0)' },
+      ], 820, 80);
+    intro('.hero-title-line > span',
+      [
+        { opacity: 0, transform: 'translate3d(0,125%,0) rotateX(-18deg)' },
+        { opacity: 1, transform: 'translate3d(0,0,0) rotateX(0deg)' },
+      ], 1120, 180, 135);
+    intro('.hero-lead',
+      [
+        { opacity: 0, transform: 'translateY(26px)', filter: 'blur(8px)' },
+        { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
+      ], 920, 590);
+    intro('.hero-actions > *',
+      [
+        { opacity: 0, transform: 'translateY(18px) rotateX(-8deg)' },
+        { opacity: 1, transform: 'translateY(0) rotateX(0)' },
+      ], 760, 760, 120);
+    intro('.hero-visual-shell',
+      [
+        { clipPath: 'inset(10% 0 90% 0 round 30px)', transform: 'translateY(26px) scale(1.075)' },
+        { clipPath: 'inset(0% 0 0% 0 round 30px)', transform: 'translateY(0) scale(1)' },
+      ], 1420, 160);
+    intro('.hero-visual-index, .hero-visual-caption',
+      [
+        { opacity: 0, transform: 'translateY(16px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ], 700, 930, 100);
+    intro('.hero-bottom-rail',
+      [
+        { opacity: 0, transform: 'translateY(16px)', clipPath: 'inset(0 0 100% 0)' },
+        { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 0 0% 0)' },
+      ], 800, 1080);
 
     const revealObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (!entry.isIntersecting) return;
-        const target = entry.target as HTMLElement;
-        gsap.fromTo(target,
-          { clipPath: 'inset(0 0 100% 0 round 18px)', y: 34, rotateX: 5 },
-          { clipPath: 'inset(0 0 0% 0 round 18px)', y: 0, rotateX: 0, duration: 1.05, ease: 'power4.out' },
-        );
+        const target = entry.target;
+        if (motionPausedRef.current) {
+          target.classList.add('is-revealed');
+        } else {
+          animate(target,
+            [
+              { clipPath: 'inset(0 0 100% 0 round 18px)', transform: 'perspective(1000px) translateY(34px) rotateX(5deg)' },
+              { clipPath: 'inset(0 0 0% 0 round 18px)', transform: 'perspective(1000px) translateY(0) rotateX(0deg)' },
+            ],
+            { duration: 1050, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' },
+          );
+        }
         revealObserver.unobserve(target);
       });
     }, { rootMargin: '0px 0px -8% 0px', threshold: 0.14 });
@@ -186,7 +209,8 @@ export default function Home(): React.ReactElement {
 
     return () => {
       revealObserver.disconnect();
-      context.revert();
+      animationsRef.current.forEach((animation) => animation.cancel());
+      animationsRef.current = [];
     };
   }, []);
 
@@ -219,6 +243,10 @@ export default function Home(): React.ReactElement {
     if (!root) return;
 
     root.classList.toggle('motion-paused', motionPaused);
+    animationsRef.current.forEach((animation) => {
+      if (motionPaused && animation.playState === 'running') animation.pause();
+      if (!motionPaused && animation.playState === 'paused') animation.play();
+    });
     const videos = root.querySelectorAll<HTMLVideoElement>('video[data-motion-video]');
     videos.forEach((video) => {
       if (motionPaused) {
