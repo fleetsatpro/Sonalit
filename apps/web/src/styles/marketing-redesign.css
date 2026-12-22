@@ -452,6 +452,7 @@
 .sonalit-public.site-redesign .architecture-platform { border-left: 3px solid var(--site-ink); }
 .sonalit-public.site-redesign .architecture-tier-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sonalit-public.site-redesign .architecture-users { background: var(--site-panel); }
+.sonalit-public.site-redesign .architecture-users > span { color: #87431f; }
 .sonalit-public.site-redesign .dimension-list {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; padding: 0; border-top: 1px solid var(--site-line-strong);
 }
