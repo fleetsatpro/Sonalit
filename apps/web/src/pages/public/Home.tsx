@@ -102,11 +102,17 @@ function resetCardTilt(event: React.PointerEvent<HTMLAnchorElement>): void {
 
 export default function Home(): React.ReactElement {
   const homeRef = useRef<HTMLDivElement>(null);
-  const motionPausedRef = useRef(
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
-  const [motionPaused, setMotionPaused] = useState(motionPausedRef.current);
+  const motionPausedRef = useRef(false);
+  const [motionPaused, setMotionPaused] = useState(false);
   motionPausedRef.current = motionPaused;
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncPreference = () => setMotionPaused(preference.matches);
+    syncPreference();
+    preference.addEventListener('change', syncPreference);
+    return () => preference.removeEventListener('change', syncPreference);
+  }, []);
 
   useEffect(() => {
     const root = homeRef.current;
@@ -155,20 +161,6 @@ export default function Home(): React.ReactElement {
           '-=0.32',
         );
 
-      gsap.to('.hero-orbit-system', {
-        rotation: 360,
-        duration: 56,
-        ease: 'none',
-        repeat: -1,
-        transformOrigin: '50% 50%',
-      });
-      gsap.to('.hero-route-path', {
-        strokeDashoffset: 0,
-        duration: 4.2,
-        ease: 'power2.inOut',
-        repeat: -1,
-        repeatDelay: 1.1,
-      });
     }, root);
 
     const revealObserver = new IntersectionObserver((entries) => {
@@ -196,6 +188,10 @@ export default function Home(): React.ReactElement {
     if (!root) return;
 
     const videos = Array.from(root.querySelectorAll<HTMLVideoElement>('video[data-motion-video]'));
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      videos.forEach((video) => video.pause());
+      return;
+    }
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const video = entry.target as HTMLVideoElement;

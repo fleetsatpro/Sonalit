@@ -933,14 +933,14 @@
 
 /* Footage container and the optical route overlay. */
 .sonalit-public.site-redesign .hero-visual {
+  --pointer-x: 0;
+  --pointer-y: 0;
   position: relative;
   min-width: 0;
   padding: 14px;
   perspective: 1400px;
 }
 .sonalit-public.site-redesign .hero-visual-shell {
-  --pointer-x: 0;
-  --pointer-y: 0;
   position: relative;
   height: clamp(470px, 59vw, 690px);
   min-height: 440px;
@@ -1714,4 +1714,20 @@
   }
   .sonalit-public.site-redesign .hero-visual-shell,
   .sonalit-public.site-redesign .domain-film-card { transform: none !important; }
+}
+
+/* Keep the continuous route/orbit motion under the same pause and reduced-motion controls. */
+.sonalit-public.site-redesign .hero-orbit-system {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sonalit-orbit 56s linear infinite;
+}
+.sonalit-public.site-redesign .hero-route-path {
+  stroke-dasharray: 980;
+  stroke-dashoffset: 980;
+  animation: sonalit-route-trace 6s cubic-bezier(.56,0,.24,1) infinite;
+}
+@keyframes sonalit-route-trace {
+  0% { stroke-dashoffset: 980; opacity: .42; }
+  68%,100% { stroke-dashoffset: 0; opacity: 1; }
 }
