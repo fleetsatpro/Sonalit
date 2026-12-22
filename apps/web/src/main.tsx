@@ -26,6 +26,8 @@ import './styles/intelligence-centre-clarity.css';
 import './styles/sonalit-typography-motion.css';
 // Final cascade boundary: keeps every application module on the selected theme.
 import './styles/theme-coverage.css';
+// Public website redesign; scoped to .sonalit-public.site-redesign.
+import './styles/marketing-redesign.css';
 import './i18n/index.js';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

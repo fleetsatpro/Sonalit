@@ -1,11 +1,6 @@
+import React from 'react';
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
-import {
-  CtaBand,
-  FeatureBlock,
-  RelatedPages,
-  SectionHeading,
-} from '../../components/marketing/ui.js';
-import { ConvoyVisual, OpsVisual } from '../../components/marketing/visuals.js';
+import { ContentSection, ContactBand, DetailList, InlineProductLinks, PageIntro, ProcessFlow } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/security-operations');
@@ -13,84 +8,49 @@ const PAGE = getPageSeo('/security-operations');
 export default function SecurityOperations(): React.ReactElement {
   return (
     <MarketingLayout page={PAGE}>
-      <header className="hero hero-compact">
-        <div className="hero-badge">
-          <i aria-hidden="true" /> Security Operations
-        </div>
-        <h1>
-          Turn signals into an operational picture.
-        </h1>
-        <p className="hero-lead">
-          Sonalit connects alerts, location, device health, geofences, route risk, field reports and spatial context into a response fabric — giving operators the evidence and chronology needed to distinguish noise from an incident and an incident from a decision.
-        </p>
-      </header>
-
-      <section className="section section-tight" aria-label="Security operations capabilities">
-        <FeatureBlock
-          title="From detection to response, without losing the trail"
-          body="An alert becomes useful when its context survives the handoff. Sonalit links detection, acknowledgement, response activity and resolution into one chronology, so the same record can support live intervention and later reconstruction."
-          points={[
-            'Prioritised alerts and incident queues',
-            'Panic escalation with movement and location context',
-            'Response crews and field reports on the same incident',
-            'Incident history retained for reconstruction and review',
-          ]}
-          visual={<OpsVisual />}
-          visualLabel="Alert &amp; Response"
-        />
-
-        <FeatureBlock
-          flip
-          title="Geography, signal integrity and world context as controls"
-          body="Geofences and corridors turn geography into policy. Sonalit can evaluate entry, exit and route departure continuously, while signal health distinguishes a silent device from a normal absence and external context can be brought alongside the operational record."
-          points={[
-            'Organisation-scoped geofence definition and management',
-            'Time-aware corridor evaluation against the planned route',
-            'Route-risk analysis for planning and dispatch',
-            'Open-source and spatial risk context with provenance',
-          ]}
-          visual={<ConvoyVisual />}
-          visualLabel="Geofence &amp; Corridor"
-        />
-      </section>
-
-      <section className="section" aria-labelledby="awareness-heading">
-        <SectionHeading
-          id="awareness-heading"
-          label="Situational awareness"
-          title="Different surfaces. One operational state."
-          desc="Control-room operators, convoy officers, yard crews, response teams and clients do not need identical interfaces. They need consistent state. Sonalit gives each role the surface appropriate to its decisions while preserving the shared chronology underneath."
-        />
-        <div className="cap-grid cap-grid-3">
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">≋</div>
-            <h3>Realtime operational feed</h3>
-            <p>Alerts, incidents and field activity can arrive as a realtime stream, preserving chronology across the operational workspace.</p>
-          </article>
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">⚑</div>
-            <h3>Rules and event logic</h3>
-            <p>Operational conditions can be expressed as rules so matching events can raise alerts without requiring someone to stare at a map all shift.</p>
-          </article>
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">◍</div>
-            <h3>Signal integrity</h3>
-            <p>Signal analysis distinguishes comms blackout from GPS freeze, making loss of contact itself an operational observation rather than an empty space on the map.</p>
-          </article>
-        </div>
-        <p className="prose prose-after">
-          Security operations sit on the same data as{' '}
-          <a className="inline-link" href="/fleet-management">fleet management</a>,{' '}
-          <a className="inline-link" href="/convoy-management">convoy management</a> and{' '}
-          <a className="inline-link" href="/container-delivery">container delivery</a>.
-        </p>
-      </section>
-
-      <CtaBand
-        title="Give the control room context, not just notifications"
-        body="From live telemetry and Guardian safety events to route risk, spatial context, communications and incident reconstruction, Sonalit gives security teams a working chain from signal to action to evidence."
-      />
-      <RelatedPages currentPath="/security-operations" />
+      <div className="redesign-detail-page">
+        <PageIntro eyebrow="PRODUCT / 04 — SECURITY OPERATIONS" title="Turn operational alerts into coordinated response."
+          description="Review alerts with their source, movement, device and field context, then follow the response through acknowledgement, action and resolution."
+          marker="ALERT & RESPONSE" />
+        <ContentSection id="security-alerts" index="01" eyebrow="ALERT MANAGEMENT" title="Start with the signal and its context."
+          description="An alert is a prompt for review. It is not automatically a confirmed incident.">
+          <div className="detail-columns">
+            <div><h3>Alert handling</h3><p>Give operators a structured queue for reviewing events and deciding what needs attention.</p></div>
+            <DetailList items={['Alert queues and prioritisation', 'Source, time and location context where available', 'Acknowledgement and escalation workflows', 'Incident records maintained separately from unconfirmed signals']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="security-response" index="02" eyebrow="INCIDENT CHRONOLOGY" title="Keep the response sequence reviewable."
+          description="Connect detection, acknowledgement, response updates and resolution without collapsing them into one status.">
+          <div className="detail-columns">
+            <div><h3>Response coordination</h3><p>Field reports and response activity can be reviewed alongside the originating alert or incident.</p></div>
+            <DetailList items={['Panic escalation workflows', 'Response-team and field-report context', 'Incident chronology and status changes', 'Supporting evidence for operational review']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="security-signals" index="03" eyebrow="GEOGRAPHY & DEVICE STATE" title="Distinguish a missing signal from a confirmed event."
+          description="Device and location conditions need interpretation. A stale position, no GPS fix or communications loss may require review, but none alone proves hostile activity.">
+          <div className="detail-columns">
+            <div><h3>Signal and geographic context</h3><p>Review signal conditions alongside geofence, corridor and route-risk information.</p></div>
+            <DetailList items={['Geofence and corridor event review', 'Device health and communications state', 'Stale, frozen or unavailable position information', 'External context kept distinct from Sonalit operational records']} />
+          </div>
+        </ContentSection>
+        <section className="connected-note">
+          <p className="public-eyebrow">EVIDENCE & RECONSTRUCTION</p>
+          <h2>Preserve what was observed, what was reported and what was decided.</h2>
+          <p>Operational records support later review when source, timing and the distinction between alert and confirmed incident remain clear.</p>
+          <InlineProductLinks links={[
+            { href: '/fleet-management', label: 'Fleet Management' },
+            { href: '/convoy-management', label: 'Convoy Management' },
+            { href: '/container-delivery', label: 'Container Delivery' },
+          ]} />
+        </section>
+        <ProcessFlow items={[
+          { title: 'Detect', detail: 'A source or rule raises a signal.' },
+          { title: 'Assess', detail: 'An operator reviews context.' },
+          { title: 'Respond', detail: 'Activity and updates are recorded.' },
+          { title: 'Resolve', detail: 'The incident record is closed or continued.' },
+        ]} caption="Illustrative response sequence. A signal is not represented as a confirmed incident until reviewed." />
+        <ContactBand title="Discuss your security operations workflow." />
+      </div>
     </MarketingLayout>
   );
 }

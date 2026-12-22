@@ -1,57 +1,43 @@
 import BrandMark from './BrandMark.js';
-import { NAV_LINKS } from './nav.js';
+import { COMPANY_LINKS, PLATFORM_LINKS } from './nav.js';
 
-/**
- * Public site header.
- *
- * Plain <a> elements rather than router <Link>s: the marketing pages are
- * prerendered to static HTML, so every link has to work before (and without)
- * the application bundle executes — which is also what a crawler follows.
- *
- * The nav items point at the real service pages rather than in-page anchors,
- * so each one is a crawlable internal link with descriptive anchor text.
- *
- * Below 1080px the horizontal nav is replaced by a <details> disclosure: no
- * JavaScript, keyboard operable by default, and it means small screens still
- * have a way to reach every page.
- */
+function isCurrent(currentPath: string, href: string): boolean {
+  return currentPath === href;
+}
+
 export default function SiteHeader({ currentPath }: { currentPath: string }): React.ReactElement {
   return (
     <nav className="nav" aria-label="Primary">
-      <a href="/" className="logo" aria-label="Sonalit — home">
-        <BrandMark />
-      </a>
-
+      <a href="/" className="logo" aria-label="Sonalit — home"><BrandMark /></a>
       <ul className="nav-links">
-        {NAV_LINKS.map((link) => (
-          <li key={link.href}>
-            <a href={link.href} aria-current={currentPath === link.href ? 'page' : undefined}>
-              {link.short}
-            </a>
-          </li>
-        ))}
+        <li><details className="nav-dropdown">
+          <summary>Platform <span aria-hidden="true">⌄</span></summary>
+          <div className="nav-flyout">
+            {PLATFORM_LINKS.map((link) => <a key={link.href} href={link.href} aria-current={isCurrent(currentPath, link.href) ? 'page' : undefined}><strong>{link.label}</strong><span>{link.blurb}</span></a>)}
+          </div>
+        </details></li>
+        <li><a href="/technology" aria-current={isCurrent(currentPath, '/technology') ? 'page' : undefined}>Technology</a></li>
+        <li><details className="nav-dropdown">
+          <summary>Company <span aria-hidden="true">⌄</span></summary>
+          <div className="nav-flyout nav-flyout-compact">
+            {COMPANY_LINKS.map((link) => <a key={link.href} href={link.href} aria-current={isCurrent(currentPath, link.href) ? 'page' : undefined}><strong>{link.label}</strong><span>{link.blurb}</span></a>)}
+          </div>
+        </details></li>
       </ul>
-
       <div className="nav-right">
-        <a href="/login" className="btn btn-primary">
-          Access Platform
-        </a>
-
+        <a href="/contact" className="nav-contact">Contact</a>
+        <a href="/login" className="btn btn-primary nav-access">Access Platform</a>
         <details className="nav-menu">
-          <summary aria-label="Open navigation menu">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-            </svg>
+          <summary aria-label="Open site navigation">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 7h17M3.5 12h17M3.5 17h17" strokeLinecap="round" /></svg>
           </summary>
           <div className="nav-panel">
-            {NAV_LINKS.map((link) => (
-              <a key={link.href} href={link.href} aria-current={currentPath === link.href ? 'page' : undefined}>
-                {link.label}
-              </a>
-            ))}
-            <a href="/login" className="nav-panel-cta">
-              Access Platform
-            </a>
+            <span className="nav-panel-label">PLATFORM</span>
+            {PLATFORM_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+            <a href="/technology" aria-current={isCurrent(currentPath, '/technology') ? 'page' : undefined}>Technology</a>
+            <span className="nav-panel-label">COMPANY</span>
+            {COMPANY_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+            <a href="/login" className="nav-panel-cta">Access Platform</a>
           </div>
         </details>
       </div>

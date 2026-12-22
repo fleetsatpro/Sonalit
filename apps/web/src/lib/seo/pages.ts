@@ -51,9 +51,9 @@ const WEBSITE = {
 export const PUBLIC_PAGES: PageSeo[] = [
   {
     path: '/',
-    title: 'Sonalit | Fleet, Convoy & Logistics Operations Platform',
+    title: 'Sonalit | Connected Fleet, Convoy, Container & Security Operations',
     description:
-      'Sonalit unifies fleet, convoy, container custody and security operations with GPS tracking, route-risk intelligence, field coordination, incident response and evidence.',
+      'One operational platform for fleet management, convoy coordination, container delivery and security operations. Explore Sonalit products and architecture.',
     priority: 1.0,
     changefreq: 'weekly',
     jsonLd: [ORGANIZATION, WEBSITE],
@@ -69,9 +69,9 @@ export const PUBLIC_PAGES: PageSeo[] = [
   },
   {
     path: '/convoy-management',
-    title: 'Convoy Management & Security Operations | Sonalit',
+    title: 'Convoy Management Platform | Sonalit',
     description:
-      'Coordinate safer convoys with risk-ranked routes, corridor timing, CFO field teams, seal checks, evidence capture, incident alerts and daily operational reporting.',
+      'Plan convoy routes and corridors, coordinate Convoy Field Officers, review movement exceptions and keep field updates with the operational record.',
     breadcrumb: 'Convoy Management',
     priority: 0.9,
     changefreq: 'monthly',
@@ -80,18 +80,26 @@ export const PUBLIC_PAGES: PageSeo[] = [
     path: '/container-delivery',
     title: 'Container Delivery System | Sonalit',
     description:
-      'Manage container bookings, transporters and trips with e-lock events, yard and port workflows, billing, analytics and proof of delivery.',
+      'Connect container bookings, trip records, yard and port workflows, electronic-lock events, custody activity and proof-of-delivery records.',
     breadcrumb: 'Container Delivery',
     priority: 0.9,
     changefreq: 'monthly',
   },
   {
     path: '/security-operations',
-    title: 'Fleet & Security Operations | Sonalit',
+    title: 'Security Operations Platform | Sonalit',
     description:
-      'Coordinate security response through prioritised alerts, panic escalation, Guardian field safety, signal integrity, geofences, route risk and incident reconstruction.',
+      'Review operational alerts with movement, device and geographic context. Coordinate response activity and keep incident chronology and supporting records together.',
     breadcrumb: 'Security Operations',
     priority: 0.9,
+    changefreq: 'monthly',
+  },
+  {
+    path: '/technology',
+    title: 'Sonalit Technology | Platform Architecture & 8D World Model',
+    description: 'Understand how Sonalit connects four product domains, shared intelligence capabilities, role-specific application surfaces and distinct information certainty states.',
+    breadcrumb: 'Technology',
+    priority: 0.7,
     changefreq: 'monthly',
   },
   {
