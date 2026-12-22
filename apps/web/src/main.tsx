@@ -9,15 +9,14 @@ import './styles/theme-system.css';
 import './styles/intelligence-centre-3d.css';
 import './styles/intelligence-centre-command.css';
 import './styles/intelligence-centre-workspace.css';
-// Public marketing site design system. Every rule is scoped under
-// .sonalit-public, so it is inert on every application route — it lives here
-// rather than in the marketing components because scripts/prerender.tsx has to
-// import that component tree outside Vite, where a CSS import would throw.
-import './styles/marketing.css';
+// Public-site typography is shared by the redesigned marketing shell only.
+import '@fontsource/archivo/400.css';
+import '@fontsource/archivo/500.css';
+import '@fontsource/archivo/700.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
 // Dedicated executive-mobility art direction; all rules are SJM-scoped.
 import './styles/sjm-visual-system.css';
-// The aerospace-grade public homepage redesign is scoped to .sonalit-public.
-import './styles/marketing-v6.css';
 import './styles/intelligence-centre-premium.css';
 import './styles/intelligence-centre-signature.css';
 import './styles/intelligence-centre-craft.css';
