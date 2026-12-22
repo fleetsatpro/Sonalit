@@ -15,8 +15,8 @@ export default function ConvoyManagement(): React.ReactElement {
         <ContentSection id="convoy-planning" index="01" eyebrow="PLAN" title="Start with a route that has operating context."
           description="Convoy workflows include a planned route and corridor, schedule information and route-risk context for planning and dispatch.">
           <div className="detail-columns">
-            <div><h3>Route and corridor planning</h3><p>Define the intended movement before departure and retain the parameters used to review it.</p></div>
-            <DetailList items={['Planned route and corridor definition', 'Departure and estimated arrival information', 'Time-aware corridor and schedule evaluation', 'Risk context and alternative-route review where available']} />
+            <div><h3>Route and corridor planning</h3><p>Define the intended movement before departure, compare route alternatives and retain the corridor and schedule parameters used during operational review.</p></div>
+            <DetailList items={['Planned route, corridor geometry and waypoints', 'Risk-ranked route alternatives before dispatch where available', 'Departure and estimated arrival context', 'Time-aware corridor evaluation for schedule and off-route deviation']} />
           </div>
         </ContentSection>
         <ContentSection id="convoy-monitoring" index="02" eyebrow="MONITOR" title="Compare the movement with the plan."
@@ -27,10 +27,10 @@ export default function ConvoyManagement(): React.ReactElement {
           </div>
         </ContentSection>
         <ContentSection id="convoy-field" index="03" eyebrow="FIELD COORDINATION" title="Keep field activity in the same journey record."
-          description="Convoy Field Officers have a dedicated workflow for assigned movements and field updates.">
+          description="Convoy Field Officers have a dedicated workflow for assigned movements, day plans, checkpoints and field evidence.">
           <div className="detail-columns">
             <div><h3>Field workflow</h3><p>Checks and updates made by field teams can be reviewed by the operational desk alongside the planned movement.</p></div>
-            <DetailList items={['Convoy Field Officer assignments and day plans', 'Waypoints, field status updates and photographs', 'Seal checks and per-vehicle evidence', 'Operational communications and escalation workflows']} />
+            <DetailList items={['Convoy Field Officer (CFO) assignments and day plans', 'Checkpoint and waypoint status updates with photographs', 'Seal checks and evidence recorded per convoy truck', 'Operational broadcasts, escalation and daily convoy reports']} />
           </div>
         </ContentSection>
         <section className="connected-note">
@@ -40,10 +40,11 @@ export default function ConvoyManagement(): React.ReactElement {
           <InlineProductLinks links={[{ href: '/fleet-management', label: 'Fleet Management' }, { href: '/security-operations', label: 'Security Operations' }]} />
         </section>
         <ProcessFlow items={[
-          { title: 'Plan', detail: 'Route, corridor and schedule.' },
-          { title: 'Coordinate', detail: 'Vehicles and field officers.' },
-          { title: 'Review', detail: 'Deviations, checks and reports.' },
-        ]} caption="Illustrative convoy workflow; the sequence is not a live journey or dispatch status." />
+          { title: 'Plan', detail: 'Compare route options, corridor and schedule.' },
+          { title: 'Dispatch', detail: 'Assign convoy vehicles and field officers.' },
+          { title: 'Verify', detail: 'Record checkpoints, photos and per-truck seal checks.' },
+          { title: 'Reconstruct', detail: 'Review deviations, daily reports and supporting evidence.' },
+        ]} caption="Illustrative convoy workflow; the sequence is not a live dispatch or proof that an event occurred." />
         <ContactBand title="Discuss your convoy and corridor requirements." />
       </div>
     </MarketingLayout>

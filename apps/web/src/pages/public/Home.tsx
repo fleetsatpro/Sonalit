@@ -20,12 +20,19 @@ const PRODUCTS = [
     detail: 'Alert handling, incident chronology, field response, geofences and signal-condition review.' },
 ] as const;
 
-const WORKFLOW = [
-  ['Asset', 'A vehicle and its assigned people and devices.'],
-  ['Movement', 'A journey or planned convoy with route context.'],
-  ['Custody', 'A container, trip and recorded handover.'],
-  ['Response', 'An alert or incident with a reviewable chronology.'],
-  ['Record', 'The supporting operational history and evidence.'],
+const MOVEMENT_EVENTS = [
+  { domain: 'CDS / BOOKING', title: 'Booking received', detail: 'The booking and container record establish the movement.' },
+  { domain: 'YARD / CUSTODY', title: 'Electronic lock clamped', detail: 'A lock event is attached to the container and trip chronology.' },
+  { domain: 'CONVOY / MOVEMENT', title: 'Convoy departs on planned corridor', detail: 'Available position updates can be reviewed against the route and corridor.' },
+  { domain: 'SECURITY / CONTROL ROOM', title: 'Alert reviewed by an operator', detail: 'The signal is assessed in context; it is not automatically a confirmed incident.' },
+  { domain: 'CDS / DELIVERY', title: 'Proof of delivery recorded', detail: 'The completion record retains the evidence captured by the delivery workflow.' },
+] as const;
+
+const INFORMATION_STATES = [
+  ['OBSERVED', 'Received from an operational source or recorded in a field workflow.'],
+  ['MODELLED', 'A derived representation, with its assumptions and uncertainty kept visible.'],
+  ['INFERRED', 'An analytical interpretation that remains open to operator review.'],
+  ['PREDICTED', 'An estimate of a possible future state, never a confirmed event.'],
 ] as const;
 
 export default function Home(): React.ReactElement {
@@ -39,28 +46,31 @@ export default function Home(): React.ReactElement {
             <p className="home-hero-lead">Manage fleet movements, coordinate convoys, maintain container custody and connect security response through one operational platform.</p>
             <div className="home-hero-actions">
               <a className="btn btn-primary" href="/contact">Discuss your operation <span aria-hidden="true">↗</span></a>
-              <a className="btn btn-secondary" href="#products">Explore the platform <span aria-hidden="true">↓</span></a>
+              <a className="btn btn-secondary" href="/login">Access Platform <span aria-hidden="true">↗</span></a>
             </div>
             <div className="home-hero-proof" aria-label="Four connected operational areas">
               <span>FLEET</span><span>CONVOY</span><span>CONTAINER</span><span>SECURITY</span>
             </div>
           </div>
 
-          <figure className="platform-model" aria-labelledby="platform-model-caption">
-            <div className="platform-model-heading"><span>PLATFORM MODEL</span><span>01 / 04</span></div>
-            <div className="platform-model-core">
-              <span className="platform-model-kicker">SHARED OPERATIONAL CONTEXT</span>
-              <strong>SONALIT</strong>
-              <span>Identity · movement · events · evidence</span>
+          <figure className="movement-record" aria-labelledby="movement-record-caption">
+            <div className="movement-record-heading">
+              <div><span className="movement-record-kicker">ILLUSTRATIVE EXAMPLE</span><strong>One container move</strong></div>
+              <span className="movement-record-reference">MOVEMENT RECORD / 01</span>
             </div>
-            <div className="platform-model-connectors" aria-hidden="true"><span /><span /><span /><span /></div>
-            <div className="platform-model-domains">
-              <a href="/fleet-management"><span>01</span><strong>Fleet</strong><small>Assets & movement</small></a>
-              <a href="/convoy-management"><span>02</span><strong>Convoy</strong><small>Routes & field work</small></a>
-              <a href="/container-delivery"><span>03</span><strong>Container</strong><small>Trips & custody</small></a>
-              <a href="/security-operations"><span>04</span><strong>Security</strong><small>Alerts & response</small></a>
-            </div>
-            <figcaption id="platform-model-caption">An illustrative map of the product domains. It is not a live system view or operational telemetry.</figcaption>
+            <ol className="movement-record-list">
+              {MOVEMENT_EVENTS.map((event, index) => (
+                <li key={event.title}>
+                  <span className="movement-record-number">{String(index + 1).padStart(2, '0')}</span>
+                  <div>
+                    <small>{event.domain}</small>
+                    <strong>{event.title}</strong>
+                    <p>{event.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <figcaption id="movement-record-caption">Illustrative sequence only—not a live shipment, device feed or customer record. Actual events depend on configured workflows and submitted source data.</figcaption>
           </figure>
         </section>
 
@@ -87,18 +97,21 @@ export default function Home(): React.ReactElement {
           </div>
         </section>
 
-        <section className="home-continuity" aria-labelledby="continuity-heading">
+        <section className="home-continuity home-certainty" aria-labelledby="continuity-heading">
           <div className="home-continuity-intro">
-            <p className="public-eyebrow">CONNECTED OPERATIONAL RECORD</p>
-            <h2 id="continuity-heading">Keep the context through every hand-off.</h2>
-            <p>A movement can involve an asset, a route, a container, people in the field and a response team. Sonalit is designed to keep the relevant records connected as that work progresses.</p>
+            <p className="public-eyebrow">INFORMATION INTEGRITY</p>
+            <h2 id="continuity-heading">Facts and estimates must never look the same.</h2>
+            <p>Operational decisions depend on knowing how a piece of information was obtained. Sonalit keeps recorded evidence distinct from derived models, analytical interpretation and forecasts.</p>
+            <a className="text-link" href="/technology">How Sonalit handles information <span aria-hidden="true">↗</span></a>
           </div>
-          <ol className="continuity-flow">
-            {WORKFLOW.map(([title, detail], index) => (
-              <li key={title}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{title}</strong><p>{detail}</p></div></li>
+          <div className="home-certainty-grid">
+            {INFORMATION_STATES.map(([label, detail], index) => (
+              <article className={`home-certainty-item home-certainty-${label.toLowerCase()}`} key={label}>
+                <span>{String(index + 1).padStart(2, '0')} / {label}</span>
+                <p>{detail}</p>
+              </article>
             ))}
-          </ol>
-          <p className="illustration-note">Illustrative workflow. Actual records and available information depend on the configured operation and source data.</p>
+          </div>
         </section>
 
         <section className="home-intelligence" aria-labelledby="intelligence-heading">

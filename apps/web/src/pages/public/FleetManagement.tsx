@@ -15,8 +15,8 @@ export default function FleetManagement(): React.ReactElement {
         <ContentSection id="fleet-visibility" index="01" eyebrow="MOVEMENT" title="Position with history."
           description="A location is useful when it can be understood alongside its source, time and asset. Fleet screens include GPS positions, journey history and tools for reviewing movement.">
           <div className="detail-columns">
-            <div><h3>Movement visibility</h3><p>Review available GPS position updates, vehicle trails and journey replay. Geofence and route-related events add context to the movement record.</p></div>
-            <DetailList items={['GPS position and map views when device data is available', 'Historical journey records and replay', 'Geofence events and route-related review', 'Device and signal condition shown as operational context']} />
+            <div><h3>Movement visibility</h3><p>Review available GPS position updates in map views, compare vehicle trails with journey history and replay recorded movement. Geofence entry and exit events add context to the record.</p></div>
+            <DetailList items={['Map-based GPS position review when device data is available', 'Historical journey records, trails and replay', 'Geofence entry and exit events for route context', 'Device and signal condition considered alongside position age']} />
           </div>
         </ContentSection>
         <ContentSection id="fleet-identity" index="02" eyebrow="IDENTITY" title="Know which asset and people a record belongs to."
@@ -39,10 +39,11 @@ export default function FleetManagement(): React.ReactElement {
           <InlineProductLinks links={[{ href: '/convoy-management', label: 'Convoy Management' }, { href: '/security-operations', label: 'Security Operations' }]} />
         </section>
         <ProcessFlow items={[
-          { title: 'Identify', detail: 'Vehicle, driver and device records.' },
-          { title: 'Observe', detail: 'Available location and movement data.' },
-          { title: 'Review', detail: 'History, events and fleet administration.' },
-        ]} caption="Illustrative fleet workflow; the diagram does not represent a live fleet or current device status." />
+          { title: 'Assign', detail: 'Connect the vehicle, driver and tracking device.' },
+          { title: 'Observe', detail: 'Review available position and geofence events.' },
+          { title: 'Reconstruct', detail: 'Use journey history and replay to examine movement.' },
+          { title: 'Maintain', detail: 'Keep shifts, maintenance, fuel and claims with the fleet record.' },
+        ]} caption="Illustrative fleet workflow; availability and history depend on device connectivity and recorded source data." />
         <ContactBand title="See how Sonalit can support your fleet workflows." />
       </div>
     </MarketingLayout>
