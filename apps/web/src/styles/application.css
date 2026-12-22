@@ -1,0 +1,17 @@
+/*
+ * Authenticated Sonalit application styles.
+ * Loaded at application mount rather than on public marketing routes.
+ * Preserve this order: later systems deliberately refine earlier tokens.
+ */
+@import './dashboard.css';
+@import './theme-system.css';
+@import './intelligence-centre-3d.css';
+@import './intelligence-centre-command.css';
+@import './intelligence-centre-workspace.css';
+@import './sjm-visual-system.css';
+@import './intelligence-centre-premium.css';
+@import './intelligence-centre-signature.css';
+@import './intelligence-centre-craft.css';
+@import './intelligence-centre-clarity.css';
+@import './sonalit-typography-motion.css';
+@import './theme-coverage.css';

@@ -1,31 +1,13 @@
 import './index.css';
 import { installImageryAiMapLibreProtocol } from './lib/imageryAiMapLibre.js';
-// Design tokens (--d-void, --d-rail-w, etc.) consumed by AppShell + Rail on
-// every route. Previously only Dashboard imported this; without it, the
-// margin-left: var(--d-rail-w) rule silently collapsed to 0 on non-Dashboard
-// pages, letting the outlet render underneath the sidebar.
-import './styles/dashboard.css';
-import './styles/theme-system.css';
-import './styles/intelligence-centre-3d.css';
-import './styles/intelligence-centre-command.css';
-import './styles/intelligence-centre-workspace.css';
-// Public-site typography is shared by the redesigned marketing shell only.
+// Fonts are shared, while the public and authenticated style systems are split
+// so a marketing visit does not download dashboard, intelligence or SJM CSS.
 import '@fontsource/archivo/400.css';
 import '@fontsource/archivo/500.css';
 import '@fontsource/archivo/700.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
-// Dedicated executive-mobility art direction; all rules are SJM-scoped.
-import './styles/sjm-visual-system.css';
-import './styles/intelligence-centre-premium.css';
-import './styles/intelligence-centre-signature.css';
-import './styles/intelligence-centre-craft.css';
-// Final Intel Hub clarity layer: high contrast, readable metadata and crystalline glass surfaces.
-import './styles/intelligence-centre-clarity.css';
-import './styles/sonalit-typography-motion.css';
-// Final cascade boundary: keeps every application module on the selected theme.
-import './styles/theme-coverage.css';
-// Public website redesign; scoped to .sonalit-public.site-redesign.
+// Statically emitted for prerendered marketing HTML and inert outside this scope.
 import './styles/marketing-redesign.css';
 import './i18n/index.js';
 import React from 'react';
@@ -125,6 +107,27 @@ async function mount() {
       // requests will use the shared 401 refresh path and clear auth only if
       // that authenticated session genuinely cannot be restored.
     }
+  }
+
+  const publicMarketingPaths = new Set([
+    '/',
+    '/fleet-management',
+    '/convoy-management',
+    '/container-delivery',
+    '/security-operations',
+    '/technology',
+    '/about',
+    '/contact',
+  ]);
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const isPublicMarketingPage =
+    publicMarketingPaths.has(currentPath) &&
+    !(currentPath === '/' && (getAccessToken() || useAuthStore.getState().user));
+
+  // Application styles load only for authenticated/operational routes. Public
+  // marketing routes are already styled by the statically linked redesign CSS.
+  if (!isPublicMarketingPage) {
+    await import('./styles/application.css');
   }
 
   ReactDOM.createRoot(rootEl!).render(
