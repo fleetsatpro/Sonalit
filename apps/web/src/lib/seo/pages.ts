@@ -36,7 +36,7 @@ const ORGANIZATION = {
   url: `${SITE_ORIGIN}/`,
   logo: `${SITE_ORIGIN}/icon-512.png`,
   description:
-    'Sonalit builds fleet, convoy and container delivery operations software for logistics and field-security teams.',
+    'Sonalit is an operational platform for fleet management, convoy coordination, container delivery and security operations.',
 } as const;
 
 const WEBSITE = {
@@ -62,7 +62,7 @@ export const PUBLIC_PAGES: PageSeo[] = [
     path: '/fleet-management',
     title: 'Fleet Management Platform | Sonalit',
     description:
-      'Run fleet operations from live GPS and journey replay through vehicle, driver and device management, geofences, shifts, maintenance, fuel, claims and reporting.',
+      'Review available GPS position updates and journey history alongside vehicle, driver and device records, geofence events, shifts, maintenance, fuel and claims.',
     breadcrumb: 'Fleet Management',
     priority: 0.9,
     changefreq: 'monthly',
@@ -106,7 +106,7 @@ export const PUBLIC_PAGES: PageSeo[] = [
     path: '/about',
     title: 'About Sonalit | Fleet & Logistics Operations Technology',
     description:
-      'Sonalit connects fleet movement, container custody, security and spatial intelligence across control rooms, field teams, Guardian, CDS and cargo-owner portals.',
+      'Learn how Sonalit connects fleet movement, convoy coordination, container custody and security response in one operational platform.',
     breadcrumb: 'About',
     priority: 0.6,
     changefreq: 'monthly',
@@ -115,7 +115,7 @@ export const PUBLIC_PAGES: PageSeo[] = [
     path: '/contact',
     title: 'Contact Sonalit | Fleet & Logistics Operations',
     description:
-      'Contact Sonalit about fleet, convoy, container delivery, spatial intelligence or security operations, or request access to the operational platform.',
+      'Contact Sonalit about fleet, convoy, container delivery and security operations. Find the correct operations, product-support and platform-access route.',
     breadcrumb: 'Contact',
     priority: 0.6,
     changefreq: 'monthly',
