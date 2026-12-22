@@ -10,8 +10,11 @@ const PAGE = getPageSeo('/');
 // Decorative footage only. No video frame is presented as Sonalit telemetry.
 const FILM = {
   truckAerial: 'https://assets.mixkit.co/videos/52019/52019-720.mp4',
+  truckPoster: 'https://assets.mixkit.co/videos/52019/52019-thumb-720-0.jpg',
   convoyRoad: 'https://assets.mixkit.co/videos/52013/52013-360.mp4',
+  convoyPoster: 'https://assets.mixkit.co/videos/52013/52013-thumb-720-0.jpg',
   portCargo: 'https://assets.mixkit.co/videos/4011/4011-360.mp4',
+  portPoster: 'https://assets.mixkit.co/videos/4011/4011-thumb-720-0.jpg',
 };
 
 const PRODUCTS = [
@@ -23,6 +26,7 @@ const PRODUCTS = [
     summary: 'Know the asset, the people assigned to it and the movement record behind every position.',
     detail: 'Vehicles · Drivers · Devices · GPS history',
     film: FILM.truckAerial,
+    poster: FILM.truckPoster,
     visual: 'fleet',
   },
   {
@@ -33,6 +37,7 @@ const PRODUCTS = [
     summary: 'Plan the corridor, coordinate field teams and preserve the checks made along the way.',
     detail: 'Routes · Waypoints · Field evidence · Reports',
     film: FILM.convoyRoad,
+    poster: FILM.convoyPoster,
     visual: 'convoy',
   },
   {
@@ -43,6 +48,7 @@ const PRODUCTS = [
     summary: 'Follow the container from booking and allocation through custody and delivery.',
     detail: 'Bookings · Trips · Electronic locks · POD',
     film: FILM.portCargo,
+    poster: FILM.portPoster,
     visual: 'container',
   },
   {
@@ -53,6 +59,7 @@ const PRODUCTS = [
     summary: 'Give alerts the source, movement and response context needed for a proper assessment.',
     detail: 'Guardian · Alerts · Incidents · Response history',
     film: null,
+    poster: null,
     visual: 'security',
   },
 ] as const;
@@ -251,7 +258,7 @@ export default function Home(): React.ReactElement {
 
           <div className="hero-visual" onPointerMove={setHeroParallax} onPointerLeave={resetHeroParallax}>
             <div className="hero-visual-shell">
-              <video className="hero-film" muted loop playsInline preload="none" data-motion-video aria-hidden="true" tabIndex={-1}>
+              <video className="hero-film" poster={FILM.truckPoster} muted loop playsInline preload="none" data-motion-video aria-hidden="true" tabIndex={-1}>
                 <source src={FILM.truckAerial} type="video/mp4" />
               </video>
               <div className="hero-film-grade" aria-hidden="true" />
@@ -320,7 +327,7 @@ export default function Home(): React.ReactElement {
               >
                 <div className="domain-film-media" aria-hidden="true">
                   {product.film ? (
-                    <video muted loop playsInline preload="none" data-motion-video tabIndex={-1}>
+                    <video poster={product.poster ?? undefined} muted loop playsInline preload="none" data-motion-video tabIndex={-1}>
                       <source src={product.film} type="video/mp4" />
                     </video>
                   ) : (
