@@ -1731,3 +1731,11 @@
   0% { stroke-dashoffset: 980; opacity: .42; }
   68%,100% { stroke-dashoffset: 0; opacity: 1; }
 }
+\n
+/* Maintain readable orange accents against the light information panel. */
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-intro h2 span {
+  color: #8f441d;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-text-link {
+  color: #8f441d;
+}
