@@ -59,7 +59,7 @@ New route:
 The Technology route is registered in the router, SEO page registry, static prerender map, sitemap generation and crawl allow-list.
 
 Contact destinations remain:
-- Operations enquiries: \`ops@sonalit.io\`
+- Operations enquiries: \`ops@sonalit.com\`
 - Product support: \`support@sonalit.com\`
 - Existing-customer access: \`/login\`
 
