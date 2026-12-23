@@ -20,7 +20,7 @@ export default function Contact(): React.ReactElement {
             <span className="contact-route-number">01 / OPERATIONS</span>
             <div><h2>Talk through an operation</h2>
               <p>For fleet, convoy, container or security workflows—and for teams evaluating the platform.</p>
-              <a className="contact-email" href="mailto:ops@sonalit.io">ops@sonalit.io <span aria-hidden="true">↗</span></a>
+              <a className="contact-email" href="mailto:ops@sonalit.com">ops@sonalit.com <span aria-hidden="true">↗</span></a>
             </div>
           </article>
           <article className="contact-route">
