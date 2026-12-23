@@ -9,7 +9,7 @@ export default function SiteFooter(): React.ReactElement {
         <div className="footer-brand">
           <a href="/" className="logo" aria-label="Sonalit — home"><BrandMark size={32} /></a>
           <p>One connected platform for fleet, convoy, container and security operations.</p>
-          <a href="mailto:ops@sonalit.io" className="footer-email">ops@sonalit.io</a>
+          <a href="mailto:ops@sonalit.com" className="footer-email">ops@sonalit.com</a>
         </div>
         <nav className="footer-column" aria-labelledby="footer-platform-heading">
           <h2 id="footer-platform-heading">Platform</h2>
