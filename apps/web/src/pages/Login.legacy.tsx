@@ -685,7 +685,7 @@ export default function Login(): React.ReactElement {
           </div>
 
           <div className="card-footer">
-            <p>Don't have an account? <button onClick={() => setAlert({ type: 'success', msg: 'Contact ops@sonalit.io to request access.' })}>Request access</button></p>
+            <p>Don't have an account? <button onClick={() => setAlert({ type: 'success', msg: 'Contact ops@sonalit.com to request access.' })}>Request access</button></p>
           </div>
 
           {isSubmitting && (
