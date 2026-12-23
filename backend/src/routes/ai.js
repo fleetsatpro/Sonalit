@@ -638,7 +638,7 @@ async function geocodePrecise(locationName) {
   try {
     const res = await fetch(
       `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=${encodeURIComponent(queryText)}`,
-      { headers: { 'User-Agent': 'Sonalit-CommandCenter/1.0 (ops@sonalit.io)', 'Accept-Language': 'en' }, signal: AbortSignal.timeout(7000) }
+      { headers: { 'User-Agent': 'Sonalit-CommandCenter/1.0 (ops@sonalit.com)', 'Accept-Language': 'en' }, signal: AbortSignal.timeout(7000) }
     );
     if (res.ok) {
       const candidates = await res.json();
