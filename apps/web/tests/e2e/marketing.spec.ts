@@ -23,7 +23,7 @@ test.describe('Public Sonalit website', () => {
 
   test('keeps operations, support and platform access distinct', async ({ page }) => {
     await page.goto('/contact');
-    await expect(page.locator('a[href="mailto:ops@sonalit.io"]')).toBeVisible();
+    await expect(page.locator('a[href="mailto:ops@sonalit.com"]')).toBeVisible();
     await expect(page.locator('a[href="mailto:support@sonalit.com"]')).toBeVisible();
     await expect(page.locator('a[href="/login"]')).toBeVisible();
   });
