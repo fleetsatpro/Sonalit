@@ -9,6 +9,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 // Statically emitted for prerendered marketing HTML and inert outside this scope.
 import './styles/marketing-redesign.css';
+import './styles/marketing-inner-pages.css';
 import './i18n/index.js';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
