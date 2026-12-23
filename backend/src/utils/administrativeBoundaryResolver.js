@@ -866,7 +866,7 @@ async function lookupNominatim(place) {
   const candidates = await requestProviderJson('nominatim', endpoint, {
     timeoutMs: 9000,
     headers: {
-      'User-Agent': 'Sonalit-CommandCenter/1.0 (ops@sonalit.io)',
+      'User-Agent': 'Sonalit-CommandCenter/1.0 (ops@sonalit.com)',
       'Accept-Language': 'en',
     },
   });
