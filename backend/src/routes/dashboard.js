@@ -353,7 +353,7 @@ router.get('/reverse-geocode', asyncHandler(async (req, res) => {
   try {
     const r = await fetch(
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&zoom=16&addressdetails=1`,
-      { headers: { 'User-Agent': 'Sonalit-CommandCenter/1.0 (ops@sonalit.io)' }, signal: AbortSignal.timeout(6000) },
+      { headers: { 'User-Agent': 'Sonalit-CommandCenter/1.0 (ops@sonalit.com)' }, signal: AbortSignal.timeout(6000) },
     );
     if (!r.ok) throw new Error(`geocode ${r.status}`);
     const d = await r.json();
