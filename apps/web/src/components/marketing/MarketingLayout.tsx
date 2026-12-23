@@ -1,6 +1,7 @@
 import Seo from '../seo/Seo.js';
 import SiteFooter from './SiteFooter.js';
 import SiteHeader from './SiteHeader.js';
+import '../../styles/marketing-inner-pages.css';
 import type { PageSeo } from '../../lib/seo/pages.js';
 
 /**

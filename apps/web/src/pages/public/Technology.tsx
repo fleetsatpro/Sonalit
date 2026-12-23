@@ -29,12 +29,12 @@ export default function Technology(): React.ReactElement {
   return (
     <MarketingLayout page={PAGE}>
       <div className="redesign-detail-page technology-page">
-        <PageIntro eyebrow="TECHNOLOGY / PLATFORM ARCHITECTURE" title="A shared model for movement, context and evidence."
-          description="Sonalit's architecture brings operational records and relevant context into a consistent picture while keeping source observations, derived information and predictions distinct."
+        <PageIntro eyebrow="TECHNOLOGY / PLATFORM ARCHITECTURE" title="The operating model behind every movement."
+          description="Sonalit connects the records that explain a movement: where it went, which assets and people were involved, what changed and what evidence was recorded. The architecture keeps source observations distinct from analysis and estimates."
           marker="PLATFORM ARCHITECTURE" />
 
-        <ContentSection id="architecture" index="01" eyebrow="PRODUCT HIERARCHY" title="One platform. Four product domains. Shared capabilities."
-          description="The product areas describe the operational work. Shared intelligence provides context across those areas. Role-specific application surfaces give each team an appropriate way to work.">
+        <ContentSection id="architecture" index="01" eyebrow="PRODUCT HIERARCHY" title="One platform. Four places where the work happens."
+          description="Fleet, Convoy, Container and Security are the four operational domains. Shared spatial context, decision support and evidence capabilities connect them; role-specific surfaces put the relevant work in front of each team.">
           <div className="architecture-stack">
             <div className="architecture-tier architecture-platform"><span>PLATFORM</span><strong>Sonalit operational platform</strong></div>
             <div className="architecture-tier-grid">
@@ -47,16 +47,16 @@ export default function Technology(): React.ReactElement {
           <p className="editorial-note">This diagram explains the product hierarchy, not a deployment topology or a guarantee that every surface is enabled for every customer.</p>
         </ContentSection>
 
-        <ContentSection id="world-model" index="02" eyebrow="8D WORLD MODEL" title="Eight dimensions for examining an operation."
-          description="The 8D model is a way to organise spatial, temporal, identity, movement and evidence context. It is not a separate customer-facing product.">
+        <ContentSection id="world-model" index="02" eyebrow="8D WORLD MODEL" title="Eight dimensions. One operating picture."
+          description="The 8D model organises the context around an operation—from location and time to identity, movement, integrity, security, evidence and expected future state. It is an architectural framework, not another product.">
           <ol className="dimension-list">
             {DIMENSIONS.map(([number, title, body]) => <li key={number}><span>{number}</span><h3>{title}</h3><p>{body}</p></li>)}
           </ol>
           <p className="editorial-note">The model is an architectural framework. The availability and quality of each dimension depend on source data, configuration and the operational workflow.</p>
         </ContentSection>
 
-        <ContentSection id="information-states" index="03" eyebrow="DATA INTERPRETATION" title="Not every piece of information has the same certainty."
-          description="Operators need to know whether information was received from a source, derived from a model, interpreted analytically or estimated for a future state.">
+        <ContentSection id="information-states" index="03" eyebrow="DATA INTERPRETATION" title="Keep the observation separate from the interpretation."
+          description="A received position, a calculated route, an analyst conclusion and an ETA forecast are different kinds of information. The interface should make that distinction visible to the person making the decision.">
           <div className="certainty-grid">
             <article className="certainty-item certainty-observed"><span>OBSERVED</span><h3>Received or recorded</h3><p>Information received from an operational source or recorded through a field workflow, with its source and time.</p></article>
             <article className="certainty-item certainty-modelled"><span>MODELLED</span><h3>Derived representation</h3><p>A calculated representation, such as geometry or reconciled position, with uncertainty kept visible where available.</p></article>
@@ -65,17 +65,17 @@ export default function Technology(): React.ReactElement {
           </div>
         </ContentSection>
 
-        <ContentSection id="application-surfaces" index="04" eyebrow="APPLICATION SURFACES" title="Interfaces shaped around the people doing the work."
-          description="The eight surfaces below are not eight separate products. They are ways different roles interact with the wider platform.">
+        <ContentSection id="application-surfaces" index="04" eyebrow="APPLICATION SURFACES" title="The interface follows the responsibility."
+          description="These are role-specific ways to work across the platform—not eight disconnected products. What is available depends on the configured environment and the permissions assigned to each role.">
           <div className="application-surface-list">
             {APP_SURFACES.map(([title, detail], index) => <div key={title}><span>{String(index + 1).padStart(2, '0')}</span><strong>{title}</strong><p>{detail}</p></div>)}
           </div>
         </ContentSection>
 
-        <ContentSection id="human-oversight" index="05" eyebrow="HUMAN OVERSIGHT" title="Analysis supports an operator. It does not replace operational authority."
-          description="The XD Live Surveillance architecture describes a world-context surface with deterministic spatial processing and specialist analysis. AI-generated interpretations are advisory and should carry source, confidence and uncertainty context.">
+        <ContentSection id="human-oversight" index="05" eyebrow="HUMAN OVERSIGHT" title="Give the operator context. Keep the decision human."
+          description="The XD Live Surveillance architecture describes a shared world-context surface supported by deterministic spatial processing and specialist analysis. AI-generated findings are advisory: they should retain source, confidence and uncertainty context, while operational authority remains with authorised people.">
           <div className="detail-columns">
-            <div><h3>Operational safeguards</h3><p>Raw evidence remains authoritative. Derived information does not silently rewrite the operational record.</p></div>
+            <div><h3>Operational safeguards</h3><p>Keep the original record intact. Add analysis beside it, never in its place.</p></div>
             <DetailList items={[
               'Deterministic geospatial processing takes precedence over AI interpretation',
               'Forecast and scenario information remains separate from observations',
@@ -85,7 +85,7 @@ export default function Technology(): React.ReactElement {
           </div>
         </ContentSection>
 
-        <ContactBand title="Explore the architecture against your requirements." />
+        <ContactBand title="See how the architecture maps to your operation." />
       </div>
     </MarketingLayout>
   );
