@@ -17,6 +17,7 @@ Allow: /convoy-management
 Allow: /container-delivery
 Allow: /security-operations
 Allow: /contact
+Allow: /technology
 Allow: /og/
 Allow: /favicon.ico
 Allow: /icon-192.png

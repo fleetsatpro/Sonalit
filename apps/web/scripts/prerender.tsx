@@ -4,7 +4,7 @@
  * Sonalit is a client-rendered SPA, which is fine for an authenticated
  * operations console but not for a public website: social scrapers never run
  * JavaScript at all, and relying on a crawler's renderer for the entire page
- * body is a bet with no upside. This script renders the seven public routes to
+ * body is a bet with no upside. This script renders the eight public routes to
  * static HTML after `vite build`, so:
  *
  *   • GET /fleet-management returns the real page, not an empty <div id="root">
@@ -34,6 +34,7 @@ import ConvoyManagement from '../src/pages/public/ConvoyManagement.js';
 import FleetManagement from '../src/pages/public/FleetManagement.js';
 import Home from '../src/pages/public/Home.js';
 import SecurityOperations from '../src/pages/public/SecurityOperations.js';
+import Technology from '../src/pages/public/Technology.js';
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(WEB_ROOT, 'dist');
@@ -44,6 +45,7 @@ const COMPONENTS: Record<string, () => React.ReactElement> = {
   '/convoy-management': ConvoyManagement,
   '/container-delivery': ContainerDelivery,
   '/security-operations': SecurityOperations,
+  '/technology': Technology,
   '/about': About,
   '/contact': Contact,
 };

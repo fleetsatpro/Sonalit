@@ -1,0 +1,1972 @@
+/*
+ * Sonalit public-site redesign.
+ * Everything is scoped under .sonalit-public.site-redesign. Authenticated
+ * application routes retain their existing tokens and component styles.
+ */
+.sonalit-public.site-redesign {
+  --site-ink: #1c2328;
+  --site-ink-soft: #414b52;
+  --site-muted: #65717a;
+  --site-paper: #f4f3ef;
+  --site-white: #fff;
+  --site-panel: #ebe9e3;
+  --site-line: #d8d7d1;
+  --site-line-strong: #b9b9b1;
+  --site-orange: #c96d32;
+  --site-orange-dark: #a65323;
+  --site-orange-hover: #85421e;
+  --site-green: #3e6757;
+  --site-sans: 'Archivo', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --site-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--site-paper);
+  color: var(--site-ink);
+  font-family: var(--site-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  color-scheme: light;
+}
+.sonalit-public.site-redesign,
+.sonalit-public.site-redesign * { box-sizing: border-box; font-family: var(--site-sans); }
+.sonalit-public.site-redesign h1,
+.sonalit-public.site-redesign h2,
+.sonalit-public.site-redesign h3,
+.sonalit-public.site-redesign h4,
+.sonalit-public.site-redesign p,
+.sonalit-public.site-redesign ul,
+.sonalit-public.site-redesign ol,
+.sonalit-public.site-redesign figure { margin: 0; }
+.sonalit-public.site-redesign a { color: inherit; }
+.sonalit-public.site-redesign a:focus-visible,
+.sonalit-public.site-redesign button:focus-visible,
+.sonalit-public.site-redesign summary:focus-visible {
+  outline: 3px solid var(--site-orange);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.sonalit-public.site-redesign .bg-base,
+.sonalit-public.site-redesign .bg-glow,
+.sonalit-public.site-redesign .bg-grid {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none; background: transparent; opacity: 0;
+}
+.sonalit-public.site-redesign .page { position: relative; z-index: 1; width: 100%; min-height: 100vh; }
+.sonalit-public.site-redesign .skip {
+  position: absolute; left: -10000px; top: 0; z-index: 300;
+  padding: 12px 16px; background: var(--site-ink); color: var(--site-white);
+}
+.sonalit-public.site-redesign .skip:focus { left: 12px; top: 12px; }
+
+/* Header and navigation */
+.sonalit-public.site-redesign .nav {
+  position: sticky; inset: auto; top: 0; z-index: 100;
+  height: 76px; display: flex; align-items: center; justify-content: space-between;
+  gap: 30px; padding: 0 clamp(20px, 5.4vw, 84px);
+  background: rgba(244, 243, 239, .97); border-bottom: 1px solid var(--site-line);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.sonalit-public.site-redesign .logo {
+  display: inline-flex; align-items: center; gap: 11px; flex: 0 0 auto;
+  color: var(--site-ink); font-size: 20px; font-weight: 700; letter-spacing: -.045em; text-decoration: none;
+}
+.sonalit-public.site-redesign .logo-mark {
+  width: 34px; height: 34px; display: inline-grid; place-items: center;
+  overflow: visible; flex: 0 0 auto; background: transparent; border: 0; border-radius: 0; box-shadow: none;
+}
+.sonalit-public.site-redesign .logo-mark::before { display: none; }
+.sonalit-public.site-redesign .logo-mark img {
+  width: 100%; height: 100%; object-fit: contain; display: block; background: transparent;
+}
+.sonalit-public.site-redesign .nav-links {
+  display: flex; align-items: center; gap: clamp(20px, 3vw, 44px); list-style: none; padding: 0;
+}
+.sonalit-public.site-redesign .nav-links > li { position: relative; }
+.sonalit-public.site-redesign .nav-links > li > a,
+.sonalit-public.site-redesign .nav-dropdown > summary {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent;
+  color: var(--site-ink-soft); cursor: pointer; font-size: 14px; font-weight: 600;
+  line-height: 1; text-decoration: none; list-style: none; padding: 12px 0;
+}
+.sonalit-public.site-redesign .nav-dropdown > summary::-webkit-details-marker { display: none; }
+.sonalit-public.site-redesign .nav-dropdown > summary span { color: var(--site-muted); font-size: 16px; }
+.sonalit-public.site-redesign .nav-links a:hover,
+.sonalit-public.site-redesign .nav-dropdown[open] > summary,
+.sonalit-public.site-redesign .nav-links a[aria-current='page'] { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .nav-flyout {
+  position: absolute; top: calc(100% + 14px); left: -18px; z-index: 120;
+  width: min(390px, 88vw); padding: 8px; background: var(--site-white);
+  border: 1px solid var(--site-line); box-shadow: 0 18px 40px rgba(28, 35, 40, .12);
+}
+.sonalit-public.site-redesign .nav-flyout-compact { width: 270px; }
+.sonalit-public.site-redesign .nav-flyout a {
+  display: block; padding: 12px 13px; text-decoration: none; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .nav-flyout a:last-child { border-bottom: 0; }
+.sonalit-public.site-redesign .nav-flyout a:hover { background: var(--site-paper); }
+.sonalit-public.site-redesign .nav-flyout strong,
+.sonalit-public.site-redesign .nav-flyout span { display: block; }
+.sonalit-public.site-redesign .nav-flyout strong { color: var(--site-ink); font-size: 14px; font-weight: 700; }
+.sonalit-public.site-redesign .nav-flyout span { margin-top: 3px; color: var(--site-muted); font-size: 12px; line-height: 1.45; }
+.sonalit-public.site-redesign .nav-right { display: flex; align-items: center; gap: 22px; }
+.sonalit-public.site-redesign .nav-contact {
+  color: var(--site-ink-soft); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.sonalit-public.site-redesign .nav-contact:hover { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .btn,
+.sonalit-public.site-redesign .nav .btn {
+  min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 0 18px; border: 1px solid transparent; border-radius: 3px; box-shadow: none;
+  font-size: 13px; font-weight: 700; line-height: 1.2; text-decoration: none;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.sonalit-public.site-redesign .btn-primary,
+.sonalit-public.site-redesign .nav .btn-primary {
+  color: #fff; background: var(--site-orange-dark); border-color: var(--site-orange-dark);
+}
+.sonalit-public.site-redesign .btn-primary:hover,
+.sonalit-public.site-redesign .nav .btn-primary:hover {
+  color: #fff; background: var(--site-orange-hover); border-color: var(--site-orange-hover);
+  box-shadow: none; transform: none;
+}
+.sonalit-public.site-redesign .btn-secondary {
+  color: var(--site-ink); background: transparent; border-color: var(--site-line-strong);
+}
+.sonalit-public.site-redesign .btn-secondary:hover { background: var(--site-white); border-color: var(--site-ink-soft); }
+.sonalit-public.site-redesign .nav-menu { display: none; position: relative; }
+.sonalit-public.site-redesign .nav-menu > summary {
+  width: 44px; height: 44px; display: grid; place-items: center;
+  border: 1px solid var(--site-line-strong); border-radius: 3px; background: transparent;
+  color: var(--site-ink); cursor: pointer; list-style: none;
+}
+.sonalit-public.site-redesign .nav-menu > summary::-webkit-details-marker { display: none; }
+.sonalit-public.site-redesign .nav-panel {
+  position: absolute; top: calc(100% + 12px); right: 0; z-index: 140;
+  width: min(310px, calc(100vw - 32px)); padding: 12px; background: var(--site-white);
+  border: 1px solid var(--site-line); box-shadow: 0 18px 40px rgba(28, 35, 40, .14);
+}
+.sonalit-public.site-redesign .nav-panel-label {
+  display: block; padding: 10px 10px 5px; color: var(--site-muted);
+  font: 600 10px/1.4 var(--site-mono); letter-spacing: .09em;
+}
+.sonalit-public.site-redesign .nav-panel a {
+  display: block; padding: 10px; color: var(--site-ink); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.sonalit-public.site-redesign .nav-panel a:hover { background: var(--site-paper); }
+.sonalit-public.site-redesign .nav-panel .nav-panel-cta {
+  margin-top: 10px; color: #fff; background: var(--site-orange-dark); text-align: center;
+}
+
+/* Editorial labels and layout */
+.sonalit-public.site-redesign .public-eyebrow,
+.sonalit-public.site-redesign .public-page-marker,
+.sonalit-public.site-redesign .content-section-index,
+.sonalit-public.site-redesign .domain-row-index,
+.sonalit-public.site-redesign .domain-row-tag,
+.sonalit-public.site-redesign .platform-model-heading,
+.sonalit-public.site-redesign .platform-model-kicker,
+.sonalit-public.site-redesign .process-step-number,
+.sonalit-public.site-redesign .contact-route-number,
+.sonalit-public.site-redesign .dimension-list > li > span,
+.sonalit-public.site-redesign .application-surface-list > div > span,
+.sonalit-public.site-redesign .certainty-item > span {
+  font-family: var(--site-mono); font-size: 10px; font-weight: 600; letter-spacing: .08em; line-height: 1.5;
+}
+.sonalit-public.site-redesign .public-eyebrow { color: var(--site-orange-dark); text-transform: uppercase; }
+.sonalit-public.site-redesign .redesign-home,
+.sonalit-public.site-redesign .redesign-detail-page {
+  width: min(100% - 48px, 1320px); margin: 0 auto;
+}
+
+/* Homepage hero */
+.sonalit-public.site-redesign .home-hero {
+  min-height: 590px; display: grid; grid-template-columns: minmax(0, .94fr) minmax(440px, 1.06fr);
+  align-items: center; gap: clamp(45px, 7vw, 110px); padding: clamp(78px, 8.3vw, 124px) 0 86px;
+  border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .home-hero-copy { max-width: 640px; }
+.sonalit-public.site-redesign .home-hero h1,
+.sonalit-public.site-redesign .public-page-intro h1 {
+  margin-top: 22px; color: var(--site-ink); font-size: clamp(44px, 5.2vw, 72px);
+  font-weight: 700; line-height: 1.02; letter-spacing: -.062em; text-wrap: balance;
+}
+/* Override the legacy marketing stylesheet's restrictive 9.5ch headline width. */
+.sonalit-public.site-redesign .home-hero h1 {
+  max-width: none;
+  font-size: clamp(44px, 4.5vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -.06em;
+}
+.sonalit-public.site-redesign .home-hero h1 span { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .home-hero-lead {
+  max-width: 540px; margin-top: 25px; color: var(--site-ink-soft);
+  font-size: clamp(17px, 1.45vw, 19px); line-height: 1.65;
+}
+.sonalit-public.site-redesign .home-hero-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px;
+}
+.sonalit-public.site-redesign .home-hero-proof {
+  display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 44px; padding-top: 17px;
+  border-top: 1px solid var(--site-line); color: var(--site-muted);
+  font: 600 10px/1.4 var(--site-mono); letter-spacing: .08em;
+}
+.sonalit-public.site-redesign .home-hero-proof span:not(:last-child)::after {
+  content: '/'; margin-left: 22px; color: var(--site-orange);
+}
+.sonalit-public.site-redesign .platform-model {
+  position: relative; min-height: 430px; padding: 22px;
+  border: 1px solid var(--site-line-strong); background: var(--site-white);
+}
+.sonalit-public.site-redesign .platform-model-heading { display: flex; justify-content: space-between; color: var(--site-muted); }
+.sonalit-public.site-redesign .platform-model-core {
+  width: min(300px, 100%); min-height: 122px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 7px; margin: 54px auto 34px;
+  padding: 20px; border: 1px solid var(--site-line-strong); background: var(--site-paper); text-align: center;
+}
+.sonalit-public.site-redesign .platform-model-core strong {
+  color: var(--site-ink); font-size: 29px; line-height: 1.05; letter-spacing: -.05em;
+}
+.sonalit-public.site-redesign .platform-model-kicker { color: var(--site-orange-dark); font-size: 9px; }
+.sonalit-public.site-redesign .platform-model-core > span:last-child { color: var(--site-muted); font-size: 11px; }
+.sonalit-public.site-redesign .platform-model-connectors {
+  position: absolute; top: 195px; left: 15%; right: 15%; height: 70px; pointer-events: none;
+}
+.sonalit-public.site-redesign .platform-model-connectors span {
+  position: absolute; top: 0; left: 50%; width: 1px; height: 48px;
+  background: var(--site-line-strong); transform-origin: top;
+}
+.sonalit-public.site-redesign .platform-model-connectors span:nth-child(1) { transform: rotate(-48deg); }
+.sonalit-public.site-redesign .platform-model-connectors span:nth-child(2) { transform: rotate(-16deg); }
+.sonalit-public.site-redesign .platform-model-connectors span:nth-child(3) { transform: rotate(16deg); }
+.sonalit-public.site-redesign .platform-model-connectors span:nth-child(4) { transform: rotate(48deg); }
+.sonalit-public.site-redesign .platform-model-domains {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+}
+.sonalit-public.site-redesign .platform-model-domains a {
+  min-width: 0; min-height: 104px; display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 10px; background: var(--site-paper); border-top: 2px solid var(--site-orange); text-decoration: none;
+}
+.sonalit-public.site-redesign .platform-model-domains a:hover { background: #f0e8df; }
+.sonalit-public.site-redesign .platform-model-domains span { color: var(--site-orange-dark); font: 600 9px/1.3 var(--site-mono); }
+.sonalit-public.site-redesign .platform-model-domains strong { color: var(--site-ink); font-size: 13px; }
+.sonalit-public.site-redesign .platform-model-domains small { color: var(--site-muted); font-size: 10px; line-height: 1.35; }
+.sonalit-public.site-redesign .platform-model figcaption { margin-top: 15px; color: var(--site-muted); font-size: 10px; line-height: 1.5; }
+
+/* Product discovery */
+.sonalit-public.site-redesign .home-products { padding: 95px 0 92px; }
+.sonalit-public.site-redesign .section-heading-row {
+  display: flex; align-items: end; justify-content: space-between; gap: 50px; margin-bottom: 34px;
+}
+.sonalit-public.site-redesign .section-heading-row h2,
+.sonalit-public.site-redesign .home-continuity h2,
+.sonalit-public.site-redesign .home-intelligence h2,
+.sonalit-public.site-redesign .contact-band h2 {
+  max-width: 760px; margin-top: 13px; color: var(--site-ink);
+  font-size: clamp(30px, 3.5vw, 46px); font-weight: 700; line-height: 1.12; letter-spacing: -.05em;
+}
+.sonalit-public.site-redesign .section-heading-row > p { max-width: 300px; color: var(--site-muted); font-size: 14px; }
+.sonalit-public.site-redesign .domain-list { border-top: 1px solid var(--site-line-strong); }
+.sonalit-public.site-redesign .domain-row {
+  display: grid; grid-template-columns: 55px minmax(0, 1.2fr) minmax(240px, .8fr);
+  gap: 28px; padding: 27px 0 30px; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .domain-row-index { padding-top: 4px; color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .domain-row-tag { color: var(--site-muted); font-size: 9px; }
+.sonalit-public.site-redesign .domain-row-main h3 {
+  margin-top: 5px; font-size: clamp(20px, 2vw, 25px); line-height: 1.2; letter-spacing: -.035em;
+}
+.sonalit-public.site-redesign .domain-row-main h3 a { text-decoration: none; }
+.sonalit-public.site-redesign .domain-row-main h3 a:hover { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .domain-row-main > p:last-child {
+  max-width: 580px; margin-top: 9px; color: var(--site-ink-soft); font-size: 14px;
+}
+.sonalit-public.site-redesign .domain-row-detail { align-self: center; }
+.sonalit-public.site-redesign .domain-row-detail > p { color: var(--site-muted); font-size: 13px; line-height: 1.6; }
+.sonalit-public.site-redesign .text-link {
+  display: inline-flex; align-items: center; gap: 9px; margin-top: 15px;
+  color: var(--site-orange-dark); font-size: 13px; font-weight: 700; text-decoration: none;
+}
+.sonalit-public.site-redesign .text-link:hover { color: var(--site-ink); }
+
+/* Cross-product continuity */
+.sonalit-public.site-redesign .home-continuity {
+  display: grid; grid-template-columns: minmax(260px, .85fr) minmax(0, 1.15fr);
+  gap: 70px; padding: 75px 0; border-top: 1px solid var(--site-line); border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .home-continuity-intro h2,
+.sonalit-public.site-redesign .home-intelligence h2 {
+  margin-top: 14px; color: var(--site-ink); font-size: clamp(29px, 3.1vw, 42px);
+  line-height: 1.12; letter-spacing: -.05em;
+}
+.sonalit-public.site-redesign .home-continuity-intro > p:last-child,
+.sonalit-public.site-redesign .home-intelligence > div > p:not(.public-eyebrow) {
+  margin-top: 18px; color: var(--site-ink-soft); font-size: 15px; line-height: 1.7;
+}
+.sonalit-public.site-redesign .continuity-flow {
+  list-style: none; padding: 0; border-top: 1px solid var(--site-line-strong);
+}
+.sonalit-public.site-redesign .continuity-flow li {
+  display: grid; grid-template-columns: 42px 1fr; gap: 15px;
+  padding: 14px 0; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .continuity-flow li > span { color: var(--site-orange-dark); font: 600 10px/1.5 var(--site-mono); }
+.sonalit-public.site-redesign .continuity-flow strong { color: var(--site-ink); font-size: 15px; }
+.sonalit-public.site-redesign .continuity-flow p { margin-top: 3px; color: var(--site-muted); font-size: 12px; }
+.sonalit-public.site-redesign .illustration-note,
+.sonalit-public.site-redesign .editorial-note { margin-top: 17px; color: var(--site-muted); font-size: 11px; line-height: 1.55; }
+.sonalit-public.site-redesign .home-intelligence {
+  display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 22px;
+  max-width: 980px; margin: 0 auto; padding: 88px 0 92px;
+}
+.sonalit-public.site-redesign .home-intelligence-number { color: var(--site-orange-dark); font: 600 12px/1.4 var(--site-mono); }
+.sonalit-public.site-redesign .home-intelligence .text-link { margin-top: 20px; }
+
+/* Detail pages */
+.sonalit-public.site-redesign .redesign-detail-page { padding-bottom: 70px; }
+.sonalit-public.site-redesign .public-page-intro {
+  min-height: 430px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+  padding: 90px 0 74px; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .public-page-intro-copy { max-width: 890px; }
+.sonalit-public.site-redesign .public-page-intro h1 {
+  max-width: 900px; font-size: clamp(42px, 5vw, 68px);
+}
+.sonalit-public.site-redesign .public-lead {
+  max-width: 720px; margin-top: 22px !important; color: var(--site-ink-soft);
+  font-size: clamp(16px, 1.45vw, 18px); line-height: 1.7;
+}
+.sonalit-public.site-redesign .public-intro-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 28px;
+}
+.sonalit-public.site-redesign .public-intro-actions .text-link { margin-top: 0; }
+.sonalit-public.site-redesign .public-page-marker {
+  margin-top: 46px; padding-top: 12px; border-top: 1px solid var(--site-line-strong); color: var(--site-muted);
+}
+.sonalit-public.site-redesign .content-section {
+  display: grid; grid-template-columns: 145px minmax(0, 1fr);
+  gap: clamp(25px, 5vw, 72px); padding: 68px 0; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .content-section-index {
+  display: flex; flex-direction: column; gap: 8px; padding-top: 7px; color: var(--site-muted);
+}
+.sonalit-public.site-redesign .content-section-index span:first-child { color: var(--site-orange-dark); font-size: 13px; }
+.sonalit-public.site-redesign .content-section-heading { max-width: 760px; }
+.sonalit-public.site-redesign .content-section-heading h2 {
+  color: var(--site-ink); font-size: clamp(28px, 3.15vw, 42px); line-height: 1.12; letter-spacing: -.05em;
+}
+.sonalit-public.site-redesign .content-section-heading > p {
+  margin-top: 13px; color: var(--site-muted); font-size: 15px; line-height: 1.7;
+}
+.sonalit-public.site-redesign .content-section-body > :not(.content-section-heading) { margin-top: 29px; }
+.sonalit-public.site-redesign .detail-columns {
+  display: grid; grid-template-columns: minmax(230px, .8fr) minmax(0, 1.2fr);
+  gap: 55px; max-width: 1040px; padding-top: 20px; border-top: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .detail-columns h3 { color: var(--site-ink); font-size: 17px; line-height: 1.35; letter-spacing: -.02em; }
+.sonalit-public.site-redesign .detail-columns > div > p {
+  margin-top: 9px; color: var(--site-muted); font-size: 13px; line-height: 1.7;
+}
+.sonalit-public.site-redesign .detail-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 27px; list-style: none; padding: 0;
+}
+.sonalit-public.site-redesign .detail-list li {
+  position: relative; padding: 0 0 12px 15px; color: var(--site-ink-soft); font-size: 13px; line-height: 1.55;
+}
+.sonalit-public.site-redesign .detail-list li::before {
+  content: ''; position: absolute; top: 8px; left: 0; width: 5px; height: 5px; background: var(--site-orange);
+}
+.sonalit-public.site-redesign .connected-note {
+  margin: 62px 0; padding: 34px 0; border-top: 2px solid var(--site-ink); border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .connected-note h2 {
+  max-width: 850px; margin-top: 13px; color: var(--site-ink);
+  font-size: clamp(26px, 3vw, 38px); line-height: 1.16; letter-spacing: -.045em;
+}
+.sonalit-public.site-redesign .connected-note > p:not(.public-eyebrow) {
+  max-width: 760px; margin-top: 12px; color: var(--site-muted); font-size: 14px;
+}
+.sonalit-public.site-redesign .inline-product-links { display: flex; flex-wrap: wrap; gap: 9px 23px; margin-top: 20px; }
+.sonalit-public.site-redesign .inline-product-links a {
+  color: var(--site-orange-dark); font-size: 13px; font-weight: 700; text-decoration: none;
+}
+.sonalit-public.site-redesign .process-figure { margin: 55px 0 62px; }
+.sonalit-public.site-redesign .process-flow {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
+  padding: 0; list-style: none; border-top: 1px solid var(--site-line-strong);
+}
+.sonalit-public.site-redesign .process-step { display: flex; gap: 14px; padding: 20px 15px 18px 0; border-bottom: 1px solid var(--site-line); }
+.sonalit-public.site-redesign .process-step-number { flex: 0 0 auto; padding-top: 3px; color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .process-step h3 { color: var(--site-ink); font-size: 15px; }
+.sonalit-public.site-redesign .process-step p { margin-top: 6px; color: var(--site-muted); font-size: 12px; line-height: 1.55; }
+.sonalit-public.site-redesign .process-figure figcaption { margin-top: 12px; color: var(--site-muted); font-size: 11px; line-height: 1.5; }
+
+/* Contact and company */
+.sonalit-public.site-redesign .contact-intro { min-height: 390px; }
+.sonalit-public.site-redesign .contact-route-list { border-top: 1px solid var(--site-line-strong); }
+.sonalit-public.site-redesign .contact-route {
+  display: grid; grid-template-columns: minmax(170px, .55fr) minmax(0, 1.45fr);
+  gap: 55px; padding: 32px 0; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .contact-route-number { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .contact-route h2 {
+  color: var(--site-ink); font-size: 23px; line-height: 1.25; letter-spacing: -.035em;
+}
+.sonalit-public.site-redesign .contact-route p { max-width: 610px; margin-top: 9px; color: var(--site-muted); font-size: 14px; }
+.sonalit-public.site-redesign .contact-email {
+  display: inline-block; margin-top: 15px; color: var(--site-orange-dark); font-size: 18px; font-weight: 700; text-decoration: none;
+}
+.sonalit-public.site-redesign .contact-email:hover { color: var(--site-ink); }
+.sonalit-public.site-redesign .contact-route .btn { margin-top: 17px; }
+.sonalit-public.site-redesign .contact-guidance { max-width: 790px; padding: 64px 0 30px; }
+.sonalit-public.site-redesign .contact-guidance h2 {
+  margin-top: 12px; color: var(--site-ink); font-size: 30px; line-height: 1.18; letter-spacing: -.04em;
+}
+.sonalit-public.site-redesign .contact-guidance .detail-list { margin-top: 23px; grid-template-columns: 1fr; }
+.sonalit-public.site-redesign .about-statement {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 55px; padding-top: 22px; border-top: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .about-statement-large {
+  color: var(--site-ink); font-size: clamp(24px, 2.7vw, 35px); line-height: 1.2; font-weight: 600; letter-spacing: -.04em;
+}
+.sonalit-public.site-redesign .about-statement > p:last-child { color: var(--site-muted); font-size: 15px; line-height: 1.75; }
+.sonalit-public.site-redesign .audience-lines { border-top: 1px solid var(--site-line); }
+.sonalit-public.site-redesign .audience-lines p {
+  display: grid; grid-template-columns: 240px 1fr; gap: 20px;
+  padding: 14px 0; border-bottom: 1px solid var(--site-line); color: var(--site-muted); font-size: 14px;
+}
+.sonalit-public.site-redesign .audience-lines strong { color: var(--site-ink); }
+
+/* Technology and architecture */
+.sonalit-public.site-redesign .architecture-stack { max-width: 930px; display: grid; gap: 10px; }
+.sonalit-public.site-redesign .architecture-tier {
+  display: flex; flex-direction: column; gap: 7px; padding: 16px 20px;
+  border: 1px solid var(--site-line); background: var(--site-white);
+}
+.sonalit-public.site-redesign .architecture-tier > span {
+  color: var(--site-orange-dark); font: 600 9px/1.4 var(--site-mono); letter-spacing: .09em;
+}
+.sonalit-public.site-redesign .architecture-tier > strong { color: var(--site-ink); font-size: 15px; }
+.sonalit-public.site-redesign .architecture-platform { border-left: 3px solid var(--site-ink); }
+.sonalit-public.site-redesign .architecture-tier-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sonalit-public.site-redesign .architecture-users { background: var(--site-panel); }
+.sonalit-public.site-redesign .architecture-users > span { color: #87431f; }
+.sonalit-public.site-redesign .dimension-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; padding: 0; border-top: 1px solid var(--site-line-strong);
+}
+.sonalit-public.site-redesign .dimension-list li {
+  display: grid; grid-template-columns: 34px 130px 1fr; gap: 10px; align-items: start;
+  padding: 17px 14px 17px 0; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .dimension-list li > span { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .dimension-list h3 { color: var(--site-ink); font-size: 14px; }
+.sonalit-public.site-redesign .dimension-list p { color: var(--site-muted); font-size: 12px; line-height: 1.55; }
+.sonalit-public.site-redesign .certainty-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+.sonalit-public.site-redesign .certainty-item { min-width: 0; padding: 18px 15px; border-top: 3px solid var(--site-line-strong); background: var(--site-white); }
+.sonalit-public.site-redesign .certainty-observed { border-top-color: var(--site-green); }
+.sonalit-public.site-redesign .certainty-modelled { border-top-color: #718091; }
+.sonalit-public.site-redesign .certainty-inferred { border-top-color: var(--site-orange); }
+.sonalit-public.site-redesign .certainty-predicted { border-top-color: #8b6c42; }
+.sonalit-public.site-redesign .certainty-item > span { color: var(--site-muted); font-size: 9px; }
+.sonalit-public.site-redesign .certainty-item h3 { margin-top: 11px; color: var(--site-ink); font-size: 16px; line-height: 1.25; }
+.sonalit-public.site-redesign .certainty-item p { margin-top: 8px; color: var(--site-muted); font-size: 12px; line-height: 1.6; }
+.sonalit-public.site-redesign .application-surface-list { border-top: 1px solid var(--site-line-strong); }
+.sonalit-public.site-redesign .application-surface-list > div {
+  display: grid; grid-template-columns: 35px minmax(180px, .65fr) 1fr; gap: 16px;
+  padding: 13px 0; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .application-surface-list > div > span { color: var(--site-orange-dark); }
+.sonalit-public.site-redesign .application-surface-list strong { color: var(--site-ink); font-size: 14px; }
+.sonalit-public.site-redesign .application-surface-list p { color: var(--site-muted); font-size: 13px; }
+
+/* Contact banner and footer */
+.sonalit-public.site-redesign .contact-band {
+  display: flex; align-items: center; justify-content: space-between; gap: 45px;
+  margin: 20px 0 75px; padding: 38px 0; border-top: 2px solid var(--site-ink); border-bottom: 1px solid var(--site-line-strong);
+}
+.sonalit-public.site-redesign .contact-band h2 {
+  max-width: 700px; margin-top: 13px; color: var(--site-ink);
+  font-size: clamp(30px, 3.5vw, 46px); line-height: 1.12; letter-spacing: -.05em;
+}
+.sonalit-public.site-redesign .contact-band > div:first-child > p:last-child { margin-top: 12px; color: var(--site-muted); font-size: 14px; }
+.sonalit-public.site-redesign .contact-band-actions { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sonalit-public.site-redesign .contact-band-actions .text-link { margin-top: 10px; }
+.sonalit-public.site-redesign .site-footer { padding: 54px clamp(24px, 5.4vw, 84px) 22px; background: #20272b; color: #f4f3ef; }
+.sonalit-public.site-redesign .footer-main {
+  width: min(100%, 1320px); display: grid; grid-template-columns: minmax(230px, 1.5fr) repeat(3, minmax(120px, .7fr));
+  gap: 45px; margin: 0 auto;
+}
+.sonalit-public.site-redesign .footer-brand .logo { color: #fff; }
+.sonalit-public.site-redesign .footer-brand .logo-mark img { filter: grayscale(1) brightness(0) invert(1); }
+.sonalit-public.site-redesign .footer-brand > p { max-width: 310px; margin-top: 17px; color: #c5c9c7; font-size: 13px; line-height: 1.7; }
+.sonalit-public.site-redesign .footer-email { display: inline-block; margin-top: 13px; color: #f4bd93; font-size: 13px; font-weight: 600; text-decoration: none; }
+.sonalit-public.site-redesign .footer-column { display: flex; flex-direction: column; align-items: flex-start; gap: 11px; }
+.sonalit-public.site-redesign .footer-column h2 { margin-bottom: 6px; color: #fff; font-size: 12px; font-weight: 700; }
+.sonalit-public.site-redesign .footer-column a,
+.sonalit-public.site-redesign .footer-muted { color: #c5c9c7; font-size: 12px; line-height: 1.5; text-decoration: none; }
+.sonalit-public.site-redesign .footer-column a:hover { color: #f4bd93; }
+.sonalit-public.site-redesign .footer-bottom {
+  width: min(100%, 1320px); display: flex; justify-content: space-between; gap: 22px;
+  margin: 46px auto 0; padding-top: 17px; border-top: 1px solid rgba(255, 255, 255, .18);
+  color: #aeb5b2; font: 500 10px/1.5 var(--site-mono);
+}
+
+/* Responsive layouts */
+@media (max-width: 1080px) {
+  .sonalit-public.site-redesign .nav { gap: 16px; padding-inline: 24px; }
+  .sonalit-public.site-redesign .nav-links { gap: 20px; }
+  .sonalit-public.site-redesign .home-hero { grid-template-columns: minmax(0, 1fr) minmax(370px, 1fr); gap: 38px; }
+  .sonalit-public.site-redesign .platform-model { padding: 17px; }
+  .sonalit-public.site-redesign .platform-model-domains { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sonalit-public.site-redesign .platform-model-domains a { min-height: 77px; }
+  .sonalit-public.site-redesign .platform-model-connectors { display: none; }
+  .sonalit-public.site-redesign .platform-model-core { margin: 28px auto 20px; }
+  .sonalit-public.site-redesign .certainty-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .sonalit-public.site-redesign .nav-links,
+  .sonalit-public.site-redesign .nav-contact { display: none; }
+  .sonalit-public.site-redesign .nav-menu { display: block; }
+  .sonalit-public.site-redesign .nav-right { gap: 10px; }
+  .sonalit-public.site-redesign .home-hero { grid-template-columns: 1fr; gap: 40px; padding-top: 70px; }
+  .sonalit-public.site-redesign .home-hero-copy { max-width: 720px; }
+  .sonalit-public.site-redesign .platform-model { width: min(100%, 680px); }
+  .sonalit-public.site-redesign .home-continuity { grid-template-columns: 1fr; gap: 35px; }
+  .sonalit-public.site-redesign .domain-row { grid-template-columns: 42px minmax(0, 1.1fr) minmax(200px, .9fr); gap: 18px; }
+  .sonalit-public.site-redesign .content-section { grid-template-columns: 100px minmax(0, 1fr); gap: 30px; }
+  .sonalit-public.site-redesign .detail-columns { gap: 25px; }
+  .sonalit-public.site-redesign .footer-main { grid-template-columns: 1.2fr 1fr 1fr; }
+  .sonalit-public.site-redesign .footer-brand { grid-column: 1 / -1; }
+}
+@media (max-width: 620px) {
+  .sonalit-public.site-redesign .nav { height: 66px; padding-inline: 16px; }
+  .sonalit-public.site-redesign .logo { font-size: 18px; }
+  .sonalit-public.site-redesign .logo-mark { width: 30px; height: 30px; }
+  .sonalit-public.site-redesign .nav-right > .nav-access {
+    display: inline-flex;
+    min-height: 40px;
+    padding-inline: 11px;
+    font-size: 11px;
+  }
+  .sonalit-public.site-redesign .nav-menu > summary { width: 40px; height: 40px; }
+  .sonalit-public.site-redesign .redesign-home,
+  .sonalit-public.site-redesign .redesign-detail-page { width: min(100% - 36px, 1320px); }
+  .sonalit-public.site-redesign .home-hero { min-height: 0; padding: 62px 0 48px; }
+  .sonalit-public.site-redesign .home-hero h1 {
+    max-width: none;
+    font-size: clamp(38px, 10vw, 48px);
+    line-height: 1.06;
+  }
+  .sonalit-public.site-redesign .public-page-intro h1 { font-size: clamp(39px, 11vw, 52px); line-height: 1.04; }
+  .sonalit-public.site-redesign .home-hero-lead { margin-top: 18px; font-size: 16px; }
+  .sonalit-public.site-redesign .home-hero-actions { align-items: stretch; flex-direction: column; gap: 10px; }
+  .sonalit-public.site-redesign .home-hero-actions .btn { width: 100%; }
+  .sonalit-public.site-redesign .home-hero-proof { gap: 9px 12px; margin-top: 30px; font-size: 9px; }
+  .sonalit-public.site-redesign .home-hero-proof span:not(:last-child)::after { margin-left: 12px; }
+  .sonalit-public.site-redesign .platform-model { min-height: 0; padding: 15px; }
+  .sonalit-public.site-redesign .platform-model-core { min-height: 108px; margin: 27px auto 18px; }
+  .sonalit-public.site-redesign .platform-model-domains { gap: 7px; }
+  .sonalit-public.site-redesign .platform-model-domains a { padding: 10px 8px; }
+  .sonalit-public.site-redesign .home-products { padding: 58px 0; }
+  .sonalit-public.site-redesign .section-heading-row { display: block; }
+  .sonalit-public.site-redesign .section-heading-row > p { margin-top: 13px; }
+  .sonalit-public.site-redesign .domain-row { grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 22px 0; }
+  .sonalit-public.site-redesign .domain-row-detail { grid-column: 2; padding-top: 0; }
+  .sonalit-public.site-redesign .home-continuity { padding: 53px 0; }
+  .sonalit-public.site-redesign .home-intelligence { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 58px 0; }
+  .sonalit-public.site-redesign .public-page-intro { min-height: 0; padding: 63px 0 44px; }
+  .sonalit-public.site-redesign .public-page-marker { margin-top: 30px; }
+  .sonalit-public.site-redesign .content-section { grid-template-columns: 1fr; gap: 14px; padding: 45px 0; }
+  .sonalit-public.site-redesign .content-section-index { flex-direction: row; align-items: center; gap: 13px; }
+  .sonalit-public.site-redesign .detail-columns { grid-template-columns: 1fr; gap: 19px; }
+  .sonalit-public.site-redesign .detail-list { grid-template-columns: 1fr; gap: 0; }
+  .sonalit-public.site-redesign .process-flow { grid-template-columns: 1fr; }
+  .sonalit-public.site-redesign .process-step { padding: 15px 0; }
+  .sonalit-public.site-redesign .connected-note { margin: 40px 0; padding: 25px 0; }
+  .sonalit-public.site-redesign .contact-band { display: block; margin: 12px 0 50px; padding: 28px 0; }
+  .sonalit-public.site-redesign .contact-band-actions { margin-top: 20px; align-items: stretch; }
+  .sonalit-public.site-redesign .contact-band-actions .btn { width: 100%; }
+  .sonalit-public.site-redesign .contact-route { grid-template-columns: 1fr; gap: 10px; padding: 24px 0; }
+  .sonalit-public.site-redesign .about-statement { grid-template-columns: 1fr; gap: 18px; }
+  .sonalit-public.site-redesign .audience-lines p { grid-template-columns: 1fr; gap: 3px; }
+  .sonalit-public.site-redesign .architecture-tier-grid { grid-template-columns: 1fr; }
+  .sonalit-public.site-redesign .dimension-list { grid-template-columns: 1fr; }
+  .sonalit-public.site-redesign .dimension-list li { grid-template-columns: 30px 100px 1fr; gap: 7px; }
+  .sonalit-public.site-redesign .certainty-grid { grid-template-columns: 1fr; }
+  .sonalit-public.site-redesign .application-surface-list > div { grid-template-columns: 28px 1fr; gap: 8px 12px; }
+  .sonalit-public.site-redesign .application-surface-list p { grid-column: 2; }
+  .sonalit-public.site-redesign .site-footer { padding: 42px 18px 20px; }
+  .sonalit-public.site-redesign .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 22px; }
+  .sonalit-public.site-redesign .footer-brand { grid-column: 1 / -1; }
+  .sonalit-public.site-redesign .footer-bottom { flex-direction: column; gap: 7px; margin-top: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonalit-public.site-redesign *,
+  .sonalit-public.site-redesign *::before,
+  .sonalit-public.site-redesign *::after {
+    scroll-behavior: auto !important; animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+  }
+}
+
+/* A concrete, explicitly illustrative cross-product movement record */
+.sonalit-public.site-redesign .movement-record {
+  min-width: 0; padding: 23px 24px 18px;
+  border: 1px solid var(--site-line-strong);
+  border-top: 3px solid var(--site-orange-dark);
+  background: var(--site-white);
+}
+.sonalit-public.site-redesign .movement-record-heading {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding-bottom: 15px; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .movement-record-heading > div { display: flex; flex-direction: column; gap: 5px; }
+.sonalit-public.site-redesign .movement-record-kicker,
+.sonalit-public.site-redesign .movement-record-reference,
+.sonalit-public.site-redesign .movement-record-list small,
+.sonalit-public.site-redesign .movement-record-number,
+.sonalit-public.site-redesign .home-certainty-item > span {
+  color: var(--site-orange-dark); font: 600 9px/1.45 var(--site-mono); letter-spacing: .07em;
+}
+.sonalit-public.site-redesign .movement-record-heading strong {
+  color: var(--site-ink); font-size: 23px; line-height: 1.15; letter-spacing: -.04em;
+}
+.sonalit-public.site-redesign .movement-record-reference { color: var(--site-muted); text-align: right; }
+.sonalit-public.site-redesign .movement-record-list {
+  position: relative; display: grid; gap: 0; margin: 7px 0 0; padding: 0; list-style: none;
+}
+.sonalit-public.site-redesign .movement-record-list li {
+  position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px;
+  padding: 14px 0; border-bottom: 1px solid var(--site-line);
+}
+.sonalit-public.site-redesign .movement-record-list li:last-child { border-bottom: 0; }
+.sonalit-public.site-redesign .movement-record-number { padding-top: 2px; }
+.sonalit-public.site-redesign .movement-record-list li > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.sonalit-public.site-redesign .movement-record-list small { color: var(--site-muted); font-size: 8px; }
+.sonalit-public.site-redesign .movement-record-list strong { margin-top: 3px; color: var(--site-ink); font-size: 13px; line-height: 1.3; }
+.sonalit-public.site-redesign .movement-record-list p { margin-top: 4px; color: var(--site-muted); font-size: 11px; line-height: 1.45; }
+.sonalit-public.site-redesign .movement-record figcaption { margin-top: 8px; color: var(--site-muted); font-size: 10px; line-height: 1.5; }
+.sonalit-public.site-redesign .home-certainty-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start;
+}
+.sonalit-public.site-redesign .home-certainty-item {
+  min-width: 0; min-height: 122px; padding: 17px 16px;
+  border: 1px solid var(--site-line); border-top: 3px solid var(--site-line-strong);
+  background: var(--site-white);
+}
+.sonalit-public.site-redesign .home-certainty-observed { border-top-color: var(--site-green); }
+.sonalit-public.site-redesign .home-certainty-modelled { border-top-color: #718091; }
+.sonalit-public.site-redesign .home-certainty-inferred { border-top-color: var(--site-orange); }
+.sonalit-public.site-redesign .home-certainty-predicted { border-top-color: #8b6c42; }
+.sonalit-public.site-redesign .home-certainty-item p { margin-top: 11px; color: var(--site-ink-soft); font-size: 12px; line-height: 1.55; }
+
+
+/* ──────────────────────────────────────────────────────────────────────────
+   CINEMATIC PUBLIC HOMEPAGE
+   Sora display / Space Grotesk interface / IBM Plex Mono instrumentation.
+   ────────────────────────────────────────────────────────────────────────── */
+.sonalit-public.site-redesign {
+  --site-sans: 'Space Grotesk', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --site-display: 'Sora', 'Space Grotesk', system-ui, sans-serif;
+  --site-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.sonalit-public.site-redesign h1,
+.sonalit-public.site-redesign h2,
+.sonalit-public.site-redesign h3,
+.sonalit-public.site-redesign .logo {
+  font-family: var(--site-display);
+  font-feature-settings: 'ss01' 1;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] {
+  overflow: clip;
+  background: #050a12;
+  color: #eef3fa;
+  color-scheme: dark;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .redesign-home {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  background: #050a12;
+  color: #eef3fa;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav {
+  position: sticky;
+  top: 0;
+  height: 82px;
+  margin-bottom: -82px;
+  padding-inline: clamp(20px, 5.4vw, 84px);
+  color: #f3f6fb;
+  border-bottom: 1px solid rgba(225,237,255,.13);
+  background: linear-gradient(180deg, rgba(4,9,17,.88), rgba(4,9,17,.52));
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .logo { color: #fff; }
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-links > li > a,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-dropdown > summary,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-contact {
+  color: rgba(239,245,252,.78);
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-links a:hover,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-dropdown[open] > summary,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-links a[aria-current='page'] {
+  color: #ff9a4d;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-flyout,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-panel {
+  border-color: rgba(226,239,255,.15);
+  background: #101a29;
+  box-shadow: 0 24px 70px rgba(0,0,0,.42);
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-flyout strong,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-panel a {
+  color: #edf3fb;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-flyout span,
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-panel-label {
+  color: #9bacbf;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-menu > summary {
+  color: #fff;
+  border-color: rgba(231,240,255,.28);
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-panel .nav-panel-cta {
+  color: #111722;
+  background: #ff8a32;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-access {
+  color: #fff;
+  background: #b85d25;
+  border-color: #b85d25;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .nav-access:hover {
+  background: #d56d2b;
+  border-color: #d56d2b;
+}
+
+/* Hero stage: large type, real moving footage and a drawn route layer. */
+.sonalit-public.site-redesign .cinematic-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 100%;
+  min-height: min(860px, 100svh);
+  grid-template-columns: minmax(0, .94fr) minmax(420px, 1.06fr);
+  align-items: center;
+  gap: clamp(30px, 4.2vw, 72px);
+  overflow: hidden;
+  padding: 132px clamp(24px, 6.4vw, 104px) 84px;
+  border-bottom: 1px solid rgba(228,239,255,.12);
+  background:
+    radial-gradient(ellipse at 76% 47%, rgba(41,92,125,.22), transparent 43%),
+    radial-gradient(ellipse at 15% 90%, rgba(197,88,31,.11), transparent 34%),
+    #050a12;
+}
+.sonalit-public.site-redesign .cinematic-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  opacity: .3;
+  background-image:
+    linear-gradient(rgba(179,205,231,.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(179,205,231,.08) 1px, transparent 1px);
+  background-size: 88px 88px;
+  mask-image: linear-gradient(90deg, black, transparent 76%);
+}
+.sonalit-public.site-redesign .cinematic-hero-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 16%, rgba(255,255,255,.07), transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(4,9,16,.98) 0%, rgba(4,9,16,.91) 34%, rgba(4,9,16,.23) 68%, rgba(4,9,16,.38) 100%);
+}
+.sonalit-public.site-redesign .hero-copy {
+  position: relative;
+  z-index: 3;
+  max-width: 700px;
+  padding-block: 26px 18px;
+}
+.sonalit-public.site-redesign .hero-eyebrow,
+.sonalit-public.site-redesign .cinematic-kicker,
+.sonalit-public.site-redesign .hero-visual-index,
+.sonalit-public.site-redesign .hero-visual-coordinate,
+.sonalit-public.site-redesign .hero-visual-caption small,
+.sonalit-public.site-redesign .hero-bottom-rail,
+.sonalit-public.site-redesign .hero-scroll-cue,
+.sonalit-public.site-redesign .domain-film-index,
+.sonalit-public.site-redesign .domain-film-tag,
+.sonalit-public.site-redesign .domain-film-copy small,
+.sonalit-public.site-redesign .movement-story-timeline small,
+.sonalit-public.site-redesign .movement-story-index,
+.sonalit-public.site-redesign .home-certainty-item > span {
+  font-family: var(--site-mono);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+.sonalit-public.site-redesign .hero-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #ff9c56;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.sonalit-public.site-redesign .hero-eyebrow > span {
+  width: 23px;
+  height: 1px;
+  background: #ff8a32;
+  box-shadow: 0 0 16px rgba(255,138,50,.7);
+}
+.sonalit-public.site-redesign .hero-title {
+  margin-top: 26px;
+  color: #f4f7fc;
+  font-family: var(--site-display);
+  font-size: clamp(49px, 6.25vw, 91px);
+  font-weight: 700;
+  line-height: .99;
+  letter-spacing: -.076em;
+  text-wrap: balance;
+}
+.sonalit-public.site-redesign .hero-title-line {
+  display: block;
+  overflow: hidden;
+  padding: .025em .04em .095em 0;
+  perspective: 900px;
+}
+.sonalit-public.site-redesign .hero-title-line > span {
+  display: inline-block;
+  will-change: transform;
+}
+.sonalit-public.site-redesign .hero-title-accent {
+  color: #ff8a32;
+  text-shadow: 0 0 45px rgba(255,125,44,.12);
+}
+.sonalit-public.site-redesign .hero-lead {
+  max-width: 520px;
+  margin-top: 24px;
+  color: rgba(225,235,247,.76);
+  font-size: clamp(16px, 1.45vw, 19px);
+  line-height: 1.68;
+}
+.sonalit-public.site-redesign .hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 13px;
+  margin-top: 34px;
+  perspective: 1000px;
+}
+.sonalit-public.site-redesign .hero-action-primary,
+.sonalit-public.site-redesign .hero-action-secondary {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 17px;
+  padding: 0 20px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    transform .42s cubic-bezier(.2,.75,.2,1),
+    background .24s ease,
+    border-color .24s ease,
+    box-shadow .42s ease;
+}
+.sonalit-public.site-redesign .hero-action-primary {
+  border: 1px solid #ff8a32;
+  color: #121822;
+  background: #ff8a32;
+  box-shadow: 0 8px 30px rgba(255,121,39,.16);
+}
+.sonalit-public.site-redesign .hero-action-primary:hover {
+  transform: translateY(-4px);
+  background: #ff9d52;
+  box-shadow: 0 17px 42px rgba(255,121,39,.3);
+}
+.sonalit-public.site-redesign .hero-action-secondary {
+  border: 1px solid rgba(226,239,255,.26);
+  color: #edf3fb;
+  background: rgba(8,16,27,.42);
+}
+.sonalit-public.site-redesign .hero-action-secondary:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255,155,82,.7);
+  background: rgba(255,255,255,.06);
+}
+.sonalit-public.site-redesign .hero-action-play {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 50%;
+  color: #ff9a4b;
+  font-size: 11px;
+}
+.sonalit-public.site-redesign .hero-proof-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 42px;
+  color: rgba(215,229,245,.5);
+  font: 600 9px/1.5 var(--site-mono);
+  letter-spacing: .14em;
+}
+.sonalit-public.site-redesign .hero-proof-line i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ff8a32;
+  box-shadow: 0 0 11px rgba(255,138,50,.7);
+}
+
+/* Footage container and the optical route overlay. */
+.sonalit-public.site-redesign .hero-visual {
+  --pointer-x: 0;
+  --pointer-y: 0;
+  position: relative;
+  min-width: 0;
+  padding: 14px;
+  perspective: 1400px;
+}
+.sonalit-public.site-redesign .hero-visual-shell {
+  position: relative;
+  height: clamp(470px, 59vw, 690px);
+  min-height: 440px;
+  overflow: hidden;
+  border: 1px solid rgba(225,239,255,.21);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 54% 48%, rgba(255,139,52,.21), transparent 50%),
+    #0b1725;
+  box-shadow:
+    0 34px 100px rgba(0,0,0,.44),
+    inset 0 1px 0 rgba(255,255,255,.18);
+  transform:
+    perspective(1400px)
+    rotateY(calc(var(--pointer-x) * -2deg))
+    rotateX(calc(var(--pointer-y) * 1.5deg));
+  transform-style: preserve-3d;
+  transition: transform .55s cubic-bezier(.2,.75,.2,1);
+}
+.sonalit-public.site-redesign .hero-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 54% 50%;
+  filter: brightness(.65) contrast(1.1) saturate(.82);
+  transform: scale(1.04);
+}
+.sonalit-public.site-redesign .hero-film-grade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(3,9,17,.1) 0%, rgba(3,9,17,.02) 37%, rgba(3,9,17,.74) 100%),
+    linear-gradient(90deg, rgba(3,9,17,.42), transparent 48%, rgba(3,9,17,.28)),
+    radial-gradient(ellipse at 72% 44%, transparent 0%, rgba(2,7,14,.31) 88%);
+}
+.sonalit-public.site-redesign .hero-film-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .16;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
+}
+.sonalit-public.site-redesign .hero-route-art {
+  position: absolute;
+  inset: 4% 0 auto 0;
+  width: 100%;
+  height: 80%;
+  overflow: visible;
+  opacity: .93;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(255,134,49,.45));
+}
+.sonalit-public.site-redesign .hero-orbit-system {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sonalit-public.site-redesign .hero-route-path {
+  stroke-dasharray: 980;
+  stroke-dashoffset: 980;
+}
+.sonalit-public.site-redesign .hero-visual-index {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: rgba(240,247,255,.85);
+  font-size: 9px;
+  font-weight: 600;
+}
+.sonalit-public.site-redesign .hero-visual-index span:last-child { color: #ffb77e; }
+.sonalit-public.site-redesign .hero-visual-caption {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  left: 22px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  max-width: 390px;
+  padding: 16px 18px;
+  border: 1px solid rgba(225,238,255,.2);
+  border-radius: 9px;
+  background: rgba(5,12,21,.67);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 40px rgba(0,0,0,.22);
+}
+.sonalit-public.site-redesign .hero-caption-mark {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #ff8a32;
+  box-shadow: 0 0 0 6px rgba(255,138,50,.1), 0 0 20px rgba(255,138,50,.6);
+}
+.sonalit-public.site-redesign .hero-visual-caption small {
+  display: block;
+  color: #ffb37b;
+  font-size: 8px;
+  line-height: 1.45;
+}
+.sonalit-public.site-redesign .hero-visual-caption strong {
+  display: block;
+  margin-top: 4px;
+  color: #f5f8fc;
+  font-family: var(--site-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+.sonalit-public.site-redesign .hero-visual-coordinate {
+  position: absolute;
+  right: 22px;
+  bottom: 105px;
+  color: rgba(235,244,255,.68);
+  font-size: 8px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+.sonalit-public.site-redesign .hero-visual-orbit {
+  position: absolute;
+  z-index: -1;
+  border: 1px solid rgba(255,143,64,.32);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.sonalit-public.site-redesign .hero-visual-orbit-a {
+  width: 74%;
+  height: 42%;
+  top: 5%;
+  right: -11%;
+  transform: rotate(-17deg);
+}
+.sonalit-public.site-redesign .hero-visual-orbit-b {
+  width: 58%;
+  height: 30%;
+  bottom: -6%;
+  left: -9%;
+  border-color: rgba(94,164,204,.22);
+  transform: rotate(19deg);
+}
+.sonalit-public.site-redesign .hero-bottom-rail {
+  position: absolute;
+  right: clamp(24px, 6.4vw, 104px);
+  bottom: 26px;
+  left: clamp(24px, 6.4vw, 104px);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: rgba(219,233,249,.47);
+  font-size: 8px;
+  font-weight: 600;
+}
+.sonalit-public.site-redesign .hero-bottom-rail > span:last-child { color: rgba(219,233,249,.7); }
+.sonalit-public.site-redesign .hero-bottom-track {
+  height: 1px;
+  flex: 1 1 auto;
+  overflow: hidden;
+  background: rgba(225,239,255,.15);
+}
+.sonalit-public.site-redesign .hero-bottom-track > span {
+  display: block;
+  width: 36%;
+  height: 1px;
+  background: #ff8a32;
+  box-shadow: 0 0 12px rgba(255,138,50,.9);
+  animation: sonalit-rail-travel 4.8s cubic-bezier(.65,0,.35,1) infinite;
+}
+.sonalit-public.site-redesign .hero-motion-toggle {
+  position: absolute;
+  right: clamp(24px, 6.4vw, 104px);
+  bottom: 57px;
+  z-index: 4;
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(225,239,255,.18);
+  border-radius: 3px;
+  color: rgba(235,243,251,.72);
+  background: rgba(5,12,21,.58);
+  font: 600 9px/1 var(--site-mono);
+  letter-spacing: .06em;
+  cursor: pointer;
+}
+.sonalit-public.site-redesign .hero-motion-toggle:hover { border-color: #ff8a32; color: #fff; }
+.sonalit-public.site-redesign .motion-toggle-icon {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-left: 2px solid #ff9a4a;
+  border-right: 2px solid #ff9a4a;
+}
+.sonalit-public.site-redesign .motion-toggle-icon.is-paused {
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 9px solid #ff9a4a;
+  border-right: 0;
+}
+.sonalit-public.site-redesign .hero-scroll-cue {
+  position: absolute;
+  right: 50%;
+  bottom: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(219,233,249,.52);
+  font-size: 8px;
+  text-decoration: none;
+  transform: translateX(50%);
+}
+.sonalit-public.site-redesign .hero-scroll-cue i {
+  width: 30px;
+  height: 1px;
+  background: #ff8a32;
+  transform-origin: left;
+  animation: sonalit-cue-extend 2.8s cubic-bezier(.6,0,.2,1) infinite;
+}
+
+/* Four cinematic domains: each image has a different motion language. */
+.sonalit-public.site-redesign .cinematic-domains {
+  position: relative;
+  padding: clamp(78px, 8vw, 118px) clamp(20px, 5.8vw, 90px) 88px;
+  background:
+    radial-gradient(ellipse at 76% 16%, rgba(34,88,120,.12), transparent 36%),
+    #080f19;
+  border-bottom: 1px solid rgba(226,239,255,.1);
+}
+.sonalit-public.site-redesign .cinematic-section-heading {
+  display: flex;
+  max-width: 1320px;
+  align-items: end;
+  justify-content: space-between;
+  gap: 42px;
+  margin: 0 auto 38px;
+}
+.sonalit-public.site-redesign .cinematic-kicker {
+  color: #ff9750;
+  font-size: 9px;
+  font-weight: 600;
+}
+.sonalit-public.site-redesign .cinematic-section-heading h2,
+.sonalit-public.site-redesign .movement-story-intro h2,
+.sonalit-public.site-redesign .home-certainty-intro h2,
+.sonalit-public.site-redesign .home-intelligence-cinematic h2 {
+  margin-top: 18px;
+  color: #f2f6fb;
+  font-family: var(--site-display);
+  font-size: clamp(34px, 4.1vw, 56px);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -.064em;
+}
+.sonalit-public.site-redesign .cinematic-section-heading h2 span,
+.sonalit-public.site-redesign .movement-story-intro h2 span,
+.sonalit-public.site-redesign .home-certainty-intro h2 span,
+.sonalit-public.site-redesign .home-intelligence-cinematic h2 span {
+  color: #ff984f;
+}
+.sonalit-public.site-redesign .cinematic-section-heading > p {
+  max-width: 340px;
+  color: rgba(215,229,245,.62);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.sonalit-public.site-redesign .domain-film-grid {
+  display: grid;
+  max-width: 1320px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 auto;
+  perspective: 1600px;
+}
+.sonalit-public.site-redesign .domain-film-card {
+  --card-rotate-x: 0deg;
+  --card-rotate-y: 0deg;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 435px;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgba(219,235,250,.16);
+  border-radius: 15px;
+  color: #f1f5fa;
+  background: #0b1724;
+  text-decoration: none;
+  transform:
+    perspective(1200px)
+    rotateX(var(--card-rotate-x))
+    rotateY(var(--card-rotate-y));
+  transform-style: preserve-3d;
+  transition:
+    transform .48s cubic-bezier(.2,.8,.2,1),
+    border-color .35s ease,
+    box-shadow .45s ease;
+}
+.sonalit-public.site-redesign .domain-film-card:hover {
+  border-color: rgba(255,150,74,.6);
+  box-shadow: 0 26px 72px rgba(0,0,0,.38), 0 0 0 1px rgba(255,139,50,.1);
+}
+.sonalit-public.site-redesign .domain-film-media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(55,119,161,.23), transparent 53%),
+    #0b1724;
+}
+.sonalit-public.site-redesign .domain-film-media > video,
+.sonalit-public.site-redesign .security-film-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 1.1s cubic-bezier(.2,.8,.2,1), filter .6s ease;
+  filter: brightness(.66) contrast(1.12) saturate(.82);
+}
+.sonalit-public.site-redesign .domain-film-card:hover .domain-film-media > video,
+.sonalit-public.site-redesign .domain-film-card:hover .security-film-art {
+  transform: scale(1.08);
+  filter: brightness(.82) contrast(1.12) saturate(1.02);
+}
+.sonalit-public.site-redesign .domain-film-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(2,8,15,.34), transparent 34%, rgba(2,8,15,.2) 52%, #06101b 100%),
+    linear-gradient(90deg, rgba(2,8,15,.15), transparent);
+}
+.sonalit-public.site-redesign .domain-film-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.14) 49%, transparent 64%);
+  transform: translateX(-140%);
+  transition: transform .9s cubic-bezier(.2,.7,.2,1);
+}
+.sonalit-public.site-redesign .domain-film-card:hover::after { transform: translateX(140%); }
+.sonalit-public.site-redesign .domain-film-index,
+.sonalit-public.site-redesign .domain-film-tag {
+  position: absolute;
+  z-index: 2;
+  top: 17px;
+  font-size: 8px;
+  font-weight: 600;
+  color: rgba(243,248,253,.74);
+}
+.sonalit-public.site-redesign .domain-film-index { left: 17px; }
+.sonalit-public.site-redesign .domain-film-tag { right: 17px; color: #ffb077; text-align: right; }
+.sonalit-public.site-redesign .domain-film-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding: 240px 20px 21px;
+}
+.sonalit-public.site-redesign .domain-film-copy h3 {
+  color: #f4f7fb;
+  font-family: var(--site-display);
+  font-size: clamp(18px, 1.55vw, 22px);
+  font-weight: 650;
+  line-height: 1.16;
+  letter-spacing: -.05em;
+}
+.sonalit-public.site-redesign .domain-film-copy p {
+  margin-top: 10px;
+  color: rgba(224,235,246,.73);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sonalit-public.site-redesign .domain-film-copy small {
+  display: block;
+  margin-top: 17px;
+  color: rgba(220,234,248,.42);
+  font-size: 7px;
+  line-height: 1.7;
+}
+.sonalit-public.site-redesign .domain-film-arrow {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(239,246,254,.35);
+  border-radius: 50%;
+  color: #ff9b52;
+  transition: transform .4s ease, color .3s ease, background .3s ease;
+}
+.sonalit-public.site-redesign .domain-film-card:hover .domain-film-arrow {
+  transform: translate(3px,-3px);
+  border-color: #ff9b52;
+  color: #101722;
+  background: #ff9b52;
+}
+.sonalit-public.site-redesign .domain-film-security .domain-film-media {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(47,114,151,.24), transparent 55%),
+    #07111d;
+}
+.sonalit-public.site-redesign .security-film-art svg { display: block; width: 100%; height: 100%; }
+.sonalit-public.site-redesign .security-film-art::after {
+  content: '';
+  position: absolute;
+  inset: -100% 0;
+  width: 1px;
+  height: 300%;
+  background: linear-gradient(transparent, rgba(255,151,74,.0), #ff8a32, transparent);
+  box-shadow: 0 0 22px 5px rgba(255,136,50,.22);
+  transform: translateX(0);
+  animation: sonalit-security-scan 7s linear infinite;
+}
+.sonalit-public.site-redesign .cinematic-media-note {
+  max-width: 1320px;
+  margin: 18px auto 0;
+  color: rgba(215,229,245,.38);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* The movement sequence is presented as a connected editorial timeline. */
+.sonalit-public.site-redesign .home-movement-story {
+  display: grid;
+  grid-template-columns: minmax(250px,.78fr) minmax(0,1.22fr);
+  gap: clamp(38px,7vw,100px);
+  padding: clamp(76px,8vw,112px) clamp(24px,7vw,110px) 68px;
+  background:
+    radial-gradient(ellipse at 10% 36%, rgba(255,143,66,.09), transparent 34%),
+    #0a121d;
+  border-bottom: 1px solid rgba(226,239,255,.1);
+}
+.sonalit-public.site-redesign .movement-story-intro { max-width: 500px; }
+.sonalit-public.site-redesign .movement-story-intro > p:not(.cinematic-kicker) {
+  margin-top: 19px;
+  color: rgba(216,229,244,.62);
+  font-size: 14px;
+  line-height: 1.72;
+}
+.sonalit-public.site-redesign .home-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  color: #ff9a4b;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.sonalit-public.site-redesign .home-text-link:hover { color: #ffc08e; }
+.sonalit-public.site-redesign .movement-story-timeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sonalit-public.site-redesign .movement-story-timeline::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255,147,72,.82), rgba(222,237,250,.13));
+}
+.sonalit-public.site-redesign .movement-story-timeline li {
+  position: relative;
+  min-width: 0;
+  padding: 36px 13px 0 0;
+}
+.sonalit-public.site-redesign .movement-story-timeline li::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ff934a;
+  border-radius: 50%;
+  background: #0a121d;
+  box-shadow: 0 0 17px rgba(255,137,53,.24);
+}
+.sonalit-public.site-redesign .movement-story-index {
+  display: block;
+  color: #ff9850;
+  font-size: 8px;
+}
+.sonalit-public.site-redesign .movement-story-timeline small {
+  display: block;
+  margin-top: 13px;
+  color: rgba(205,221,239,.48);
+  font-size: 7px;
+  line-height: 1.6;
+}
+.sonalit-public.site-redesign .movement-story-timeline strong {
+  display: block;
+  margin-top: 8px;
+  color: #edf3f9;
+  font-family: var(--site-display);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -.035em;
+}
+.sonalit-public.site-redesign .movement-story-timeline p {
+  margin-top: 7px;
+  color: rgba(205,221,239,.55);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.sonalit-public.site-redesign .home-movement-story > .cinematic-media-note {
+  grid-column: 2;
+  margin-top: -24px;
+}
+
+/* Four states use a quieter, instrument-like light and shadow system. */
+.sonalit-public.site-redesign .home-certainty-cinematic {
+  display: grid;
+  grid-template-columns: minmax(260px,.82fr) minmax(0,1.18fr);
+  gap: clamp(35px,6vw,85px);
+  padding: clamp(76px,8vw,112px) clamp(24px,7vw,110px);
+  color: #1c2328;
+  background: #f1f0eb;
+  border-bottom: 1px solid #d8d7d1;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .cinematic-kicker { color: #a65323; }
+.sonalit-public.site-redesign .home-certainty-intro h2 {
+  color: #1c2328;
+}
+.sonalit-public.site-redesign .home-certainty-intro > p:not(.cinematic-kicker) {
+  margin-top: 18px;
+  max-width: 480px;
+  color: #55616a;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-grid {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-content: center;
+  gap: 12px;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-item {
+  min-height: 132px;
+  padding: 19px 18px;
+  border: 1px solid #d5d6d2;
+  border-top: 2px solid #a65323;
+  border-radius: 5px;
+  background: rgba(255,255,255,.72);
+  box-shadow: 0 8px 26px rgba(27,38,47,.035);
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-item > span {
+  color: #a65323;
+  font-size: 9px;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-item p {
+  margin-top: 13px;
+  color: #58636a;
+  font-size: 12px;
+  line-height: 1.58;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-observed { border-top-color: #477e69; }
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-modelled { border-top-color: #758697; }
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-inferred { border-top-color: #bf773f; }
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-predicted { border-top-color: #8e6b4a; }
+
+/* 8D anchor and final CTA remain in the same cinematic visual language. */
+.sonalit-public.site-redesign .home-intelligence-cinematic {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 25px;
+  align-items: start;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 92px 24px 102px;
+  background: #050a12;
+}
+.sonalit-public.site-redesign .home-intelligence-mark {
+  position: relative;
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  border: 1px solid rgba(255,149,75,.47);
+  border-radius: 50%;
+  color: #ff984f;
+  font: 600 18px/1 var(--site-mono);
+  box-shadow: 0 0 45px rgba(255,139,50,.08), inset 0 0 27px rgba(255,139,50,.05);
+}
+.sonalit-public.site-redesign .home-intelligence-mark i {
+  position: absolute;
+  inset: -8px;
+  border: 1px dashed rgba(255,149,75,.23);
+  border-radius: 50%;
+  animation: sonalit-orbit 30s linear infinite;
+}
+.sonalit-public.site-redesign .home-intelligence-cinematic > div:last-child > p:not(.cinematic-kicker) {
+  max-width: 620px;
+  margin-top: 17px;
+  color: rgba(220,233,247,.66);
+  font-size: 15px;
+  line-height: 1.72;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .contact-band {
+  margin: 0;
+  padding: 45px clamp(24px,7vw,110px) 54px;
+  border-top: 1px solid rgba(226,239,255,.1);
+  border-bottom: 1px solid rgba(226,239,255,.1);
+  color: #eff4fa;
+  background:
+    radial-gradient(ellipse at 89% 50%, rgba(255,131,48,.16), transparent 32%),
+    #0a121d;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .contact-band h2 {
+  color: #f2f6fb;
+  font-family: var(--site-display);
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .contact-band > div:first-child > p:last-child {
+  color: rgba(215,229,245,.59);
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .contact-band-actions .text-link { color: #ff9a4b; }
+.sonalit-public.site-redesign[data-page-kind="home"] .site-footer { border-top: 0; }
+
+/* Signature motion: light trail, orbit, radar sweep, mechanical ticker. */
+@keyframes sonalit-rail-travel {
+  0% { transform: translateX(-110%); }
+  45%,100% { transform: translateX(310%); }
+}
+@keyframes sonalit-cue-extend {
+  0%,100% { transform: scaleX(.55); opacity: .45; }
+  50% { transform: scaleX(1.35); opacity: 1; }
+}
+@keyframes sonalit-security-scan {
+  0% { transform: translateX(-80px); opacity: 0; }
+  12% { opacity: .8; }
+  88% { opacity: .8; }
+  100% { transform: translateX(600px); opacity: 0; }
+}
+@keyframes sonalit-orbit {
+  from { transform: rotate(0); }
+  to { transform: rotate(360deg); }
+}
+
+/* Pause control applies to decorative loops; it never pauses page content. */
+.sonalit-public.site-redesign .motion-paused *,
+.sonalit-public.site-redesign .motion-paused *::before,
+.sonalit-public.site-redesign .motion-paused *::after {
+  animation-play-state: paused !important;
+}
+.sonalit-public.site-redesign .motion-paused .hero-visual-shell { transform: none; }
+
+/* Responsive composition */
+@media (max-width: 1120px) {
+  .sonalit-public.site-redesign .cinematic-hero {
+    grid-template-columns: minmax(0,.9fr) minmax(360px,1.1fr);
+    gap: 25px;
+    padding-inline: 28px;
+  }
+  .sonalit-public.site-redesign .hero-title { font-size: clamp(46px,6vw,70px); }
+  .sonalit-public.site-redesign .hero-visual-shell { height: clamp(440px,62vw,610px); }
+  .sonalit-public.site-redesign .domain-film-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sonalit-public.site-redesign .domain-film-card { min-height: 410px; }
+  .sonalit-public.site-redesign .movement-story-timeline { grid-template-columns: repeat(3,minmax(0,1fr)); row-gap: 24px; }
+  .sonalit-public.site-redesign .movement-story-timeline::before { right: 33%; }
+}
+@media (max-width: 800px) {
+  .sonalit-public.site-redesign .cinematic-hero {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    min-height: auto;
+    padding: 126px 22px 110px;
+  }
+  .sonalit-public.site-redesign .hero-copy { max-width: 700px; }
+  .sonalit-public.site-redesign .hero-title { font-size: clamp(48px,9vw,76px); }
+  .sonalit-public.site-redesign .hero-visual { width: min(100%,720px); margin-left: auto; }
+  .sonalit-public.site-redesign .hero-visual-shell { height: clamp(390px,75vw,570px); }
+  .sonalit-public.site-redesign .hero-bottom-rail { display: none; }
+  .sonalit-public.site-redesign .hero-motion-toggle { right: 26px; bottom: 28px; }
+  .sonalit-public.site-redesign .hero-scroll-cue { right: auto; left: 26px; bottom: 34px; transform: none; }
+  .sonalit-public.site-redesign .home-movement-story,
+  .sonalit-public.site-redesign .home-certainty-cinematic { grid-template-columns: 1fr; }
+  .sonalit-public.site-redesign .home-movement-story > .cinematic-media-note { grid-column: 1; margin-top: -4px; }
+}
+@media (max-width: 620px) {
+  .sonalit-public.site-redesign[data-page-kind="home"] .nav {
+    height: 68px;
+    margin-bottom: -68px;
+    padding-inline: 15px;
+  }
+  .sonalit-public.site-redesign[data-page-kind="home"] .nav-access {
+    min-height: 39px;
+    padding-inline: 10px;
+    font-size: 10px;
+  }
+  .sonalit-public.site-redesign .cinematic-hero {
+    padding: 113px 18px 92px;
+    gap: 22px;
+  }
+  .sonalit-public.site-redesign .hero-eyebrow { font-size: 8px; letter-spacing: .1em; }
+  .sonalit-public.site-redesign .hero-title {
+    margin-top: 21px;
+    font-size: clamp(43px,11.2vw,64px);
+    line-height: 1.01;
+    letter-spacing: -.075em;
+  }
+  .sonalit-public.site-redesign .hero-lead { margin-top: 15px; font-size: 15px; line-height: 1.62; }
+  .sonalit-public.site-redesign .hero-actions { flex-direction: column; align-items: stretch; gap: 9px; margin-top: 22px; }
+  .sonalit-public.site-redesign .hero-actions > a { width: 100%; min-height: 48px; }
+  .sonalit-public.site-redesign .hero-proof-line { gap: 8px; margin-top: 26px; font-size: 7px; letter-spacing: .1em; }
+  .sonalit-public.site-redesign .hero-visual { padding: 0; }
+  .sonalit-public.site-redesign .hero-visual-shell { min-height: 0; height: clamp(330px,90vw,440px); border-radius: 15px; }
+  .sonalit-public.site-redesign .hero-visual-caption { right: 12px; bottom: 12px; left: 12px; padding: 12px; }
+  .sonalit-public.site-redesign .hero-visual-coordinate { right: 12px; bottom: 94px; }
+  .sonalit-public.site-redesign .hero-visual-index { top: 13px; left: 13px; right: 13px; font-size: 7px; }
+  .sonalit-public.site-redesign .hero-motion-toggle { right: 18px; bottom: 23px; }
+  .sonalit-public.site-redesign .hero-scroll-cue { left: 18px; bottom: 31px; }
+  .sonalit-public.site-redesign .cinematic-domains { padding: 64px 18px 58px; }
+  .sonalit-public.site-redesign .cinematic-section-heading { display: block; margin-bottom: 25px; }
+  .sonalit-public.site-redesign .cinematic-section-heading > p { margin-top: 15px; font-size: 13px; }
+  .sonalit-public.site-redesign .cinematic-section-heading h2,
+  .sonalit-public.site-redesign .movement-story-intro h2,
+  .sonalit-public.site-redesign .home-certainty-intro h2,
+  .sonalit-public.site-redesign .home-intelligence-cinematic h2 { font-size: clamp(31px,8vw,43px); }
+  .sonalit-public.site-redesign .domain-film-grid { grid-template-columns: 1fr; gap: 11px; }
+  .sonalit-public.site-redesign .domain-film-card { min-height: 365px; }
+  .sonalit-public.site-redesign .domain-film-copy { padding: 210px 17px 17px; }
+  .sonalit-public.site-redesign .domain-film-copy h3 { font-size: 20px; }
+  .sonalit-public.site-redesign .home-movement-story { gap: 34px; padding: 62px 18px 45px; }
+  .sonalit-public.site-redesign .movement-story-timeline { grid-template-columns: 1fr; gap: 0; }
+  .sonalit-public.site-redesign .movement-story-timeline::before {
+    top: 0; bottom: 0; left: 5px; right: auto; width: 1px; height: auto;
+    background: linear-gradient(180deg, rgba(255,147,72,.82), rgba(222,237,250,.13));
+  }
+  .sonalit-public.site-redesign .movement-story-timeline li { padding: 0 0 24px 29px; }
+  .sonalit-public.site-redesign .movement-story-timeline li::before { top: 2px; left: 0; }
+  .sonalit-public.site-redesign .movement-story-timeline small { margin-top: 6px; }
+  .sonalit-public.site-redesign .movement-story-timeline strong { font-size: 15px; }
+  .sonalit-public.site-redesign .movement-story-timeline p { max-width: 40ch; font-size: 11px; }
+  .sonalit-public.site-redesign .home-certainty-cinematic { gap: 28px; padding: 62px 18px; }
+  .sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-grid { grid-template-columns: 1fr; }
+  .sonalit-public.site-redesign .home-intelligence-cinematic { grid-template-columns: 52px minmax(0,1fr); gap: 13px; padding: 65px 18px 72px; }
+  .sonalit-public.site-redesign .home-intelligence-mark { width: 44px; height: 44px; font-size: 12px; }
+  .sonalit-public.site-redesign[data-page-kind="home"] .contact-band { padding: 36px 18px 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonalit-public.site-redesign .cinematic-hero *,
+  .sonalit-public.site-redesign .cinematic-hero *::before,
+  .sonalit-public.site-redesign .cinematic-hero *::after,
+  .sonalit-public.site-redesign .cinematic-domains *,
+  .sonalit-public.site-redesign .cinematic-domains *::before,
+  .sonalit-public.site-redesign .cinematic-domains *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .sonalit-public.site-redesign .hero-visual-shell,
+  .sonalit-public.site-redesign .domain-film-card { transform: none !important; }
+}
+
+/* Keep the continuous route/orbit motion under the same pause and reduced-motion controls. */
+.sonalit-public.site-redesign .hero-orbit-system {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sonalit-orbit 56s linear infinite;
+}
+.sonalit-public.site-redesign .hero-route-path {
+  stroke-dasharray: 980;
+  stroke-dashoffset: 980;
+  animation: sonalit-route-trace 6s cubic-bezier(.56,0,.24,1) infinite;
+}
+@keyframes sonalit-route-trace {
+  0% { stroke-dashoffset: 980; opacity: .42; }
+  68%,100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+/* Maintain readable orange accents against the light information panel. */
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-intro h2 span {
+  color: #8f441d;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-text-link {
+  color: #8f441d;
+}
+
+
+/* SECOND-PASS ART DIRECTION — full-stage freight film and editorial typography */
+.sonalit-public.site-redesign {
+  --site-display: 'Syne', 'Space Grotesk', system-ui, sans-serif;
+  --site-display-accent: 'Fraunces', Georgia, serif;
+  --site-sans: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --site-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+.sonalit-public.site-redesign[data-page-kind="home"] .cinematic-hero {
+  display:block; position:relative; isolation:isolate;
+  min-height:max(820px,100svh); height:min(1020px,100svh);
+  overflow:hidden; padding:158px clamp(24px,6.4vw,104px) 150px;
+  background:#050a12;
+}
+.sonalit-public.site-redesign .cinematic-hero::before {
+  z-index:1; opacity:.18; background-size:112px 112px;
+  mask-image:linear-gradient(90deg,black,transparent 66%);
+}
+.sonalit-public.site-redesign .cinematic-hero-grid {
+  z-index:1; opacity:.62;
+  background:
+    linear-gradient(90deg,rgba(4,9,16,.3),transparent 66%),
+    radial-gradient(circle at 70% 26%,rgba(255,255,255,.09),transparent 1px) 0 0 / 34px 34px;
+}
+.sonalit-public.site-redesign .hero-visual {
+  position:absolute; z-index:0; inset:0; width:100%; height:100%;
+  margin:0; padding:0; perspective:none; pointer-events:none;
+}
+.sonalit-public.site-redesign .hero-visual-shell {
+  position:absolute; inset:0; width:100%; height:100%; min-height:0;
+  overflow:hidden; border:0; border-radius:0; background:#101a25;
+  box-shadow:none; transform:none; transition:none;
+}
+.sonalit-public.site-redesign .hero-film {
+  object-fit:cover; object-position:64% 49%;
+  filter:brightness(.72) contrast(1.12) saturate(.92);
+  transform:scale(1.025);
+  animation:sonalit-hero-film-drift 24s cubic-bezier(.42,0,.58,1) infinite alternate;
+}
+.sonalit-public.site-redesign .hero-film-grade {
+  background:
+    linear-gradient(90deg,rgba(4,9,16,.97) 0%,rgba(4,9,16,.93) 22%,rgba(4,9,16,.80) 40%,rgba(4,9,16,.34) 64%,rgba(4,9,16,.12) 100%),
+    linear-gradient(0deg,rgba(4,9,16,.88) 0%,rgba(4,9,16,.16) 34%,rgba(4,9,16,.04) 76%,rgba(4,9,16,.28) 100%),
+    radial-gradient(ellipse at 71% 42%,transparent 18%,rgba(3,8,14,.19) 100%);
+}
+.sonalit-public.site-redesign .hero-film-grain { opacity:.095; mix-blend-mode:soft-light; }
+.sonalit-public.site-redesign .hero-copy {
+  position:relative; z-index:3; width:min(760px,65%); max-width:760px;
+  padding:38px 0 0; margin:0;
+}
+.sonalit-public.site-redesign .hero-eyebrow {
+  color:#ffab70; font-size:10px; letter-spacing:.18em;
+}
+.sonalit-public.site-redesign .hero-eyebrow > span {
+  width:32px; background:#ff8a32; box-shadow:0 0 22px rgba(255,138,50,.76);
+}
+.sonalit-public.site-redesign .hero-title {
+  max-width:920px; margin-top:31px; font-family:var(--site-display);
+  font-size:clamp(66px,7.8vw,116px); font-weight:750;
+  line-height:.93; letter-spacing:-.085em; text-wrap:balance;
+}
+.sonalit-public.site-redesign .hero-title-line { padding:.035em .08em .12em 0; }
+.sonalit-public.site-redesign .hero-title-line > span { transform-origin:0% 100%; }
+.sonalit-public.site-redesign .hero-title-accent {
+  color:#ff964f; text-shadow:0 9px 55px rgba(255,123,45,.16);
+}
+.sonalit-public.site-redesign .hero-title-accent > span {
+  font-family:var(--site-display-accent); font-size:.93em;
+  font-weight:500; font-style:italic; letter-spacing:-.075em;
+}
+.sonalit-public.site-redesign .hero-lead {
+  max-width:570px; margin-top:26px; color:rgba(235,242,250,.79);
+  font-size:clamp(16px,1.35vw,19px); line-height:1.7; text-wrap:pretty;
+}
+.sonalit-public.site-redesign .hero-actions { margin-top:31px; }
+.sonalit-public.site-redesign .hero-action-primary {
+  min-height:55px; padding-inline:23px; border-radius:3px;
+  background:#ff8a32; border-color:#ff8a32; box-shadow:0 12px 36px rgba(255,123,45,.24);
+}
+.sonalit-public.site-redesign .hero-action-primary:hover {
+  background:#ff9d52; border-color:#ff9d52; box-shadow:0 18px 52px rgba(255,123,45,.32);
+}
+.sonalit-public.site-redesign .hero-action-secondary {
+  border-color:rgba(229,239,250,.4); background:rgba(7,14,23,.32);
+}
+.sonalit-public.site-redesign .hero-proof-line {
+  margin-top:46px; color:rgba(229,240,252,.68); gap:14px; font-size:9px;
+}
+.sonalit-public.site-redesign .hero-route-art {
+  inset:1% 0 auto auto; width:min(68%,960px); height:96%;
+  opacity:.74; filter:drop-shadow(0 0 10px rgba(255,134,49,.34));
+}
+.sonalit-public.site-redesign .hero-orbit-system { opacity:.62; }
+.sonalit-public.site-redesign .hero-visual-index {
+  z-index:3; top:30px; left:auto; right:clamp(24px,6.4vw,104px);
+  color:rgba(239,246,254,.86); font-size:9px;
+}
+.sonalit-public.site-redesign .hero-visual-index span:last-child { color:#ffc18f; }
+.sonalit-public.site-redesign .hero-visual-caption {
+  z-index:3; right:clamp(24px,6.4vw,104px); bottom:82px; left:auto;
+  width:min(350px,31vw); max-width:350px; padding:17px 20px;
+  border-color:rgba(230,241,253,.24); background:rgba(4,10,18,.61);
+}
+.sonalit-public.site-redesign .hero-visual-caption strong { font-size:15px; }
+.sonalit-public.site-redesign .hero-visual-coordinate {
+  z-index:3; right:24px; bottom:190px; color:rgba(239,246,254,.72); font-size:8px;
+}
+.sonalit-public.site-redesign .hero-visual-orbit { display:none; }
+.sonalit-public.site-redesign .hero-bottom-rail { z-index:4; bottom:21px; }
+.sonalit-public.site-redesign .hero-motion-toggle {
+  z-index:5; bottom:55px; right:clamp(24px,6.4vw,104px);
+  border-color:rgba(230,241,253,.26); background:rgba(4,10,18,.72);
+}
+.sonalit-public.site-redesign .hero-scroll-cue {
+  z-index:5; bottom:31px; right:50%; color:rgba(231,241,251,.65);
+}
+/* Two large editorial cards per row replace the catalogue-like four-up grid. */
+.sonalit-public.site-redesign .domain-film-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px; row-gap:18px;
+}
+.sonalit-public.site-redesign .domain-film-card { min-height:520px; border-radius:12px; }
+.sonalit-public.site-redesign .domain-film-card:nth-child(2),
+.sonalit-public.site-redesign .domain-film-card:nth-child(3) { min-height:490px; }
+.sonalit-public.site-redesign .domain-film-copy { padding:320px 23px 22px; }
+.sonalit-public.site-redesign .domain-film-copy h3 {
+  font-size:clamp(20px,1.8vw,25px);
+}
+.sonalit-public.site-redesign .domain-film-copy p { max-width:42ch; font-size:13px; }
+.sonalit-public.site-redesign .domain-film-copy small { font-size:8px; }
+.sonalit-public.site-redesign .domain-film-tag,
+.sonalit-public.site-redesign .domain-film-index { top:20px; font-size:9px; }
+.sonalit-public.site-redesign .cinematic-section-heading h2,
+.sonalit-public.site-redesign .movement-story-intro h2,
+.sonalit-public.site-redesign .home-certainty-intro h2,
+.sonalit-public.site-redesign .home-intelligence-cinematic h2 {
+  font-family:var(--site-display); letter-spacing:-.065em;
+}
+.sonalit-public.site-redesign .home-certainty-cinematic .home-certainty-intro h2 span {
+  font-family:var(--site-display-accent); font-style:italic; font-weight:500;
+}
+.sonalit-public.site-redesign .home-intelligence-mark {
+  font-family:var(--site-display-accent); font-style:italic;
+}
+@keyframes sonalit-hero-film-drift {
+  0% { transform:scale(1.025) translate3d(0,0,0); }
+  100% { transform:scale(1.095) translate3d(-.6%,.25%,0); }
+}
+.sonalit-public.site-redesign .motion-paused .hero-film { animation-play-state:paused !important; }
+@media (max-width:1120px) {
+  .sonalit-public.site-redesign .hero-copy { width:min(720px,70%); }
+  .sonalit-public.site-redesign .hero-title { font-size:clamp(60px,8.3vw,92px); }
+  .sonalit-public.site-redesign .hero-visual-caption { width:320px; }
+}
+@media (max-width:800px) {
+  .sonalit-public.site-redesign[data-page-kind="home"] .cinematic-hero {
+    height:auto; min-height:max(900px,100svh); padding:128px 22px 106px; display:block;
+  }
+  .sonalit-public.site-redesign .hero-copy {
+    width:100%; max-width:690px; padding:26px 0 0;
+  }
+  .sonalit-public.site-redesign .hero-title {
+    margin-top:23px; font-size:clamp(54px,10.2vw,82px); line-height:.98;
+  }
+  .sonalit-public.site-redesign .hero-lead {
+    max-width:48ch; margin-top:20px; font-size:16px;
+  }
+  .sonalit-public.site-redesign .hero-proof-line { margin-top:30px; }
+  .sonalit-public.site-redesign .hero-visual {
+    position:absolute; inset:0; width:100%; max-width:none; margin:0; padding:0;
+  }
+  .sonalit-public.site-redesign .hero-visual-shell {
+    position:absolute; inset:0; height:100%; min-height:0;
+  }
+  .sonalit-public.site-redesign .hero-film {
+    object-position:64% center; filter:brightness(.6) contrast(1.13) saturate(.9);
+  }
+  .sonalit-public.site-redesign .hero-film-grade {
+    background:
+      linear-gradient(90deg,rgba(4,9,16,.91),rgba(4,9,16,.58) 48%,rgba(4,9,16,.15)),
+      linear-gradient(0deg,rgba(4,9,16,.92) 0%,rgba(4,9,16,.2) 55%,rgba(4,9,16,.4) 100%);
+  }
+  .sonalit-public.site-redesign .hero-route-art {
+    width:100%; height:65%; top:29%; opacity:.42;
+  }
+  .sonalit-public.site-redesign .hero-visual-index {
+    top:24px; right:22px; left:auto; font-size:8px;
+  }
+  .sonalit-public.site-redesign .hero-visual-caption {
+    right:18px; left:auto; bottom:58px; width:min(340px,calc(100% - 36px)); max-width:none;
+  }
+  .sonalit-public.site-redesign .hero-visual-coordinate { display:none; }
+  .sonalit-public.site-redesign .hero-bottom-rail { display:none; }
+  .sonalit-public.site-redesign .hero-motion-toggle { right:18px; bottom:17px; }
+  .sonalit-public.site-redesign .hero-scroll-cue { right:auto; left:20px; bottom:27px; transform:none; }
+  .sonalit-public.site-redesign .domain-film-grid { grid-template-columns:1fr; gap:13px; }
+  .sonalit-public.site-redesign .domain-film-card,
+  .sonalit-public.site-redesign .domain-film-card:nth-child(2),
+  .sonalit-public.site-redesign .domain-film-card:nth-child(3) { min-height:430px; }
+  .sonalit-public.site-redesign .domain-film-copy { padding:260px 20px 20px; }
+}
+@media (max-width:620px) {
+  .sonalit-public.site-redesign[data-page-kind="home"] .cinematic-hero {
+    min-height:max(860px,100svh); padding:112px 18px 94px;
+  }
+  .sonalit-public.site-redesign .hero-eyebrow { font-size:8px; letter-spacing:.1em; }
+  .sonalit-public.site-redesign .hero-title {
+    font-size:clamp(49px,12vw,68px); line-height:.99; letter-spacing:-.08em;
+  }
+  .sonalit-public.site-redesign .hero-title-accent > span { font-size:.92em; }
+  .sonalit-public.site-redesign .hero-lead { font-size:15px; line-height:1.62; }
+  .sonalit-public.site-redesign .hero-actions {
+    flex-direction:row; align-items:center; flex-wrap:wrap; gap:9px; margin-top:22px;
+  }
+  .sonalit-public.site-redesign .hero-actions > a {
+    width:auto; min-height:48px; padding-inline:14px; font-size:12px;
+  }
+  .sonalit-public.site-redesign .hero-proof-line { font-size:7px; gap:8px; }
+  .sonalit-public.site-redesign .hero-visual-caption { bottom:55px; padding:12px; }
+  .sonalit-public.site-redesign .hero-visual-caption strong { font-size:13px; }
+  .sonalit-public.site-redesign .cinematic-domains { padding:66px 18px 58px; }
+  .sonalit-public.site-redesign .domain-film-card,
+  .sonalit-public.site-redesign .domain-film-card:nth-child(2),
+  .sonalit-public.site-redesign .domain-film-card:nth-child(3) { min-height:390px; }
+  .sonalit-public.site-redesign .domain-film-copy { padding:225px 17px 17px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .sonalit-public.site-redesign .hero-film {
+    animation:none !important; transform:none !important;
+  }
+}

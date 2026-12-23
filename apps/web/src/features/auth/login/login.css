@@ -357,7 +357,7 @@
 .field-input-row input{flex:1;background:none;border:none;outline:none;color:var(--text);font-family:var(--body);font-size:15px;padding:10px 0 12px;}
 .field-input-row input::placeholder{color:var(--text-faint);}
 .field-icon,.field-icon-btn{width:17px;height:17px;color:var(--text-faint);flex-shrink:0;}
-.field-icon-btn{cursor:pointer;background:none;border:none;padding:4px;display:flex;align-items:center;justify-content:center;}
+.field-icon-btn{cursor:pointer;background:none;border:none;width:32px;height:32px;min-width:32px;min-height:32px;padding:7px;display:flex;align-items:center;justify-content:center;}
 .field-icon-btn:hover{color:var(--text-dim);}
 .field-msg{font-size:11px;margin-top:7px;display:none;align-items:center;gap:5px;}
 .field-msg svg{width:11px;height:11px;flex-shrink:0;}

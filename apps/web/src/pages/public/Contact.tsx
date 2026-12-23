@@ -1,102 +1,55 @@
+import React from 'react';
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
-import { RelatedPages, SectionHeading } from '../../components/marketing/ui.js';
+import { PageIntro } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/contact');
 
-/**
- * Contact routes are deliberately the ones that actually exist today: the
- * operations mailbox the product already directs access requests to, and the
- * "Request access" form on the sign-in screen. No contact form is rendered
- * here — there is no public contact endpoint behind it, and a form that
- * silently fails is worse than an address that works.
- */
-const CONTACT_EMAIL = 'ops@sonalit.io';
-
-const HELPFUL = [
-  'Roughly how many vehicles, convoys or containers you move',
-  'Which of fleet, convoy, container delivery or security matters most',
-  'Where you operate, and which corridors or ports are involved',
-  'What you use today, and the part of it that is not working',
-  'Who would use the platform: control room, field crews, clients',
-  'Whether you need mobile applications for field or yard teams',
-];
-
 export default function Contact(): React.ReactElement {
   return (
     <MarketingLayout page={PAGE}>
-      <header className="hero hero-compact">
-        <div className="hero-badge">
-          <i aria-hidden="true" /> Contact
-        </div>
-        <h1>
-          Let&apos;s talk about how you move cargo.
-        </h1>
-        <p className="hero-lead">
-          Tell us what you move, where it moves and where the operation loses time or visibility. We&apos;ll show you where Sonalit fits — and what it can replace.
-        </p>
-      </header>
-
-      <section className="section section-tight" aria-labelledby="reach-heading">
-        <SectionHeading
-          id="reach-heading"
-          label="How to reach us"
-          title="Three routes, depending on where the question belongs"
+      <div className="redesign-detail-page contact-page">
+        <PageIntro
+          eyebrow="COMPANY / CONTACT"
+          title="Tell us where the operation loses context."
+          description="Start with the movement, the teams involved and the hand-offs that are difficult to track. We will direct the enquiry to the right conversation."
+          marker="CONTACT & ACCESS"
         />
-        <div className="cap-grid cap-grid-3">
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">✉</div>
-            <h3>Email the operations team</h3>
-            <p>
-              For platform enquiries, access requests, support and anything about running Sonalit in
-              your organisation.
-            </p>
-            <a className="btn btn-primary" href={`mailto:${CONTACT_EMAIL}`}>
-              Email {CONTACT_EMAIL}
-            </a>
+        <section className="contact-route-list" aria-label="Contact channels">
+          <article className="contact-route">
+            <span className="contact-route-number">01 / OPERATIONS</span>
+            <div><h2>Talk through an operation</h2>
+              <p>For fleet, convoy, container or security workflows—and for teams evaluating the platform.</p>
+              <a className="contact-email" href="mailto:ops@sonalit.io">ops@sonalit.io <span aria-hidden="true">↗</span></a>
+            </div>
           </article>
-
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">◎</div>
-            <h3>Reach the support team</h3>
-            <p>
-              For product support, troubleshooting and questions about using Sonalit day to day.
-              This is the direct route to the support desk.
-            </p>
-            <a className="btn btn-ghost" href="mailto:support@sonalit.com">
-              Email support@sonalit.com
-            </a>
+          <article className="contact-route">
+            <span className="contact-route-number">02 / PRODUCT SUPPORT</span>
+            <div><h2>Support for existing users</h2>
+              <p>For access problems, product issues and help with an established Sonalit workflow.</p>
+              <a className="contact-email" href="mailto:support@sonalit.com">support@sonalit.com <span aria-hidden="true">↗</span></a>
+            </div>
           </article>
-
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">⌗</div>
-            <h3>Request access to the platform</h3>
-            <p>
-              Sonalit accounts are issued per organisation. The sign-in screen carries a request
-              access form for teams without credentials yet.
-            </p>
-            <a className="btn btn-ghost" href="/login">
-              Go to the Sonalit sign-in screen
-            </a>
+          <article className="contact-route">
+            <span className="contact-route-number">03 / EXISTING CUSTOMERS</span>
+            <div><h2>Already have an account?</h2>
+              <p>Use the platform sign-in to reach your authorised workspace. New users can request access from the sign-in screen.</p>
+              <a className="btn btn-primary" href="/login">Access Platform <span aria-hidden="true">↗</span></a>
+            </div>
           </article>
-        </div>
-      </section>
-
-      <section className="section" aria-labelledby="helpful-heading">
-        <SectionHeading
-          id="helpful-heading"
-          label="Before you write"
-          title="What helps us answer quickly"
-          desc="A short description of how you operate today tells us more than a feature list ever could."
-        />
-        <ul className="feat-list check-grid">
-          {HELPFUL.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      </section>
-
-      <RelatedPages currentPath="/contact" />
+        </section>
+        <section className="contact-guidance">
+          <p className="public-eyebrow">A USEFUL FIRST BRIEF</p>
+          <h2>Give us the operating detail that matters.</h2>
+          <ul className="detail-list">
+            <li>The vehicles, convoys, containers or assets involved.</li>
+            <li>The countries, corridors, yards or ports where the work takes place.</li>
+            <li>The teams who need to plan, monitor, record or review the work.</li>
+            <li>The tools, systems or manual hand-offs you rely on today.</li>
+            <li>The point where information is late, fragmented or difficult to verify.</li>
+          </ul>
+        </section>
+      </div>
     </MarketingLayout>
   );
 }

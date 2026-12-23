@@ -1,11 +1,6 @@
+import React from 'react';
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
-import {
-  CtaBand,
-  FeatureBlock,
-  RelatedPages,
-  SectionHeading,
-} from '../../components/marketing/ui.js';
-import { ContainerVisual, OpsVisual } from '../../components/marketing/visuals.js';
+import { ContentSection, ContactBand, DetailList, InlineProductLinks, PageIntro, ProcessFlow } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/container-delivery');
@@ -13,84 +8,52 @@ const PAGE = getPageSeo('/container-delivery');
 export default function ContainerDelivery(): React.ReactElement {
   return (
     <MarketingLayout page={PAGE}>
-      <header className="hero hero-compact">
-        <div className="hero-badge">
-          <i aria-hidden="true" /> Container Delivery System
-        </div>
-        <h1>
-          Know the container as it moves from instruction to proof.
-        </h1>
-        <p className="hero-lead">
-          Sonalit turns container delivery into a continuous operational record: booking, container identity, transporter, trip, lock state, yard and port activity, documents, exceptions, analytics and delivery proof remain connected from first instruction to final handover.
-        </p>
-      </header>
-
-      <section className="section section-tight" aria-label="Container delivery capabilities">
-        <FeatureBlock
-          title="The container record is the spine of the movement"
-          body="CDS keeps the entities that matter in the same graph: the booking points to the container, the container to its trip, the trip to the vehicle and driver, and every material event returns to that chain."
-          points={[
-            'Container inventory, status and location',
-            'Booking lifecycle and container allocation',
-            'Transporter, haulier and driver records',
-            'Trip lifecycle through delivery, lock removal and closure',
-          ]}
-          visual={<ContainerVisual />}
-          visualLabel="Yard &amp; Custody"
-        />
-
-        <FeatureBlock
-          flip
-          title="The workflow follows the physical handoff"
-          body="Yard and port teams use dedicated, device-paired field applications so clamp, unclamp, departure and handover events are recorded at the point of work rather than reconstructed afterwards."
-          points={[
-            'Dedicated yard and port field applications',
-            'Device pairing and per-worker sign-in',
-            'Container movements confirmed at the point of work',
-            'Custody handovers with an ordered event trail',
-          ]}
-          visual={<OpsVisual />}
-          visualLabel="Port &amp; Yard Ops"
-        />
-      </section>
-
-      <section className="section" aria-labelledby="elock-heading">
-        <SectionHeading
-          id="elock-heading"
-          label="E-lock &amp; traceability"
-          title="Electronic locks, custody and exception intelligence"
-          desc="Electronic-lock state is part of the operational chronology: lock, unlock, tamper and related location evidence are tied to the container and trip, while CDS intelligence surfaces stalled, overdue and high-risk journeys and booking gaps."
-        />
-        <div className="cap-grid cap-grid-3">
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">⚿</div>
-            <h3>E-lock lifecycle</h3>
-            <p>Clamp and unclamp performed as part of the trip they belong to, so lock state is part of the container&apos;s operational record.</p>
-          </article>
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">✓</div>
-            <h3>Proof of delivery</h3>
-            <p>Delivery confirmation, recipient details, signatures, photos, location and POD records can remain attached to the completed movement.</p>
-          </article>
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">⛓</div>
-            <h3>Custody chain</h3>
-            <p>Custody events form an ordered, tamper-evident chain so transfer history can be reconstructed and verified afterwards.</p>
-          </article>
-        </div>
-        <p className="prose prose-after">
-          Container movements use the same tracked vehicles described under{' '}
-          <a className="inline-link" href="/fleet-management">fleet management</a>, and high-value moves are
-          frequently run as escorted{' '}
-          <a className="inline-link" href="/convoy-management">convoys</a>.
-        </p>
-      </section>
-
-      <CtaBand
-        title="Carry the container record all the way to closure"
-        body="Bookings, trips, e-locks, field operations, alerts, documents, intelligence, analytics, billing and proof of delivery in one Container Delivery System."
-      />
-      <RelatedPages currentPath="/container-delivery" />
+      <div className="redesign-detail-page">
+        <PageIntro eyebrow="PRODUCT / 03 — CONTAINER DELIVERY SYSTEM" title="Follow the container beyond the gate."
+          description="Carry one container record from booking and allocation through yard activity, custody changes and proof of delivery. Each hand-off belongs to the trip chronology."
+          marker="CARGO & CUSTODY" />
+        <ContentSection id="cds-booking" index="01" eyebrow="BOOKING & ALLOCATION" title="Keep the parties and the container connected."
+          description="Container Delivery System (CDS) workflows bring the booking, container, transporter and movement assignment into a related record.">
+          <div className="detail-columns">
+            <div><h3>Movement setup</h3><p>Start with the booking and container identity, then attach the transporter, driver and vehicle. The trip has a defined record before the physical movement begins.</p></div>
+            <DetailList items={['Booking intake and container register', 'Transporter and haulier information', 'Driver and vehicle assignment', 'Trip creation, lifecycle status and exception context']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="cds-field" index="02" eyebrow="YARD & PORT" title="Record the hand-off at the point of work."
+          description="Yard and port workflows associate field actions with a signed-in worker and paired device. This gives later reviewers a record of who submitted the update and where the workflow placed it.">
+          <div className="detail-columns">
+            <div><h3>Field operations</h3><p>Capture departure, clamp, unclamp and hand-over actions as they happen. The field record adds a timestamped account alongside the wider trip history.</p></div>
+            <DetailList items={['Yard and port field applications with device pairing', 'Worker sign-in and field-action records', 'Clamp, unclamp, departure and handover events', 'Worker and device context associated with field activity']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="cds-locks" index="03" eyebrow="ELECTRONIC LOCKS & CUSTODY" title="Put lock events in the custody timeline."
+          description="An electronic-lock event is one part of the custody record. Preserve the reported device state and event time, then review it with the container, trip and hand-over history. A device event is not a blanket guarantee of cargo security.">
+          <div className="detail-columns">
+            <div><h3>Lock and custody records</h3><p>Keep clamp, unclamp and reported tamper events attached to the correct container and trip. An overdue or stalled movement can then be reviewed against the last recorded custody change.</p></div>
+            <DetailList items={['Electronic-lock register and reported device state', 'Clamp, unclamp and reported tamper-event records', 'Custody handovers tied to the container and trip chronology', 'Stalled or overdue trip exceptions for operational review']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="cds-delivery" index="04" eyebrow="DELIVERY & DOCUMENTATION" title="Close the trip with the evidence that was actually received."
+          description="The Proof of Delivery record brings together the details captured at completion: recipient, signature, photographs, location and supporting documents where collected.">
+          <div className="detail-columns">
+            <div><h3>Delivery record</h3><p>Review the submitted delivery record with any unresolved exceptions. Missing evidence should remain visible rather than being implied as complete.</p></div>
+            <DetailList items={['Delivery confirmation and recipient details', 'Signatures and photographs where collected', 'Location and document records where available', 'Trip exceptions, overdue movement review and operational reporting']} />
+          </div>
+        </ContentSection>
+        <section className="connected-note">
+          <p className="public-eyebrow">CONNECTED MOVEMENT</p>
+          <h2>The container is the thread. The trip supplies the context.</h2>
+          <InlineProductLinks links={[{ href: '/fleet-management', label: 'Fleet Management' }, { href: '/convoy-management', label: 'Convoy Management' }]} />
+        </section>
+        <ProcessFlow items={[
+          { title: 'Book', detail: 'Capture the booking and container record.' },
+          { title: 'Allocate', detail: 'Assign transporter, driver, vehicle and trip.' },
+          { title: 'Execute', detail: 'Record yard, port and departure activity.' },
+          { title: 'Transfer custody', detail: 'Review lock events and handovers in sequence.' },
+          { title: 'Deliver', detail: 'Record proof of delivery and available evidence.' },
+        ]} heading="From booking to proof of delivery." caption="Illustrative CDS lifecycle. A lock event or delivery record reflects the information actually received and submitted." />
+        <ContactBand title="Walk through your booking-to-delivery workflow with Sonalit." />
+      </div>
     </MarketingLayout>
   );
 }

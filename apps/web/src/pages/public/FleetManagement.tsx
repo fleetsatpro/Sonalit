@@ -1,11 +1,6 @@
+import React from 'react';
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
-import {
-  CtaBand,
-  FeatureBlock,
-  RelatedPages,
-  SectionHeading,
-} from '../../components/marketing/ui.js';
-import { FleetVisual, OpsVisual } from '../../components/marketing/visuals.js';
+import { ContentSection, ContactBand, DetailList, InlineProductLinks, PageIntro, ProcessFlow } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/fleet-management');
@@ -13,84 +8,44 @@ const PAGE = getPageSeo('/fleet-management');
 export default function FleetManagement(): React.ReactElement {
   return (
     <MarketingLayout page={PAGE}>
-      <header className="hero hero-compact">
-        <div className="hero-badge">
-          <i aria-hidden="true" /> Fleet Management
-        </div>
-        <h1>
-          See the fleet as a live operational system.
-          
-        </h1>
-        <p className="hero-lead">
-          Sonalit treats vehicle movement as a stateful operational record: live position, driver and device identity, journey history, signal health, geofences and replay remain connected to the asset instead of dissolving into isolated tracking events.
-        </p>
-      </header>
-
-      <section className="section section-tight" aria-label="Fleet capabilities">
-        <FeatureBlock
-          title="A live picture with memory"
-          body="Position is only the beginning. Sonalit carries each fix into the tactical map, event stream, geofence logic and journey history, while preserving enough context to reconstruct the movement later."
-          points={[
-            'Live GPS and tactical fleet mapping',
-            'Historical trail retained with the journey',
-            'Drive and operations replay for reconstruction',
-            'Geofence and route-aware events surfaced automatically',
-          ]}
-          visual={<OpsVisual />}
-          visualLabel="Live Fleet Map"
-        />
-
-        <FeatureBlock
-          flip
-          title="The operational graph behind the map"
-          body="A coordinate without identity is an orphaned fact. Sonalit binds the vehicle to the driver, device, shift and operational history that make movement actionable."
-          points={[
-            'Vehicle records with registration, type and assignment',
-            'Driver records, contact details and current assignment',
-            'Tracking devices and signal state linked to the assigned vehicle',
-            'Shift planning and driver assignment',
-          ]}
-          visual={<FleetVisual />}
-          visualLabel="Fleet Register"
-        />
-      </section>
-
-      <section className="section" aria-labelledby="upkeep-heading">
-        <SectionHeading
-          id="upkeep-heading"
-          label="Maintenance &amp; cost"
-          title="Condition, cost and accountability alongside movement"
-          desc="Maintenance, fuel and claims sit beside movement, giving operations and management one continuity from utilisation to upkeep to incident history."
-        />
-        <div className="cap-grid cap-grid-3">
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">⚙</div>
-            <h3>Maintenance scheduling</h3>
-            <p>Service intervals and completed work recorded per vehicle, so upcoming maintenance is visible before it becomes a breakdown.</p>
-          </article>
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">◧</div>
-            <h3>Fuel records</h3>
-            <p>Fuel entries captured against vehicles and journeys, giving consumption a denominator that reflects real distance covered.</p>
-          </article>
-          <article className="cap">
-            <div className="cap-icon" aria-hidden="true">◑</div>
-            <h3>Claims and incidents</h3>
-            <p>Damage, claims and incidents attached to the vehicle they concern, keeping the history in one place for review.</p>
-          </article>
-        </div>
-        <p className="prose prose-after">
-          Fleets that also move escorted or high-value cargo usually run the same vehicles through{' '}
-          <a className="inline-link" href="/convoy-management">convoy management</a> and monitor them from{' '}
-          <a className="inline-link" href="/security-operations">security operations</a>.
-        </p>
-      </section>
-
-      <CtaBand
-        title="Run the fleet from one operational picture"
-        body="From live movement to maintenance, fuel, shifts, claims and reporting, Sonalit keeps the fleet legible as an operational system rather than a collection of disconnected registers."
-      />
-      <RelatedPages currentPath="/fleet-management" />
+      <div className="redesign-detail-page">
+        <PageIntro eyebrow="PRODUCT / 01 — FLEET MANAGEMENT" title="Know the vehicle. Read the movement."
+          description="A usable fleet record links each vehicle to its driver, tracking device, journey and day-to-day running history. That is the context behind every position and assignment."
+          marker="FLEET OPERATIONS" />
+        <ContentSection id="fleet-visibility" index="01" eyebrow="MOVEMENT" title="A position needs a history."
+          description="A map pin is only the latest point in a longer record. Review available GPS updates against the vehicle, timestamp and journey trail; use replay and geofence events to understand the sequence.">
+          <div className="detail-columns">
+            <div><h3>Movement visibility</h3><p>Follow a vehicle across map views, examine the recorded trail and step back through journey history. Geofence entries and exits add a geographic event to that timeline; signal freshness helps explain gaps.</p></div>
+            <DetailList items={['Map-based GPS position review when device data is available', 'Historical journey records, trails and replay', 'Geofence entry and exit events for route context', 'Device and signal condition considered alongside position age']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="fleet-identity" index="02" eyebrow="IDENTITY" title="Keep the vehicle, driver and device connected."
+          description="A location update becomes actionable when the desk can identify the asset and the people responsible for it. Vehicle, driver and device records form that operational link.">
+          <div className="detail-columns">
+            <div><h3>Fleet records</h3><p>Match the registration and vehicle type to the assigned driver and tracking device. Shift assignments keep that relationship current as vehicles move between people and jobs.</p></div>
+            <DetailList items={['Vehicle records, registration and vehicle type', 'Driver records and assignment information', 'Tracking-device association and device status', 'Shift planning and driver assignment workflows']} />
+          </div>
+        </ContentSection>
+        <ContentSection id="fleet-upkeep" index="03" eyebrow="UPKEEP & REPORTING" title="Bring the work around the vehicle into view."
+          description="The fleet record should explain more than where a vehicle went. Maintenance, fuel and claims history gives managers a wider view of how the asset is being used and looked after.">
+          <div className="detail-columns">
+            <div><h3>Operational administration</h3><p>Review the records that sit around vehicle deployment: service intervals, workshop history, fuel entries and claims. These records complement movement history; they do not replace physical inspection.</p></div>
+            <DetailList items={['Maintenance schedules and service records', 'Fuel entries associated with vehicles', 'Claims and incident records', 'Fleet reporting and utilisation review']} />
+          </div>
+        </ContentSection>
+        <section className="connected-note">
+          <p className="public-eyebrow">CONNECTED OPERATIONS</p>
+          <h2>The vehicle record travels with the operation.</h2>
+          <InlineProductLinks links={[{ href: '/convoy-management', label: 'Convoy Management' }, { href: '/security-operations', label: 'Security Operations' }]} />
+        </section>
+        <ProcessFlow items={[
+          { title: 'Assign', detail: 'Connect the vehicle, driver and tracking device.' },
+          { title: 'Observe', detail: 'Review available position and geofence events.' },
+          { title: 'Reconstruct', detail: 'Use journey history and replay to examine movement.' },
+          { title: 'Maintain', detail: 'Keep shifts, maintenance, fuel and claims with the fleet record.' },
+        ]} heading="From assignment to a usable fleet history." caption="Illustrative fleet workflow; availability and history depend on device connectivity and recorded source data." />
+        <ContactBand title="Put fleet records and movement history in the same conversation." />
+      </div>
     </MarketingLayout>
   );
 }
