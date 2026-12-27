@@ -114,15 +114,15 @@ router.get('/:id/corridor', async (req, res, next) => {
       const remainingKm = Math.max(0, (verdict.route_len_km ?? 0) - (verdict.along_km ?? 0)), etaMs = cfg.avg_speed_kmh > 0 ? (remainingKm / cfg.avg_speed_kmh) * 3600000 : null;
       return { ...base, lat: renderLat, lng: renderLng, observed_lat: observedLat, observed_lng: observedLng, observed_at: observedAt, ...verdict, remaining_km: Math.round(remainingKm * 100) / 100, eta: etaMs == null ? null : new Date(now + etaMs).toISOString(), eta_min: etaMs == null ? null : Math.round(etaMs / 60000), position_state: world.state, position_confidence: world.confidence, position_uncertainty_m: world.uncertainty_m, position_reason: world.reason, world_state_version: world.version, world_state_agents: world.agents.map(a => ({ id: a.id, verdict: a.verdict, score: a.score })), world_state_disagreement: world.disagreement };
     });
-    let risk = { zones: [], exposed_km: 0, worst: null, blocked: false };
+    let risk = { zones: [], exposed_km: null, worst: null, blocked: null, available: false };
     try {
       const rz = await query(`SELECT id, name, risk_level, zone_type, lat, lng, radius_km FROM risk_zones WHERE active=true AND (org_id=$1 OR org_id IS NULL) AND (valid_from IS NULL OR valid_from <= now()) AND (valid_until IS NULL OR valid_until >= now())`, [orgId]);
       const scored = scoreRoute(route, rz.rows), byId = new Map(rz.rows.map(z => [String(z.id), z]));
-      risk = { zones: scored.exposures.map(e => { const z = byId.get(String(e.zone_id)); return { ...e, lat: Number(z.lat), lng: Number(z.lng), radius_km: Number(z.radius_km) }; }), exposed_km: scored.exposed_km, worst: scored.worst, blocked: scored.blocked };
+      risk = { zones: scored.exposures.map(e => { const z = byId.get(String(e.zone_id)); return { ...e, lat: Number(z.lat), lng: Number(z.lng), radius_km: Number(z.radius_km) }; }), exposed_km: scored.exposed_km, worst: scored.worst, blocked: scored.blocked, available: true };
     } catch (e) { logger.warn(`corridor risk overlay unavailable: ${e.message}`); }
     const summary = members.reduce((a, m) => { a[m.status] = (a[m.status] || 0) + 1; return a; }, {});
     if (!routeReady) {
-      risk = { zones: [], exposed_km: 0, worst: null, blocked: false };
+      risk = { zones: [], exposed_km: null, worst: null, blocked: null, available: null };
     }
     res.json({ data: { convoy: { id: convoy.id, name: convoy.name, status: convoy.status, departure_time: convoy.departure_time, route_origin: convoy.route_origin ?? null, route_destination: convoy.route_destination ?? null, client_name: convoy.client_name ?? null }, config: { ...cfg, started_at: startedAt && !isNaN(startedAt.getTime()) ? startedAt.toISOString() : null, schedule_known: elapsedMs > 0 }, route, members, summary, risk, evaluated_at: new Date(now).toISOString() } });
   } catch (err) { next(err); }
