@@ -21,8 +21,7 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('const visiblePositionedCount = useMemo(');
     expect(page).toContain('const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount');
     expect(page).toContain('validPosition(vehicle)');
-    expect(page).toContain('NO VALID COORDINATE');
-    expect(page).toContain('NOT PLOTTED');
+    expect(page).toContain('no valid coordinate and are not plotted');
   });
 
   it('uses explicit feed health and never labels every page load as live', () => {
@@ -127,7 +126,7 @@ describe('GPS operations workspace contract', () => {
   it('keeps the map legend explicit and the map surface visually instrumented', () => {
     expect(page).toContain('gps-console__map-legend');
     expect(page).toContain('mapLayerLabel');
-    expect(styles).toContain('--gps-accent:#f97316');
+    expect(styles).toContain('--gps-accent:var(--p-orange,#f97316)');
     expect(styles).toContain('var(--d-font');
     expect(styles).toContain('.gps-console__map-legend');
   });
@@ -135,7 +134,7 @@ describe('GPS operations workspace contract', () => {
   it('keeps GPS map labels readable at street zoom without changing marker data semantics', () => {
     expect(markers).toContain('sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:12px}');
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:12px}');
-    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:10px}');
+    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:11px}');
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}');
     expect(markers).toContain('max-width:min(190px,52vw)');
   });
@@ -149,8 +148,10 @@ describe('GPS operations workspace contract', () => {
     expect(detail).toContain('gps-detail-card__captures');
   });
 
-  it('gives each narrow-screen masthead action a distinct grid column', () => {
-    expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto auto auto auto');
-    expect(styles).toContain('.gps-console__mobile-switch{grid-column:5;grid-row:1;margin:0}');
+  it('reflows the instrument masthead and map workspace for tablet widths', () => {
+    expect(styles).toContain('@media(max-width:1119px)');
+    expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto');
+    expect(styles).toContain('.gps-console__mobile-switch{');
+    expect(styles).toContain('.gps-console__sidebar[data-mobile-visible="true"]{display:flex}');
   });
 });

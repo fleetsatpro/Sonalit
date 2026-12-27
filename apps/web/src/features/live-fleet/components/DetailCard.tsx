@@ -53,7 +53,7 @@ function fmtHealthAge(ts: string | null): string | null {
 }
 
 function HealthBar({ label, value }: { label: string; value: number | null }) {
-  const color = value == null ? '#3e4252' : value < 20 ? '#ef4444' : value < 50 ? '#f59e0b' : '#16c784'
+  const color = value == null ? '#758597' : value < 20 ? '#ff3b5c' : value < 50 ? '#ffc93f' : '#29ffb0'
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
       <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, color: '#7a7e8a', width: 24, flexShrink: 0 }}>{label}</span>
@@ -288,9 +288,9 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
       {/* metrics */}
       <div className="gps-detail-card__metrics" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderBottom: '1px solid rgba(255,255,255,.07)' }}>
         {[
-          { label: 'Speed', value: `${Math.round(v.speed_kmh)}`, unit: 'km/h', color: v.status === 'move' ? '#16c784' : v.status === 'sos' ? '#ef4444' : '#dfe0db' },
-          { label: 'Heading', value: fmtHeading(v.heading), unit: '', color: '#e8a830' },
-          { label: 'Last ping', value: fmtAgo(v.secondsAgo), unit: '', color: v.secondsAgo > 1800 ? '#ef4444' : '#dfe0db' },
+          { label: 'Speed', value: `${Math.round(v.speed_kmh)}`, unit: 'km/h', color: v.status === 'move' ? '#29ffb0' : v.status === 'sos' ? '#ff3b5c' : '#eaf2ff' },
+          { label: 'Heading', value: fmtHeading(v.heading), unit: '', color: '#f97316' },
+          { label: 'Last ping', value: fmtAgo(v.secondsAgo), unit: '', color: v.secondsAgo > 1800 ? '#ff3b5c' : '#eaf2ff' },
         ].map(m => (
           <div key={m.label} style={{ padding: '10px 12px', borderRight: '1px solid rgba(255,255,255,.07)' }}>
             <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 3 }}>{m.label}</div>
@@ -313,7 +313,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           <div className="gps-detail-card__health" style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column', gap: 6, opacity: stale ? 0.55 : 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <span style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>Device Health</span>
-              <span style={{ fontSize: 9, fontFamily: 'IBM Plex Mono, monospace', color: stale ? '#ef4444' : '#3e4252' }}>
+              <span style={{ fontSize: 9, fontFamily: 'IBM Plex Mono, monospace', color: stale ? '#ff3b5c' : '#3e4252' }}>
                 {ageLabel ? `as of ${ageLabel}` : 'never reported'}
               </span>
             </div>
@@ -344,7 +344,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           { label: 'Track', icon: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z', danger: false, onClick: () => onToggleTrack(v), disabled: v.lat == null, active: tracking, title: tracking ? 'Stop following' : 'Follow on map' },
           { label: 'Alert', icon: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01', danger: true, onClick: onAlert, disabled: !isGuardian, active: false, title: isGuardian ? 'Sound an alert on the device' : 'Alerts are only available for Guardian devices' },
         ].map(a => (
-          <button className="gps-detail-card__action" data-danger={a.danger} data-active={a.active} key={a.label} onClick={a.onClick} disabled={a.disabled || action.kind === 'busy'} title={a.title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '7px 4px', borderRadius: 7, cursor: a.disabled ? 'not-allowed' : 'pointer', opacity: a.disabled ? 0.35 : 1, background: a.active ? 'rgba(232,168,48,.14)' : a.danger ? 'rgba(239,68,68,.07)' : 'rgba(255,255,255,.04)', border: `1px solid ${a.active ? 'rgba(232,168,48,.45)' : a.danger ? 'rgba(239,68,68,.2)' : 'rgba(255,255,255,.06)'}`, color: a.active ? '#e8a830' : a.danger ? '#fca5a5' : '#7a7e8a', fontSize: 10, fontFamily: 'inherit', transition: 'all .12s' }}>
+          <button className="gps-detail-card__action" data-danger={a.danger} data-active={a.active} key={a.label} onClick={a.onClick} disabled={a.disabled || action.kind === 'busy'} title={a.title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '7px 4px', borderRadius: 7, cursor: a.disabled ? 'not-allowed' : 'pointer', opacity: a.disabled ? 0.35 : 1, background: a.active ? 'rgba(249,115,22,.14)' : a.danger ? 'rgba(239,68,68,.07)' : 'rgba(255,255,255,.04)', border: `1px solid ${a.active ? 'rgba(249,115,22,.45)' : a.danger ? 'rgba(239,68,68,.2)' : 'rgba(255,255,255,.06)'}`, color: a.active ? '#f97316' : a.danger ? '#fca5a5' : '#7a7e8a', fontSize: 10, fontFamily: 'inherit', transition: 'all .12s' }}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={a.icon}/></svg>
             {a.label === 'Track' && tracking ? 'Following' : a.label}
           </button>
@@ -378,11 +378,11 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
               </button>
             ) : (
               <>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#ef4444' }}>
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', animation: 'lf-ldot 1s ease-in-out infinite' }} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#ff3b5c' }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ff3b5c', animation: 'lf-ldot 1s ease-in-out infinite' }} />
                   {Math.floor(recElapsed / 1000)}s / 60s
                 </span>
-                <button onClick={() => stopRecorder('send')} style={{ padding: '5px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(22,199,132,.12)', border: '1px solid rgba(22,199,132,.4)', color: '#16c784', fontSize: 11, fontWeight: 600, fontFamily: 'inherit' }}>
+                <button onClick={() => stopRecorder('send')} style={{ padding: '5px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(41,255,176,.12)', border: '1px solid rgba(22,199,132,.4)', color: '#29ffb0', fontSize: 11, fontWeight: 600, fontFamily: 'inherit' }}>
                   Send voice
                 </button>
                 <button onClick={() => stopRecorder('discard')} style={{ padding: '5px 8px', borderRadius: 6, cursor: 'pointer', background: 'none', border: '1px solid rgba(255,255,255,.1)', color: '#7a7e8a', fontSize: 11, fontFamily: 'inherit' }}>
@@ -393,7 +393,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
             <button
               onClick={sendMsg}
               disabled={!msgText.trim() || action.kind === 'busy' || recording}
-              style={{ marginLeft: 'auto', padding: '5px 14px', borderRadius: 6, cursor: msgText.trim() ? 'pointer' : 'not-allowed', background: 'rgba(232,168,48,.14)', border: '1px solid rgba(232,168,48,.4)', color: '#e8a830', fontSize: 11, fontWeight: 600, fontFamily: 'inherit', opacity: msgText.trim() && !recording ? 1 : 0.4 }}
+              style={{ marginLeft: 'auto', padding: '5px 14px', borderRadius: 6, cursor: msgText.trim() ? 'pointer' : 'not-allowed', background: 'rgba(249,115,22,.14)', border: '1px solid rgba(232,168,48,.4)', color: '#f97316', fontSize: 11, fontWeight: 600, fontFamily: 'inherit', opacity: msgText.trim() && !recording ? 1 : 0.4 }}
             >
               {action.kind === 'busy' ? 'Sending…' : 'Send to device'}
             </button>
@@ -414,7 +414,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
               <button
                 onClick={() => void playNote(note.id)}
                 title={playingId === note.id ? 'Pause' : 'Play'}
-                style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: playingId === note.id ? 'rgba(232,168,48,.18)' : 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: playingId === note.id ? '#e8a830' : '#7a7e8a' }}
+                style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: playingId === note.id ? 'rgba(232,168,48,.18)' : 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: playingId === note.id ? '#f97316' : '#7a7e8a' }}
               >
                 {playingId === note.id ? (
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
@@ -473,7 +473,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
 
       {/* action feedback */}
       {(action.kind === 'done' || action.kind === 'error') && (
-        <div className="gps-detail-card__feedback" style={{ padding: '0 12px 10px', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: action.kind === 'done' ? '#16c784' : '#ef4444' }}>
+        <div className="gps-detail-card__feedback" style={{ padding: '0 12px 10px', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: action.kind === 'done' ? '#29ffb0' : '#ff3b5c' }}>
           {action.note}
         </div>
       )}

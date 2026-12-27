@@ -133,7 +133,7 @@ function ConvoySection({ group, selectedId, onSelect }: {
         <span className="gps-convoy-group__copy">
           <strong>{group.name}</strong>
           <small>
-            {group.origin && group.destination ? group.origin + ' → ' + group.destination : isOfficerGroup ? 'Guardian devices' : group.vehicles.length + ' assigned units'}
+            {group.origin && group.destination ? group.origin + ' → ' + group.destination : isOfficerGroup ? 'Field response units' : group.vehicles.length + ' assigned units'}
           </small>
         </span>
         <span className="gps-convoy-group__counts">
@@ -207,15 +207,15 @@ export default function VehiclePanel({ groups, counts, activeStatus, onStatusFil
       </button>
       <div className="gps-vehicle-panel__header">
         <div>
-          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'Map overview' : 'Fleet register'}</span>
-          <strong>{regionalSummaries ? 'Operating areas' : 'Units in view'}</strong>
+          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'AREA INTELLIGENCE' : 'FIELD MANIFEST'}</span>
+          <strong>{regionalSummaries ? 'Operating areas' : 'Asset manifest'}</strong>
         </div>
         <div className="gps-vehicle-panel__tools">
           <button type="button" className="gps-vehicle-panel__scope"
             data-active={syncToMap} aria-pressed={syncToMap} onClick={onToggleSyncToMap}
             title={syncToMap ? 'Showing units in the current map area. Click to show all filtered units.' : 'Showing all filtered units. Click to scope the list to the current map area.'}>
             <Crosshair size={13} aria-hidden="true" />
-            <span>{syncToMap ? 'In map' : 'All units'}</span>
+            <span>{syncToMap ? 'In frame' : 'All assets'}</span>
             <b>{mapVisibleCount}</b>
           </button>
           <span className="gps-vehicle-panel__total">{groups.reduce((sum, group) => sum + group.vehicles.length, 0)}</span>
@@ -227,7 +227,7 @@ export default function VehiclePanel({ groups, counts, activeStatus, onStatusFil
         <input
           value={search}
           onChange={event => onSearchChange(event.target.value)}
-          placeholder="Find asset, officer or convoy"
+          placeholder="Search asset, officer or convoy"
           aria-label="Search operational units"
         />
         {search && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search">×</button>}

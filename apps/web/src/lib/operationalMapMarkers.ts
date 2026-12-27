@@ -90,7 +90,7 @@ function injectStyles(): void {
     .sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:12px}
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{padding:7px 10px;border-radius:8px;border-color:rgba(157,190,218,.38);background:rgba(7,17,29,.97);box-shadow:0 6px 16px rgba(0,0,0,.48)}
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:12px}
-    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:10px}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:11px}
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
 
     .sml-device-marker[data-profile="gps"]:hover .sml-device-marker__label,.sml-device-marker[data-profile="gps"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-profile="gps"][data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
