@@ -20,8 +20,8 @@ export interface GpsOperationalAlert {
   triggered_at?: string | null
   acknowledged_at?: string | null
   resolved_at?: string | null
-  lat?: number | null
-  lng?: number | null
+  lat?: number | string | null
+  lng?: number | string | null
 }
 
 interface Props {
@@ -45,6 +45,13 @@ function ageLabel(timestamp?: string | null): string {
   if (seconds < 3600) return Math.floor(seconds / 60) + 'M AGO'
   if (seconds < 86400) return Math.floor(seconds / 3600) + 'H AGO'
   return Math.floor(seconds / 86400) + 'D AGO'
+}
+
+export function getGpsAlertCoordinate(alert: Pick<GpsOperationalAlert, 'lat' | 'lng'>): [number, number] | null {
+  const lat = alert.lat == null || alert.lat === '' ? NaN : Number(alert.lat)
+  const lng = alert.lng == null || alert.lng === '' ? NaN : Number(alert.lng)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  return [lng, lat]
 }
 
 function severityKey(value: string): string {
@@ -129,9 +136,9 @@ export default function GpsOperationalAlertRail({ onLocate }: Props) {
         </div>
       ) : (
         <div className="gps-alert-rail__list">
-          {rows.slice(0, 4).map(alert => {
+          {rows.slice(0, 3).map(alert => {
             const severity = severityKey(alert.severity)
-            const locationAvailable = Number.isFinite(alert.lat) && Number.isFinite(alert.lng)
+            const locationAvailable = getGpsAlertCoordinate(alert) !== null
             const created = alert.triggered_at ?? alert.created_at
             const title = alert.title?.trim() || alert.message?.trim() || alert.type.replace(/[._]/g, ' ')
             const detail = alert.body?.trim() || alert.message?.trim() || alert.type.replace(/[._]/g, ' ')
@@ -174,9 +181,9 @@ export default function GpsOperationalAlertRail({ onLocate }: Props) {
         </div>
       )}
 
-      {rows.length > 4 && (
+      {rows.length > 3 && (
         <footer className="gps-alert-rail__footer">
-          {rows.length - 4} MORE OPEN ALERT{rows.length - 4 === 1 ? '' : 'S'} · PRIORITISED BY SEVERITY
+          {rows.length - 3} MORE OPEN ALERT{rows.length - 3 === 1 ? '' : 'S'} · PRIORITISED BY SEVERITY
         </footer>
       )}
       {alertsQuery.isError && rows.length > 0 && (
