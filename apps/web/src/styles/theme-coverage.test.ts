@@ -4,7 +4,7 @@ import { SONALIT_THEMES } from './themes.js';
 
 const coverageCss = readFileSync(new URL('./theme-coverage.css', import.meta.url), 'utf8');
 const themeSystemCss = readFileSync(new URL('./theme-system.css', import.meta.url), 'utf8');
-const mainTsx = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+const applicationCss = readFileSync(new URL('./application.css', import.meta.url), 'utf8');
 
 describe('Sonalit theme coverage layer', () => {
   it('declares browser chrome behaviour for every production theme', () => {
@@ -38,16 +38,18 @@ describe('Sonalit theme coverage layer', () => {
   });
 
   it('loads the coverage layer after every feature stylesheet and leaves intentional overlays alone', () => {
-    const coverageImport = mainTsx.indexOf(`import './styles/theme-coverage.css';`);
+    // Authenticated styles are lazy-loaded as one ordered cascade. Public marketing
+    // assets are deliberately separate and must not be forced into this layer.
+    const coverageImport = applicationCss.indexOf(`@import './theme-coverage.css';`);
     for (const featureStyle of [
-      `import './styles/marketing-v6.css';`,
-      `import './styles/intelligence-centre-premium.css';`,
-      `import './styles/intelligence-centre-signature.css';`,
-      `import './styles/intelligence-centre-craft.css';`,
-      `import './styles/intelligence-centre-clarity.css';`,
-      `import './styles/sonalit-typography-motion.css';`,
+      `@import './theme-system.css';`,
+      `@import './intelligence-centre-premium.css';`,
+      `@import './intelligence-centre-signature.css';`,
+      `@import './intelligence-centre-craft.css';`,
+      `@import './intelligence-centre-clarity.css';`,
+      `@import './sonalit-typography-motion.css';`,
     ]) {
-      expect(coverageImport).toBeGreaterThan(mainTsx.indexOf(featureStyle));
+      expect(coverageImport).toBeGreaterThan(applicationCss.indexOf(featureStyle));
     }
     expect(themeSystemCss).not.toContain('[class*="bg-black/"]');
   });
