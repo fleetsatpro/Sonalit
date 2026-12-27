@@ -1028,7 +1028,7 @@
 }
 .gps-console__workspace-controls{
   display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr) auto auto;
   align-items:center;
   gap:8px;
 }
@@ -1044,8 +1044,9 @@
   background:#08131f;
   font-size:11px;
 }
+.gps-console__workspace-controls input{grid-row:1;grid-column:1/3}
 .gps-console__workspace-controls input::placeholder{color:#8493a2}
-.gps-console__workspace-controls select{grid-column:1/2;appearance:auto}
+.gps-console__workspace-controls select{grid-row:2;grid-column:1;appearance:auto}
 .gps-console__workspace-controls input:focus,
 .gps-console__workspace-controls select:focus{border-color:rgba(249,115,22,.56)}
 .gps-console__workspace-controls button{
@@ -1053,6 +1054,7 @@
   align-items:center;
   justify-content:center;
   gap:6px;
+  min-width:40px;
   min-height:39px;
   padding:0 11px;
   border:1px solid var(--gps-rim-strong);
@@ -1066,26 +1068,20 @@
 .gps-console__workspace-controls button:hover:not(:disabled){border-color:rgba(249,115,22,.45);background:rgba(249,115,22,.08)}
 .gps-console__workspace-controls button:disabled{opacity:.4;cursor:not-allowed}
 .gps-console__workspace-save{
+  grid-row:1;
+  grid-column:3;
   border-color:rgba(249,115,22,.36)!important;
   color:#ffd0aa!important;
   background:rgba(249,115,22,.10)!important;
 }
-.gps-console__workspace-controls .gps-console__workspace-delete{
-  grid-column:2;
+.gps-console__workspace-load{grid-row:2;grid-column:2;min-width:86px}
+.gps-console__workspace-delete{
   grid-row:2;
+  grid-column:3;
   width:40px;
-  padding:0;
-  color:#ffadb7;
+  padding:0!important;
+  color:#ffadb7!important;
 }
-.gps-console__workspace-load{grid-column:2;grid-row:2;min-width:86px}
-.gps-console__workspace-delete{grid-row:3!important;grid-column:2!important}
-.gps-console__workspace-load{grid-row:3!important}
-.gps-console__workspace-save{grid-row:1;grid-column:2}
-.gps-console__workspace-controls input{grid-row:1;grid-column:1}
-.gps-console__workspace-controls select{grid-row:2}
-.gps-console__workspace-controls .gps-console__workspace-load{grid-row:2;grid-column:2}
-.gps-console__workspace-controls .gps-console__workspace-delete{grid-row:2;grid-column:2;transform:translateY(45px);width:1px;min-width:1px;overflow:hidden;opacity:0;pointer-events:none}
-.gps-console__workspace-controls .gps-console__workspace-delete:focus-visible{transform:none;width:40px;min-width:40px;opacity:1;pointer-events:auto}
 .gps-console .fleet-map-control-dock{
   border:1px solid rgba(205,219,232,.20);
   border-radius:14px;
@@ -1219,11 +1215,11 @@
   .gps-console__mobile-switch button{min-height:29px;padding:0 6px;font-size:0}
   .gps-console__mobile-switch svg{width:15px;height:15px}
   .gps-console__workspace-popover{top:7px;right:7px;width:calc(100% - 14px);padding:12px}
-  .gps-console__workspace-controls{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .gps-console__workspace-controls{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
   .gps-console__workspace-controls input,
   .gps-console__workspace-controls select{min-height:36px}
   .gps-console__workspace-controls button{min-height:36px}
-  .gps-console__degraded{top:56px;left:8px;width:calc(100% - 16px);padding:9px}
+  .gps-console__degraded{top:65px;left:8px;width:calc(100% - 16px);padding:9px}
   .gps-console__degraded-copy b,.gps-console__degraded-copy span{font-size:10px}
   .gps-console__map-meta{top:8px;left:8px;max-width:calc(100% - 16px);min-height:49px;padding:7px 8px;gap:7px}
   .gps-console__map-meta-kicker{font-size:8px}
@@ -1235,7 +1231,7 @@
   .gps-console__map-meta-stat:last-child{display:none}
   .gps-console__map-legend{
     right:8px;
-    bottom:91px;
+    bottom:120px;
     left:8px;
     justify-content:center;
     gap:9px;
@@ -1244,7 +1240,7 @@
   }
   .gps-console__map-legend-title{display:none}
   .gps-console__map-legend>span:not(.gps-console__map-legend-title){font-size:9px;gap:4px}
-  .gps-console__empty-state{right:8px;bottom:137px;left:8px;max-width:none;text-align:center;font-size:9px}
+  .gps-console__empty-state{right:8px;bottom:171px;left:8px;max-width:none;text-align:center;font-size:9px}
   .gps-console .gps-detail-card{
     top:auto!important;
     right:7px!important;
