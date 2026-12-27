@@ -1105,8 +1105,10 @@
 .gps-console__workspace-load{grid-row:2;grid-column:2;min-width:88px}
 .gps-console__workspace-delete{grid-row:2;grid-column:3;width:42px;padding:0!important;color:var(--gps-danger)!important}
 .gps-console .fleet-map-control-dock{
-  left:calc((100% + var(--gps-panel-width))/2);
+  left:auto;
+  right:14px;
   bottom:13px;
+  max-width:calc(100% - var(--gps-panel-width) - 270px);
   transform:translateX(-50%);
   border:1px solid var(--gps-rule-strong);
   border-radius:9px 2px 9px 2px;
@@ -1432,9 +1434,9 @@
     width:min(500px,calc(100% - 24px));
     min-width:0;
   }
-  .gps-console__empty-state{left:12px;bottom:83px;max-width:calc(100% - 24px)}
-  .gps-console .fleet-map-control-dock{left:50%;max-width:calc(100% - 24px)}
-  .gps-console .fleet-map-coordinate{left:12px;bottom:82px}
+  .gps-console__empty-state{left:12px;bottom:204px;max-width:calc(100% - 24px)}
+  .gps-console .fleet-map-control-dock{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 24px)}
+  .gps-console .fleet-map-coordinate{left:12px;bottom:100px}
 }
 @media(max-width:680px){
   .gps-console__header{
@@ -1495,7 +1497,7 @@
   .gps-console__map-legend{
     left:8px;
     right:8px;
-    bottom:116px;
+    bottom:151px;
     justify-content:center;
     gap:9px;
     max-width:calc(100% - 16px);
@@ -1503,7 +1505,8 @@
   }
   .gps-console__map-legend-title{display:none}
   .gps-console__map-legend>span:not(.gps-console__map-legend-title){font-size:11px;gap:5px}
-  .gps-console__empty-state{left:8px;right:8px;bottom:164px;max-width:none;text-align:center;font-size:11px}
+  .gps-console__empty-state{left:8px;right:8px;bottom:202px;max-width:none;text-align:center;font-size:11px}
+  .gps-console:has(.gps-detail-card) .fleet-map-coordinate{display:none}
   .gps-console .gps-detail-card{
     top:auto!important;
     right:7px!important;
@@ -1512,7 +1515,7 @@
     width:auto!important;
     max-height:min(61%,520px)!important;
   }
-  .gps-console .fleet-map-coordinate{left:8px;bottom:63px;min-width:0;padding:7px 9px}
+  .gps-console .fleet-map-coordinate{left:8px;bottom:98px;min-width:0;padding:7px 9px}
   .gps-console .fleet-map-control-dock{left:7px;right:7px;bottom:7px;max-width:calc(100% - 14px)}
   .gps-console .fleet-map-control-dock .fleet-map-control-group__label{font-size:11px}
   .gps-vehicle-panel__header{min-height:65px;padding:10px 11px}

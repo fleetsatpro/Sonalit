@@ -115,6 +115,13 @@ describe('GPS operations workspace contract', () => {
     expect(register).toContain('<StatusStrip counts={counts} active={activeStatus} onFilter={onStatusFilter} />');
   });
 
+  it('keeps the coordinate readout separate from the map control dock and emergency overlays', () => {
+    expect(styles).toContain('.gps-console .fleet-map-control-dock{\n  left:auto;\n  right:14px;');
+    expect(styles).toContain('.gps-console .fleet-map-coordinate{left:calc(var(--gps-panel-width) + 27px);');
+    expect(styles).toContain('.gps-console__empty-state{');
+    expect(styles).toContain('bottom:151px;');
+  });
+
   it('uses a compact field-control masthead and a full-bleed map stage', () => {
     expect(page).toContain('gps-console__metrics');
     expect(page).toContain('FIELD CONTROL / 01');
