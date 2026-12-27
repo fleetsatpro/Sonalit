@@ -245,6 +245,8 @@ describe('GPS operations workspace contract', () => {
 
   it('uses canonical server corridor evaluation and keeps missing-route state explicit', () => {
     expect(convoyPanel).toContain('/convoys/${convoyId}/corridor');
+    expect(convoyPanel).toContain("throw new Error('invalid_corridor_payload')");
+    expect(convoyPanel).toContain("throw new Error('invalid_deviation_history_payload')");
     expect(convoyPanel).toContain('member.status === \'off_route\'');
     expect(convoyPanel).toContain('member.status === \'behind\'');
     expect(convoyPanel).toContain('member.status === \'ahead\'');
