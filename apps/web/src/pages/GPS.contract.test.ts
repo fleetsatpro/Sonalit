@@ -182,6 +182,8 @@ describe('GPS operations workspace contract', () => {
   it('loads unresolved organisation-scoped alerts and refreshes from the existing realtime channel', () => {
     expect(alertRail).toContain("['gps-operational-alerts', orgId]");
     expect(alertRail).toContain("params: { limit: 100, resolved: 'false' }");
+    expect(alertRail).toContain("throw new Error('invalid_alerts_payload')");
+    expect(alertRail).toContain("if (!Array.isArray(rows))");
     expect(alertRail).toContain("event.type === 'alert.new'");
     expect(alertRail).toContain('acknowledge');
     expect(alertRail).toContain('ALERT SERVICE UNAVAILABLE');
