@@ -73,7 +73,6 @@ export default function GpsOperationalAlertRail({ onLocate }: Props) {
     staleTime: 8_000,
     refetchInterval: 20_000,
     retry: 1,
-    placeholderData: previous => previous,
   })
 
   useEffect(() => {
