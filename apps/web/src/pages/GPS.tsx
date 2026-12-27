@@ -7,6 +7,7 @@ import VehiclePanel from '../features/live-fleet/components/VehiclePanel.js'
 import FleetMap, { type FleetMapSettings, type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
 import DetailCard from '../features/live-fleet/components/DetailCard.js'
 import GpsOperationalAlertRail, { getGpsAlertCoordinate, type GpsOperationalAlert } from '../features/live-fleet/components/GpsOperationalAlertRail.js'
+import ConvoyIntegrityPanel, { type ConvoyReplayPosition, type ConvoyRoutePoint } from '../features/live-fleet/components/ConvoyIntegrityPanel.js'
 import type { LiveVehicle, LiveStatus } from '../features/live-fleet/types/fleet.js'
 import { buildRegionalFleetSummaries } from '../features/live-fleet/utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../features/live-fleet/utils/fleetViewportModel.js'
@@ -113,6 +114,37 @@ export default function GPS() {
   const [workspaceDraft, setWorkspaceDraft] = useState('')
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
+  const [convoyRoute, setConvoyRoute] = useState<ConvoyRoutePoint[]>([])
+  const [convoyReplayPositions, setConvoyReplayPositions] = useState<ConvoyReplayPosition[] | null>(null)
+
+  const handleConvoyOverlayChange = useCallback((route: ConvoyRoutePoint[], positions: ConvoyReplayPosition[] | null) => {
+    setConvoyRoute(current => {
+      if (current.length === route.length && current.every((point, index) =>
+        point.lat === route[index]?.lat && point.lng === route[index]?.lng)) return current
+      return route
+    })
+    setConvoyReplayPositions(current => {
+      if (current === null && positions === null) return current
+      if (current && positions && current.length === positions.length && current.every((point, index) =>
+        point.id === positions[index]?.id && point.lat === positions[index]?.lat && point.lng === positions[index]?.lng)) return current
+      return positions
+    })
+  }, [])
+
+  const handleFitConvoyRoute = useCallback((route: ConvoyRoutePoint[]) => {
+    if (route.length < 2) return
+    const longitudes = route.map(point => point.lng)
+    const latitudes = route.map(point => point.lat)
+    const west = Math.min(...longitudes), east = Math.max(...longitudes)
+    const south = Math.min(...latitudes), north = Math.max(...latitudes)
+    const xPad = Math.max(0.002, (east - west) * 0.08)
+    const yPad = Math.max(0.002, (north - south) * 0.08)
+    setFocusBoundsRequest(current => ({
+      bounds: [[Math.max(-180, west - xPad), Math.max(-90, south - yPad)], [Math.min(180, east + xPad), Math.min(90, north + yPad)]],
+      revision: (current?.revision ?? 0) + 1,
+    }))
+  }, [])
+
   const handleVisibleVehiclesChange = useCallback((snapshot: FleetMapViewportSnapshot) => {
     setMapViewport(current => {
       if (current && current.zoom === snapshot.zoom &&
@@ -255,6 +287,13 @@ export default function GPS() {
   }, [filteredVehicles, selectedId, trackedId])
 
   const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
+
+  useEffect(() => {
+    if (!selected?.convoy_id) {
+      setConvoyRoute([])
+      setConvoyReplayPositions(null)
+    }
+  }, [selected?.convoy_id])
 
   const handleLocateAlert = useCallback((alert: GpsOperationalAlert) => {
     const target = allVehicles.find(vehicle =>
@@ -410,8 +449,11 @@ export default function GPS() {
             <FleetMap vehicles={filteredVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId}
               onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision}
               cameraRequest={cameraRequest} focusBoundsRequest={focusBoundsRequest}
-              mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange} />
+              mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange}
+              convoyRoute={convoyRoute} convoyReplayPositions={convoyReplayPositions} />
             {!selected && <GpsOperationalAlertRail onLocate={handleLocateAlert} />}
+            {selected?.convoy_id && <ConvoyIntegrityPanel convoyId={selected.convoy_id}
+              onOverlayChange={handleConvoyOverlayChange} onFitRoute={handleFitConvoyRoute} />}
             {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
               <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
                 {gpsError ? <AlertTriangle size={15} aria-hidden="true" /> : <Activity size={15} aria-hidden="true" />}
