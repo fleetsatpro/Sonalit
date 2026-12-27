@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { getSnapshot as getConnectivitySnapshot, subscribe as subscribeConnectivity } from '../lib/offline/connectivity.js'
 import { Activity, AlertTriangle, Bookmark, Crosshair, List, LocateFixed, Map, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
 import '../features/live-fleet/styles/gps-command.css'
 import { useLiveFleet } from '../features/live-fleet/hooks/useLiveFleet.js'
@@ -83,6 +84,12 @@ function readSavedGpsWorkspaces(): SavedGpsWorkspace[] {
 }
 
 export default function GPS() {
+  const [realtimeConnected, setRealtimeConnected] = useState(() => getConnectivitySnapshot().realtimeConnected)
+  useEffect(() => {
+    const update = (snapshot: ReturnType<typeof getConnectivitySnapshot>) => setRealtimeConnected(snapshot.realtimeConnected)
+    update(getConnectivitySnapshot())
+    return subscribeConnectivity(update)
+  }, [])
   const {
     groups, counts, refresh, gpsLastSyncAt, gpsError, auxiliaryError,
     isInitialLoading, isDegraded,
@@ -287,7 +294,7 @@ export default function GPS() {
       ? 'GPS snapshot is stale'
       : isDegraded || auxiliaryError
         ? 'GPS active · supporting feed degraded'
-        : feedState === 'waiting' ? 'Waiting for first GPS sync' : 'GPS feed healthy'
+        : feedState === 'waiting' ? 'Waiting for first GPS sync' : 'GPS snapshot current'
   const issueText = gpsError
     ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
     : gpsSyncStale
@@ -319,7 +326,7 @@ export default function GPS() {
           <span className="gps-console__feed-mark" aria-hidden="true"><i /></span>
           <span className="gps-console__feed-copy">
             <b>{feedLabel}</b>
-            <small>Last confirmed <strong>{syncLabel}</strong></small>
+            <small>REST snapshot <strong>{syncLabel}</strong> <i aria-hidden="true">·</i> PUSH {realtimeConnected ? 'CONNECTED' : 'DISCONNECTED · POLL ACTIVE'}</small>
           </span>
         </div>
 
