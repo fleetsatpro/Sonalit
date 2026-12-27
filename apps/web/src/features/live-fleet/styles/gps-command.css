@@ -354,7 +354,7 @@
   -webkit-backdrop-filter:blur(22px) saturate(125%);
   transition:width .22s cubic-bezier(.2,.7,.2,1);
 }
-.gps-vehicle-panel[data-collapsed="true"]{width:0;border:0;box-shadow:none}
+.gps-vehicle-panel[data-collapsed="true"]{width:0;overflow:visible;border:0;box-shadow:none}
 .gps-vehicle-panel__collapse{
   position:absolute;
   z-index:30;
@@ -1104,7 +1104,7 @@
 }
 .gps-console__workspace-load{grid-row:2;grid-column:2;min-width:88px}
 .gps-console__workspace-delete{grid-row:2;grid-column:3;width:42px;padding:0!important;color:var(--gps-danger)!important}
-.gps-console .fleet-map-control-dock{
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-dock{
   left:auto;
   right:14px;
   bottom:13px;
@@ -1116,19 +1116,19 @@
   box-shadow:0 16px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.05);
   backdrop-filter:blur(22px) saturate(120%);
 }
-.gps-console .fleet-map-control-group{border-color:var(--gps-rule)}
-.gps-console .fleet-map-control-group__label{color:var(--gps-accent);font-size:11px}
-.gps-console .fleet-map-control,
-.gps-console .fleet-map-icon-control{border-radius:6px 2px 6px 2px}
-.gps-console .fleet-map-control{border-color:var(--gps-rule);background:color-mix(in srgb,var(--gps-surface) 68%,transparent)}
-.gps-console .fleet-map-control__copy strong{color:var(--gps-ink);font-size:12px}
-.gps-console .fleet-map-control__copy small{color:var(--gps-muted);font-size:11px}
-.gps-console .fleet-map-control[data-active="true"]{
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-group{border-color:var(--gps-rule)}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-group__label{color:var(--gps-accent);font-size:11px}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control,
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-icon-control{border-radius:6px 2px 6px 2px}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control{border-color:var(--gps-rule);background:color-mix(in srgb,var(--gps-surface) 68%,transparent)}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control__copy strong{color:var(--gps-ink);font-size:12px}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control__copy small{color:var(--gps-muted);font-size:11px}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control[data-active="true"]{
   border-color:color-mix(in srgb,var(--gps-accent) 56%,var(--gps-rule))!important;
   color:var(--gps-accent)!important;
   background:color-mix(in srgb,var(--gps-accent) 10%,var(--gps-well))!important;
 }
-.gps-console .fleet-map-icon-control{border-color:var(--gps-rule);background:transparent}
+.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-icon-control{border-color:var(--gps-rule);background:transparent}
 .gps-console .fleet-map-coordinate{
   left:calc(var(--gps-panel-width) + 27px);
   right:auto;
@@ -1148,6 +1148,10 @@
   font:600 12px/1.2 var(--d-font-mono,"Space Mono",ui-monospace,monospace);
 }
 .gps-console .gps-detail-card{
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--gps-accent) 34%,transparent) transparent;
   top:14px!important;
   right:14px!important;
   width:min(410px,calc(100% - 28px))!important;
@@ -1435,7 +1439,7 @@
     min-width:0;
   }
   .gps-console__empty-state{left:12px;bottom:204px;max-width:calc(100% - 24px)}
-  .gps-console .fleet-map-control-dock{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 24px)}
+  .gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-dock{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 24px)}
   .gps-console .fleet-map-coordinate{left:12px;bottom:100px}
 }
 @media(max-width:680px){
@@ -1516,8 +1520,8 @@
     max-height:min(61%,520px)!important;
   }
   .gps-console .fleet-map-coordinate{left:8px;bottom:98px;min-width:0;padding:7px 9px}
-  .gps-console .fleet-map-control-dock{left:7px;right:7px;bottom:7px;max-width:calc(100% - 14px)}
-  .gps-console .fleet-map-control-dock .fleet-map-control-group__label{font-size:11px}
+  .gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-dock{left:7px;right:7px;bottom:7px;max-width:calc(100% - 14px)}
+  .gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-dock .fleet-map-control-group__label{font-size:11px}
   .gps-vehicle-panel__header{min-height:65px;padding:10px 11px}
   .gps-vehicle-panel__header strong{font-size:15px}
   .gps-vehicle-panel__search{min-height:42px;margin:9px 10px 8px}
