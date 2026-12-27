@@ -67,7 +67,14 @@ export default function GpsOperationalAlertRail({ onLocate }: Props) {
     queryKey: ['gps-operational-alerts', orgId],
     queryFn: async () => {
       const response = await api.get('/alerts', { params: { limit: 100, resolved: 'false' } })
-      return normalizeList<GpsOperationalAlert>(response.data)
+      const payload: unknown = response.data
+      const rows = Array.isArray(payload)
+        ? payload
+        : payload && typeof payload === 'object'
+          ? (payload as Record<string, unknown>).data
+          : null
+      if (!Array.isArray(rows)) throw new Error('invalid_alerts_payload')
+      return normalizeList<GpsOperationalAlert>(payload)
     },
     enabled: !!orgId,
     staleTime: 8_000,
