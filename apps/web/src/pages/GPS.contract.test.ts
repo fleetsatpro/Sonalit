@@ -7,6 +7,7 @@ const register = readFileSync(new URL('../features/live-fleet/components/Vehicle
 const map = readFileSync(new URL('../features/live-fleet/components/FleetMap.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.css', import.meta.url), 'utf8');
 const markers = readFileSync(new URL('../lib/operationalMapMarkers.ts', import.meta.url), 'utf8');
+const detail = readFileSync(new URL('../features/live-fleet/components/DetailCard.tsx', import.meta.url), 'utf8');
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -129,6 +130,15 @@ describe('GPS operations workspace contract', () => {
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:10px}');
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}');
     expect(markers).toContain('max-width:min(190px,52vw)');
+  });
+
+  it('keeps the selected-unit details aligned with GPS Live', () => {
+    expect(detail).toContain('gps-detail-card__header');
+    expect(detail).toContain('gps-detail-card__metrics');
+    expect(detail).toContain('gps-detail-card__health');
+    expect(detail).toContain('gps-detail-card__actions');
+    expect(detail).toContain('gps-detail-card__voice-notes');
+    expect(detail).toContain('gps-detail-card__captures');
   });
 
   it('gives each narrow-screen masthead action a distinct grid column', () => {

@@ -243,7 +243,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
 
   return (
-    <div className="gps-detail-card" style={{
+    <div className="gps-detail-card" data-status={v.status} style={{
       position: 'absolute', right: 18, top: 18, zIndex: 800,
       width: 'min(372px, calc(100% - 36px))', maxHeight: 'calc(100% - 36px)', overflowY: 'auto',
       background: 'rgba(9,20,34,.97)',
