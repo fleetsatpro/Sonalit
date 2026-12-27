@@ -170,8 +170,10 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   const deviationsQuery = useQuery({
     queryKey: ['gps-convoy-deviations', orgId, convoyId],
     queryFn: async () => {
-      const response = await api.get<{ data: DeviationEvent[] }>(`/convoys/${convoyId}/corridor/deviations`, { params: { limit: 5 } })
-      return response.data.data ?? []
+      const response = await api.get<{ data?: DeviationEvent[] }>(`/convoys/${convoyId}/corridor/deviations`, { params: { limit: 5 } })
+      const events = response.data?.data
+      if (!Array.isArray(events)) throw new Error('invalid_deviation_history_payload')
+      return events
     },
     enabled: hasOrgScope,
     staleTime: 20_000,
