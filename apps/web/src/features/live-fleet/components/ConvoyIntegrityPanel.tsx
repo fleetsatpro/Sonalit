@@ -30,7 +30,7 @@ export interface ConvoyReplayPosition {
   schedule_delta_km?: number | null
 }
 
-interface CorridorMember {
+export interface ConvoyMemberPosition {
   id: string
   name?: string | null
   officer_name?: string | null
@@ -55,7 +55,7 @@ interface CorridorResponse {
   convoy: { id: string; name: string; status: string; departure_time?: string | null; route_origin?: string | null; route_destination?: string | null }
   config: { corridor_km?: number; schedule_tol_km?: number; started_at?: string | null; schedule_known?: boolean }
   route: ConvoyRoutePoint[]
-  members: CorridorMember[]
+  members: ConvoyMemberPosition[]
   summary: Record<string, number>
   risk?: { exposed_km?: number; blocked?: boolean; worst?: unknown }
   evaluated_at: string
@@ -90,6 +90,7 @@ interface Props {
   convoyId: string
   onOverlayChange: (route: ConvoyRoutePoint[], positions: ConvoyReplayPosition[] | null) => void
   onFitRoute: (route: ConvoyRoutePoint[]) => void
+  onLocateMember: (member: ConvoyMemberPosition) => void
 }
 
 function fmtAge(timestamp?: string | null): string {
@@ -142,7 +143,7 @@ function safeRoute(route: ConvoyRoutePoint[] | undefined): ConvoyRoutePoint[] {
   })
 }
 
-export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitRoute }: Props) {
+export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitRoute, onLocateMember }: Props) {
   const orgId = useAuthStore(state => state.user?.org_id ?? '')
   const [replayOpen, setReplayOpen] = useState(false)
   const [replayHours, setReplayHours] = useState<6 | 24 | 72>(24)
@@ -310,6 +311,11 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
                     X-TRACK · {member.schedule_delta_km == null ? 'PACE N/A' : (member.schedule_delta_km > 0 ? '+' : '') + member.schedule_delta_km.toFixed(1) + ' KM'}
                   </small>
                 </div>
+                <button type="button" className="gps-convoy-member__locate"
+                  onClick={() => onLocateMember(member)} disabled={member.lat == null || member.lng == null}
+                  title={member.position_state === 'stale' ? 'Focus the last recorded position; this fix is stale' : 'Focus the latest server-evaluated position'}>
+                  <Crosshair size={12} /><span>{member.position_state === 'stale' ? 'LAST' : 'FOCUS'}</span>
+                </button>
               </div>
             ))}
           </div>
