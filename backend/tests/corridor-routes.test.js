@@ -149,6 +149,25 @@ describe('GET /api/v1/convoys/:id/corridor', () => {
     expect(res.body.data.config.corridor_km).toBe(5);
   });
 
+  test('reports unavailable risk scoring instead of inventing zero route exposure', async () => {
+    mockQuery.mockImplementation(async (sql) => {
+      if (/FROM convoys\\b/.test(sql)) return { rows: [{ id: CONVOY, name: 'PE13', departure_time: null, status: 'planned' }] };
+      if (/convoy_route_corridors/.test(sql)) return { rows: [{ route_line: ROAD, width_km: '1.5' }] };
+      if (/convoy_route_waypoints/.test(sql)) return { rows: [] };
+      if (/convoy_cfos/.test(sql)) return { rows: [] };
+      if (/risk_zones/.test(sql)) throw new Error('risk-zone store unavailable');
+      return { rows: [] };
+    });
+
+    const res = await request(buildApp()).get(`/api/v1/convoys/${CONVOY}/corridor`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.risk.available).toBe(false);
+    expect(res.body.data.risk.exposed_km).toBeNull();
+    expect(res.body.data.risk.blocked).toBeNull();
+  });
+
+
   test('falls back to dispatcher route waypoints when no corridor is planned', async () => {
     stubQueries({
       corridor: [],
