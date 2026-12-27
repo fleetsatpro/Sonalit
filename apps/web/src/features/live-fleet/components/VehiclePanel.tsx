@@ -207,15 +207,15 @@ export default function VehiclePanel({ groups, counts, activeStatus, onStatusFil
       </button>
       <div className="gps-vehicle-panel__header">
         <div>
-          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'AREA INTELLIGENCE' : 'FIELD MANIFEST'}</span>
-          <strong>{regionalSummaries ? 'Operating areas' : 'Asset manifest'}</strong>
+          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'REGIONAL PICTURE' : 'LIVE ROSTER'}</span>
+          <strong>{regionalSummaries ? 'Operating areas' : 'Tracked units'}</strong>
         </div>
         <div className="gps-vehicle-panel__tools">
           <button type="button" className="gps-vehicle-panel__scope"
             data-active={syncToMap} aria-pressed={syncToMap} onClick={onToggleSyncToMap}
             title={syncToMap ? 'Showing units in the current map area. Click to show all filtered units.' : 'Showing all filtered units. Click to scope the list to the current map area.'}>
             <Crosshair size={13} aria-hidden="true" />
-            <span>{syncToMap ? 'In frame' : 'All assets'}</span>
+            <span>{syncToMap ? 'In view' : 'All units'}</span>
             <b>{mapVisibleCount}</b>
           </button>
           <span className="gps-vehicle-panel__total">{groups.reduce((sum, group) => sum + group.vehicles.length, 0)}</span>
@@ -227,7 +227,7 @@ export default function VehiclePanel({ groups, counts, activeStatus, onStatusFil
         <input
           value={search}
           onChange={event => onSearchChange(event.target.value)}
-          placeholder="Search asset, officer or convoy"
+          placeholder="Find a unit, officer or convoy"
           aria-label="Search operational units"
         />
         {search && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search">×</button>}
