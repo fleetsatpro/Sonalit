@@ -5,6 +5,7 @@ import { useLiveFleet } from '../features/live-fleet/hooks/useLiveFleet.js'
 import VehiclePanel from '../features/live-fleet/components/VehiclePanel.js'
 import FleetMap, { type FleetMapSettings, type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
 import DetailCard from '../features/live-fleet/components/DetailCard.js'
+import GpsOperationalAlertRail, { getGpsAlertCoordinate, type GpsOperationalAlert } from '../features/live-fleet/components/GpsOperationalAlertRail.js'
 import type { LiveVehicle, LiveStatus } from '../features/live-fleet/types/fleet.js'
 import { buildRegionalFleetSummaries } from '../features/live-fleet/utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../features/live-fleet/utils/fleetViewportModel.js'
@@ -247,6 +248,25 @@ export default function GPS() {
   }, [filteredVehicles, selectedId, trackedId])
 
   const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
+
+  const handleLocateAlert = useCallback((alert: GpsOperationalAlert) => {
+    const target = allVehicles.find(vehicle =>
+      (!!alert.vehicle_id && vehicle.id === alert.vehicle_id) ||
+      (!!alert.vehicle_reg && vehicle.registration.toLowerCase() === alert.vehicle_reg.toLowerCase())
+    )
+    if (target) setSelectedId(target.id)
+
+    const alertCoordinate = getGpsAlertCoordinate(alert)
+    const targetCoordinate = target && validPosition(target) ? [target.lng!, target.lat!] as [number, number] : null
+    const center = alertCoordinate ?? targetCoordinate
+    if (center) {
+      setCameraRequest(current => ({
+        center,
+        zoom: Math.max(mapViewport?.zoom ?? 0, 12),
+        revision: (current?.revision ?? 0) + 1,
+      }))
+    }
+  }, [allVehicles, mapViewport])
   const gpsSyncAgeSeconds = gpsLastSyncAt
     ? Math.max(0, Math.floor((Date.now() - gpsLastSyncAt) / 1000))
     : null
@@ -380,6 +400,7 @@ export default function GPS() {
               onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision}
               cameraRequest={cameraRequest} focusBoundsRequest={focusBoundsRequest}
               mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange} />
+            {!selected && <GpsOperationalAlertRail onLocate={handleLocateAlert} />}
             {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
               <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
                 {gpsError ? <AlertTriangle size={15} aria-hidden="true" /> : <Activity size={15} aria-hidden="true" />}
