@@ -251,6 +251,13 @@ describe('GPS operations workspace contract', () => {
     expect(convoyPanel).toContain('X-TRACK');
     expect(convoyPanel).toContain('fix_count ?? 0) === 0');
     expect(convoyPanel).toContain("position_state === 'stale' ? 'LAST' : 'FOCUS'");
+    expect(convoyPanel).toContain('function memberTone(member: ConvoyMemberPosition)');
+    expect(convoyPanel).not.toContain('CorridorMember');
+    expect(convoyPanel).toContain("member.status === 'no_fix'");
+    expect(convoyPanel).toContain("'UNAVAILABLE' : corridorQuery.isFetching");
+    expect(convoyPanel).toContain("OPERATIONAL SCOPE UNAVAILABLE");
+    expect(convoyPanel).toContain("corridorQuery.data?.config.corridor_km == null ? 'N/A'");
+    expect(convoyPanel).toContain("corridorQuery.data?.risk?.exposed_km == null ? 'N/A'");
   });
 
   it('replays recorded convoy device fixes and labels them separately from current live markers', () => {
