@@ -1604,6 +1604,7 @@ export default function FleetMap({
     if (routeSource) routeSource.setData(routeData)
     else map.addSource(routeSourceId, { type: 'geojson', data: routeData })
 
+    const routeBeforeLayer = map.getLayer('lf-operational-device-points') ? 'lf-operational-device-points' : undefined
     if (!map.getLayer('gps-selected-convoy-route-shadow')) {
       map.addLayer({
         id: 'gps-selected-convoy-route-shadow',
@@ -1611,7 +1612,7 @@ export default function FleetMap({
         source: routeSourceId,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#020711', 'line-width': 10, 'line-opacity': 0.82, 'line-blur': 1.1 },
-      })
+      }, routeBeforeLayer)
     }
     if (!map.getLayer('gps-selected-convoy-route-line')) {
       map.addLayer({
@@ -1620,7 +1621,7 @@ export default function FleetMap({
         source: routeSourceId,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#8be7f4', 'line-width': 4, 'line-opacity': 0.96, 'line-dasharray': [2.2, 1.1] },
-      })
+      }, routeBeforeLayer)
     }
 
     const replaySourceId = 'gps-convoy-replay-positions'
