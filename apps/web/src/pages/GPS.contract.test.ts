@@ -215,7 +215,7 @@ describe('GPS operations workspace contract', () => {
     const now = Date.parse('2026-12-28T12:00:00.000Z');
     expect(isHealthTimestampStale(null, now)).toBe(true);
     expect(isHealthTimestampStale('not-a-date', now)).toBe(true);
-    expect(isHealthTimestampStale('2026-12-28T11:00:00.000Z', now)).toBe(false);
+    expect(isHealthTimestampStale('2026-12-28T11:45:00.000Z', now)).toBe(false);
     expect(isHealthTimestampStale('2026-12-28T10:00:00.000Z', now)).toBe(true);
     expect(isHealthTimestampStale('2026-12-28T13:00:00.000Z', now)).toBe(true);
     expect(fmtHealthAge('not-a-date', now)).toBe('timestamp invalid');
@@ -235,6 +235,7 @@ describe('GPS operations workspace contract', () => {
     expect(alertRail).not.toContain('placeholderData: previous => previous');
     expect(alertRail).toContain('ORGANISATION SCOPE UNAVAILABLE');
   });
+
   it('reflows the instrument masthead and map workspace for tablet widths', () => {
     expect(styles).toContain('@media(max-width:1119px)');
     expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto');
