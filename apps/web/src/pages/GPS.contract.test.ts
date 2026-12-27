@@ -273,6 +273,7 @@ describe('GPS operations workspace contract', () => {
 
   it('replays recorded convoy device fixes and labels them separately from current live markers', () => {
     expect(convoyPanel).toContain('/corridor/replay');
+    expect(convoyPanel).toContain("throw new Error('invalid_replay_payload')");
     expect(convoyPanel).toContain('params: { hours: replayHours, frames: 90 }');
     expect(convoyPanel).toContain('Scrub historical convoy movement');
     expect(convoyPanel).toContain('HISTORICAL FIXES · LIVE DEVICE MARKERS REMAIN DISTINCT');
