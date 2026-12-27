@@ -125,8 +125,15 @@ export default function GPS() {
     })
     setConvoyReplayPositions(current => {
       if (current === null && positions === null) return current
-      if (current && positions && current.length === positions.length && current.every((point, index) =>
-        point.id === positions[index]?.id && point.lat === positions[index]?.lat && point.lng === positions[index]?.lng)) return current
+      if (current && positions && current.length === positions.length && current.every((point, index) => {
+        const incoming = positions[index]
+        return point.id === incoming?.id &&
+          point.lat === incoming?.lat &&
+          point.lng === incoming?.lng &&
+          point.status === incoming?.status &&
+          point.position_state === incoming?.position_state &&
+          point.position_confidence === incoming?.position_confidence
+      })) return current
       return positions
     })
   }, [])
