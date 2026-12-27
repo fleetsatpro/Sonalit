@@ -187,6 +187,9 @@ describe('GPS operations workspace contract', () => {
     expect(alertRail).toContain('ALERT SERVICE UNAVAILABLE');
     expect(alertRail).toContain('NO UNRESOLVED ALERTS');
     expect(alertRail).toContain('SHOWING LAST CONFIRMED QUEUE');
+    expect(alertRail).toContain('ACKNOWLEDGEMENT NOT CONFIRMED');
+    expect(alertRail).toContain('acknowledge.isError &&');
+    expect(styles).toContain('.gps-alert-rail__ack-error');
   });
 
   it('normalises database decimal coordinate strings before focusing an alert on the map', () => {
