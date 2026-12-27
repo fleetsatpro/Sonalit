@@ -125,7 +125,9 @@ describe('GPS operations workspace contract', () => {
 
   it('keeps GPS map labels readable at street zoom without changing marker data semantics', () => {
     expect(markers).toContain('sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:12px}');
+    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:12px}');
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:10px}');
+    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}');
     expect(markers).toContain('max-width:min(190px,52vw)');
   });
 
