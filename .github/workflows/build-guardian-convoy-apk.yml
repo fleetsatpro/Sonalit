@@ -39,9 +39,11 @@ jobs:
           cache: 'npm'
           cache-dependency-path: apps/guardian-convoy/package-lock.json
 
-      - name: Install dependencies
+      - name: Refresh lockfile and install dependencies
         working-directory: apps/guardian-convoy
-        run: npm ci
+        run: |
+          npm install --package-lock-only --ignore-scripts --audit=false
+          npm ci
 
       - name: Build web assets
         working-directory: apps/guardian-convoy
