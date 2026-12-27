@@ -124,7 +124,7 @@ function statusLabel(status?: string | null): string {
   }
 }
 
-function memberTone(member: CorridorMember): string {
+function memberTone(member: ConvoyMemberPosition): string {
   if (member.status === 'off_route' || member.severity === 'high') return 'critical'
   if (member.status === 'behind' || member.position_state === 'stale') return 'warning'
   if (member.status === 'ahead') return 'ahead'
