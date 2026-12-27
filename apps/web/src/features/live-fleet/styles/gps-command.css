@@ -2186,6 +2186,7 @@
 }
 @media(max-width:680px){
   .gps-convoy-panel{right:8px;bottom:92px;width:min(320px,calc(100% - 16px));max-height:min(360px,calc(100% - 108px))}
+  .gps-convoy-panel__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .gps-convoy-panel__metrics>div{padding:8px 9px}
   .gps-convoy-panel__metrics strong{font-size:19px}
   .gps-convoy-panel__route{padding:9px 10px}
