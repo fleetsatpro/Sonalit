@@ -252,18 +252,20 @@ jobs:
           # working-directory regression fails in CI instead of production.
           docker run --rm             --env NODE_OPTIONS="-r ./src/utils/productionRiskIntelligencePatches.cjs"             sonalit-backend:ci             node -e "console.log('production preload resolved:', require.resolve('./src/utils/productionRiskIntelligencePatches.cjs'))"
 
-      - name: Commit refreshed Guardian lockfile on recovery branch
-        if: github.ref == 'refs/heads/recovery/guardian-deps-security-20261208'
+      - name: Commit refreshed Guardian security lockfile on approved branches
+        if: >-
+          github.ref == 'refs/heads/recovery/guardian-deps-security-20261208' ||
+          github.ref == 'refs/heads/design/gps-live-operations-atelier-2026-12-27'
         shell: bash
         run: |
           set -euo pipefail
           if git diff --quiet -- apps/guardian-convoy/package-lock.json pnpm-lock.yaml; then
-            echo "Security lockfiles already match the reviewed dependency overrides."
+            echo "Security lockfiles already match the reviewed dependency ranges."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apps/guardian-convoy/package-lock.json pnpm-lock.yaml
-          git commit -m "fix(security): refresh backend and Guardian lockfiles"
-          git push origin HEAD:recovery/guardian-deps-security-20261208
+          git commit -m "fix(security): refresh Guardian dependency lockfile"
+          git push origin "HEAD:${GITHUB_REF#refs/heads/}"
 
