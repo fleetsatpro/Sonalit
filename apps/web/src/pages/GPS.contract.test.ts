@@ -8,6 +8,9 @@ const map = readFileSync(new URL('../features/live-fleet/components/FleetMap.tsx
 const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.css', import.meta.url), 'utf8');
 const markers = readFileSync(new URL('../lib/operationalMapMarkers.ts', import.meta.url), 'utf8');
 const detail = readFileSync(new URL('../features/live-fleet/components/DetailCard.tsx', import.meta.url), 'utf8');
+const alertRail = readFileSync(new URL('../features/live-fleet/components/GpsOperationalAlertRail.tsx', import.meta.url), 'utf8');
+
+import { getGpsAlertCoordinate } from '../features/live-fleet/components/GpsOperationalAlertRail.js';
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -173,6 +176,32 @@ describe('GPS operations workspace contract', () => {
     expect(detail).toContain('gps-detail-card__actions');
     expect(detail).toContain('gps-detail-card__voice-notes');
     expect(detail).toContain('gps-detail-card__captures');
+  });
+
+  it('loads unresolved organisation-scoped alerts and refreshes from the existing realtime channel', () => {
+    expect(alertRail).toContain("['gps-operational-alerts', orgId]");
+    expect(alertRail).toContain("params: { limit: 100, resolved: 'false' }");
+    expect(alertRail).toContain("event.type === 'alert.new'");
+    expect(alertRail).toContain('acknowledge');
+    expect(alertRail).toContain('ALERT SERVICE UNAVAILABLE');
+    expect(alertRail).toContain('NO UNRESOLVED ALERTS');
+    expect(alertRail).toContain('SHOWING LAST CONFIRMED QUEUE');
+  });
+
+  it('normalises database decimal coordinate strings before focusing an alert on the map', () => {
+    expect(getGpsAlertCoordinate({ lat: '-1.286389', lng: '36.817223' })).toEqual([36.817223, -1.286389]);
+    expect(getGpsAlertCoordinate({ lat: 0, lng: 180 })).toEqual([180, 0]);
+    expect(getGpsAlertCoordinate({ lat: 91, lng: 36 })).toBeNull();
+    expect(getGpsAlertCoordinate({ lat: '-1.2', lng: 'not-a-coordinate' })).toBeNull();
+    expect(getGpsAlertCoordinate({ lat: null, lng: 36 })).toBeNull();
+  });
+
+  it('clears conflicting manifest filters before locating an alert-linked unit', () => {
+    expect(page).toContain('const handleLocateAlert = useCallback((alert: GpsOperationalAlert) => {');
+    expect(page).toContain("setStatusFilter('all')");
+    expect(page).toContain("setSearch('')");
+    expect(page).toContain('getGpsAlertCoordinate(alert)');
+    expect(page).toContain('<GpsOperationalAlertRail onLocate={handleLocateAlert} />');
   });
 
   it('reflows the instrument masthead and map workspace for tablet widths', () => {
