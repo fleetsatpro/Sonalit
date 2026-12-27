@@ -1955,7 +1955,6 @@
 @keyframes gps-alert-spin{to{transform:rotate(360deg)}}
 @media(max-width:1119px){
   .gps-alert-rail{right:10px;bottom:92px;width:min(330px,calc(100% - 20px));max-height:280px}
-  .gps-alert-item:nth-child(n+3){display:none}
 }
 @media(max-width:680px){
   .gps-alert-rail{right:8px;bottom:92px;width:min(320px,calc(100% - 16px));max-height:230px}
