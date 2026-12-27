@@ -153,7 +153,7 @@ describe('GET /api/v1/convoys/:id/corridor', () => {
 
   test('reports unavailable risk scoring instead of inventing zero route exposure', async () => {
     mockQuery.mockImplementation(async (sql) => {
-      if (/FROM convoys\\b/.test(sql)) return { rows: [{ id: CONVOY, name: 'PE13', departure_time: null, status: 'planned' }] };
+      if (/FROM convoys\b/.test(sql)) return { rows: [{ id: CONVOY, name: 'PE13', departure_time: null, status: 'planned' }] };
       if (/convoy_route_corridors/.test(sql)) return { rows: [{ route_line: ROAD, width_km: '1.5' }] };
       if (/convoy_route_waypoints/.test(sql)) return { rows: [] };
       if (/convoy_cfos/.test(sql)) return { rows: [] };
