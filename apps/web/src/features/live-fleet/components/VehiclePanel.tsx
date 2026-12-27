@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Crosshair, RadioTower, Search, Truck, UserRound } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import type { ConvoyGroup, LiveVehicle, LiveStatus } from '../types/fleet.js'
+import type { ConvoyGroup, LiveVehicle, LiveStatus, StatusCounts } from '../types/fleet.js'
+import StatusStrip from './StatusStrip.js'
 import { calculateFixedVirtualWindow } from '../utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../utils/fleetViewportModel.js'
 
@@ -48,7 +49,7 @@ function VehicleRow({ vehicle, selected, onSelect }: {
     Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lng) &&
     vehicle.lat >= -90 && vehicle.lat <= 90 && vehicle.lng >= -180 && vehicle.lng <= 180
   const age = formatAge(vehicle.secondsAgo)
-  const statusLabel = vehicle.status === 'move' ? 'MOVING' : vehicle.status === 'stop' ? 'STOPPED' : vehicle.status.toUpperCase()
+  const statusLabel = vehicle.status === 'move' ? 'Moving' : vehicle.status === 'stop' ? 'Stopped' : vehicle.status === 'sos' ? 'SOS active' : vehicle.status === 'offline' ? 'Offline' : vehicle.status === 'idle' ? 'Idle' : 'Available'
   const isGuardian = vehicle.kind === 'guardian'
   const identity = isGuardian ? (vehicle.officer_name || 'Unassigned field officer') : vehicle.registration
   const location = vehicle.location_desc?.trim() && vehicle.location_desc.trim().toLowerCase() !== 'unknown'
@@ -74,25 +75,21 @@ function VehicleRow({ vehicle, selected, onSelect }: {
       <span className="gps-vehicle-row__copy">
         <span className="gps-vehicle-row__identity">
           <strong>{identity || 'Unidentified unit'}</strong>
-          <span className="gps-vehicle-row__kind">{isGuardian ? 'GUARDIAN' : 'VEHICLE'}</span>
-          {vehicle.status === 'sos' && <em>SOS</em>}
+          <span className="gps-vehicle-row__kind">{isGuardian ? 'Officer' : 'Vehicle'}</span>
+          {vehicle.status === 'sos' && <em>Emergency</em>}
         </span>
         <span className="gps-vehicle-row__meta">
-          <span className="gps-vehicle-row__type">
-            {isGuardian ? vehicle.registration : (vehicle.convoy_name || 'INDEPENDENT ASSET')}
-          </span>
-          <strong className="gps-vehicle-row__state" data-status={vehicle.status}>{statusLabel}</strong>
-        </span>
-        <span className="gps-vehicle-row__position">
-          <span className="gps-vehicle-row__position-mark" aria-hidden="true" />
-          {location}
+          <span className="gps-vehicle-row__type">{isGuardian ? vehicle.registration : (vehicle.convoy_name || 'Independent asset')}</span>
+          <span className="gps-vehicle-row__separator" aria-hidden="true">·</span>
+          <span className="gps-vehicle-row__position" title={location}>{location}</span>
         </span>
         {health && <span className="gps-vehicle-row__health" data-stale={health.stale}>{health.label}</span>}
       </span>
       <span className="gps-vehicle-row__telemetry">
         <strong>{speed == null ? '—' : speed}<small>km/h</small></strong>
+        <span className="gps-vehicle-row__state" data-status={vehicle.status}>{statusLabel}</span>
         <span className="gps-vehicle-row__freshness" data-stale={vehicle.secondsAgo > 15 * 60}>
-          <i aria-hidden="true" /> FIX {age}
+          <i aria-hidden="true" /> Fix {age}
         </span>
       </span>
     </button>
@@ -183,6 +180,9 @@ function ConvoySection({ group, selectedId, onSelect }: {
 
 interface Props {
   groups: ConvoyGroup[]
+  counts: StatusCounts
+  activeStatus: 'all' | LiveStatus
+  onStatusFilter: (filter: 'all' | LiveStatus) => void
   selectedId: string | null
   collapsed: boolean
   onToggleCollapse: () => void
@@ -196,7 +196,7 @@ interface Props {
   onZoomToRegion: (bounds: FleetRegionSummary['bounds']) => void
 }
 
-export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap, regionalSummaries, onZoomToRegion }: Props) {
+export default function VehiclePanel({ groups, counts, activeStatus, onStatusFilter, selectedId, collapsed, onToggleCollapse, onSelect, search, onSearchChange, syncToMap, mapVisibleCount, onToggleSyncToMap, regionalSummaries, onZoomToRegion }: Props) {
 
   return (
     <div className="gps-vehicle-panel" data-collapsed={collapsed}>
@@ -207,15 +207,15 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
       </button>
       <div className="gps-vehicle-panel__header">
         <div>
-          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'REGIONAL OVERVIEW' : 'LIVE ASSET REGISTER'}</span>
-          <strong>{regionalSummaries ? 'Visible operating areas' : 'Device roster'}</strong>
+          <span className="gps-vehicle-panel__eyebrow">{regionalSummaries ? 'Map overview' : 'Fleet register'}</span>
+          <strong>{regionalSummaries ? 'Operating areas' : 'Units in view'}</strong>
         </div>
         <div className="gps-vehicle-panel__tools">
           <button type="button" className="gps-vehicle-panel__scope"
             data-active={syncToMap} aria-pressed={syncToMap} onClick={onToggleSyncToMap}
             title={syncToMap ? 'Showing units in the current map area. Click to show all filtered units.' : 'Showing all filtered units. Click to scope the list to the current map area.'}>
             <Crosshair size={13} aria-hidden="true" />
-            <span>{syncToMap ? 'MAP AREA' : 'ALL UNITS'}</span>
+            <span>{syncToMap ? 'In map' : 'All units'}</span>
             <b>{mapVisibleCount}</b>
           </button>
           <span className="gps-vehicle-panel__total">{groups.reduce((sum, group) => sum + group.vehicles.length, 0)}</span>
@@ -227,10 +227,14 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
         <input
           value={search}
           onChange={event => onSearchChange(event.target.value)}
-          placeholder="Search device ID, registration, officer"
+          placeholder="Find asset, officer or convoy"
           aria-label="Search operational units"
         />
         {search && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search">×</button>}
+      </div>
+
+      <div className="gps-vehicle-panel__filters">
+        <StatusStrip counts={counts} active={activeStatus} onFilter={onStatusFilter} />
       </div>
 
       <div className="gps-vehicle-panel__list">
@@ -243,26 +247,26 @@ export default function VehiclePanel({ groups, selectedId, collapsed, onToggleCo
             </div>
           ) : (
             <div className="gps-region-list">
-              <div className="gps-region-list__hint">ZOOM OUT · AREA COUNTS / ZOOM IN · UNIT DETAIL</div>
+              <div className="gps-region-list__hint">Zoom out for area counts · zoom in for unit detail</div>
               {regionalSummaries.map(summary => (
                 <button type="button" className="gps-region-card" key={summary.id}
                   onClick={() => onZoomToRegion(summary.bounds)}
                   aria-label={'Zoom into area ' + summary.label + ', ' + summary.total + ' units'}>
                   <span className="gps-region-card__top">
-                    <span>GRID AREA</span>
-                    <b>{summary.total} UNITS</b>
+                    <span>Area</span>
+                    <b>{summary.total} units</b>
                   </span>
                   <strong>{summary.label}</strong>
                   <span className="gps-region-card__composition">
-                    {summary.vehicles} VEHICLES <i /> {summary.guardians} GUARDIANS
+                    {summary.vehicles} vehicles <i /> {summary.guardians} officers
                   </span>
                   <span className="gps-region-card__stats">
-                    <span data-tone="moving">{summary.moving} MOVING</span>
-                    <span>{summary.idle + summary.stopped} STATIONARY</span>
-                    {summary.offline > 0 && <span data-tone="offline">{summary.offline} OFFLINE</span>}
+                    <span data-tone="moving">{summary.moving} moving</span>
+                    <span>{summary.idle + summary.stopped} stationary</span>
+                    {summary.offline > 0 && <span data-tone="offline">{summary.offline} offline</span>}
                     {summary.sos > 0 && <span data-tone="sos">{summary.sos} SOS</span>}
                   </span>
-                  <span className="gps-region-card__action">ZOOM INTO AREA <Crosshair size={12} aria-hidden="true" /></span>
+                  <span className="gps-region-card__action">Zoom to area <Crosshair size={13} aria-hidden="true" /></span>
                 </button>
               ))}
             </div>

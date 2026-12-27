@@ -30,7 +30,7 @@ describe('shared operational map markers', () => {
     expect(source).toContain('position:absolute;z-index:4;left:var(--sml-marker-label-left)');
     expect(source).toContain("button.dataset.profile === 'gps' ? (selected ? 34 : 29) : (selected ? 13 : 10)");
     expect(source).toContain("button.dataset.profile === 'gps' ? (selected ? 44 : 38) : (selected ? 30 : 27)");
-    expect(source).toContain("button.dataset.labels = Number.isFinite(zoom) && zoom >= 13.4 ? 'true' : 'false'");
+    expect(source).toContain("button.dataset.labels = Number.isFinite(zoom) && zoom >= 11.2 ? 'true' : 'false'");
     expect(source).toContain("button.dataset.profile === 'gps' ? (selected ? 26 : 20) : (selected ? 9 : 7)");
     expect(source).toContain("const markerSize = density === 'overview'");
     expect(source).toContain('.sml-device-marker__accuracy');
