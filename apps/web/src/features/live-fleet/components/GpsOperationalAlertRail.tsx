@@ -48,8 +48,10 @@ function ageLabel(timestamp?: string | null): string {
 }
 
 export function getGpsAlertCoordinate(alert: Pick<GpsOperationalAlert, 'lat' | 'lng'>): [number, number] | null {
-  const lat = alert.lat == null || alert.lat === '' ? NaN : Number(alert.lat)
-  const lng = alert.lng == null || alert.lng === '' ? NaN : Number(alert.lng)
+  const rawLat = typeof alert.lat === 'string' ? alert.lat.trim() : alert.lat
+  const rawLng = typeof alert.lng === 'string' ? alert.lng.trim() : alert.lng
+  const lat = rawLat == null || rawLat === '' ? NaN : Number(rawLat)
+  const lng = rawLng == null || rawLng === '' ? NaN : Number(rawLng)
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
   return [lng, lat]
 }
