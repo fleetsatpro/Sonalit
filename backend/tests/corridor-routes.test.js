@@ -141,6 +141,8 @@ describe('GET /api/v1/convoys/:id/corridor', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.route).toHaveLength(ROAD.length);
     expect(res.body.data.config.corridor_km).toBe(1.5);
+    expect(res.body.data.risk.available).toBe(true);
+    expect(res.body.data.risk.exposed_km).toBe(0);
   });
 
   test('an explicit ?corridor_km still overrides the stored width', async () => {
