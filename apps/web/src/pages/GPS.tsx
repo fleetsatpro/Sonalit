@@ -254,7 +254,11 @@ export default function GPS() {
       (!!alert.vehicle_id && vehicle.id === alert.vehicle_id) ||
       (!!alert.vehicle_reg && vehicle.registration.toLowerCase() === alert.vehicle_reg.toLowerCase())
     )
-    if (target) setSelectedId(target.id)
+    if (target) {
+      setStatusFilter('all')
+      setSearch('')
+      setSelectedId(target.id)
+    }
 
     const alertCoordinate = getGpsAlertCoordinate(alert)
     const targetCoordinate = target && validPosition(target) ? [target.lng!, target.lat!] as [number, number] : null
