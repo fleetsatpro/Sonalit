@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   '/convoy-management',
   '/container-delivery',
   '/security-operations',
+  '/technology',
   '/about',
   '/contact',
 ];
