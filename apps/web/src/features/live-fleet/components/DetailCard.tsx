@@ -56,7 +56,7 @@ function HealthBar({ label, value }: { label: string; value: number | null }) {
   const color = value == null ? '#758597' : value < 20 ? '#ff3b5c' : value < 50 ? '#ffc93f' : '#29ffb0'
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, color: '#7a7e8a', width: 24, flexShrink: 0 }}>{label}</span>
+      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#7a7e8a', width: 24, flexShrink: 0 }}>{label}</span>
       <div style={{ flex: 1, height: 5, background: 'rgba(255,255,255,.06)', borderRadius: 2, overflow: 'hidden' }}>
         <div style={{ width: `${value ?? 0}%`, height: '100%', background: color, borderRadius: 2 }} />
       </div>
@@ -275,10 +275,10 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 17, fontWeight: 700, letterSpacing: '.03em', color: '#dfe0db' }}>{v.registration}</div>
-          <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, color: '#7a7e8a', marginTop: 2 }}>
+          <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#7a7e8a', marginTop: 2 }}>
             {v.kind === 'guardian' ? 'Field Officer · Guardian Device' : (v.convoy_name ?? 'Standalone')}
           </div>
-          <div style={{ marginTop: 4, display: 'inline-flex', fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, fontWeight: 700, letterSpacing: '.08em', padding: '2px 7px', borderRadius: 3, color, background: `${color}18`, border: `1px solid ${color}44` }}>
+          <div style={{ marginTop: 4, display: 'inline-flex', fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, fontWeight: 700, letterSpacing: '.08em', padding: '2px 7px', borderRadius: 3, color, background: `${color}18`, border: `1px solid ${color}44` }}>
             {STATUS_LABEL[v.status]}
           </div>
         </div>
@@ -293,9 +293,9 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           { label: 'Last ping', value: fmtAgo(v.secondsAgo), unit: '', color: v.secondsAgo > 1800 ? '#ff3b5c' : '#eaf2ff' },
         ].map(m => (
           <div key={m.label} style={{ padding: '10px 12px', borderRight: '1px solid rgba(255,255,255,.07)' }}>
-            <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 3 }}>{m.label}</div>
+            <div style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 3 }}>{m.label}</div>
             <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: m.value.length > 6 ? 12 : 17, fontWeight: 600, color: m.color, lineHeight: 1.2 }}>
-              {m.value}{m.unit && <span style={{ fontSize: 9, color: '#3e4252', fontWeight: 400 }}> {m.unit}</span>}
+              {m.value}{m.unit && <span style={{ fontSize: 11, color: '#3e4252', fontWeight: 400 }}> {m.unit}</span>}
             </div>
           </div>
         ))}
@@ -312,8 +312,8 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
         return (
           <div className="gps-detail-card__health" style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column', gap: 6, opacity: stale ? 0.55 : 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>Device Health</span>
-              <span style={{ fontSize: 9, fontFamily: 'IBM Plex Mono, monospace', color: stale ? '#ff3b5c' : '#3e4252' }}>
+              <span style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>Device Health</span>
+              <span style={{ fontSize: 11, fontFamily: 'IBM Plex Mono, monospace', color: stale ? '#ff3b5c' : '#3e4252' }}>
                 {ageLabel ? `as of ${ageLabel}` : 'never reported'}
               </span>
             </div>
@@ -406,7 +406,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           own clip down to play on the device. */}
       {isGuardian && !!voiceNotes?.length && (
         <div className="gps-detail-card__voice-notes" style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
+          <div style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
             Voice notes from device
           </div>
           {voiceNotes.slice(0, 5).map(note => (
@@ -425,7 +425,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
               <span style={{ fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: '#9a9890' }}>
                 {note.duration_ms != null ? `${Math.round(note.duration_ms / 1000)}s` : '—'}
               </span>
-              <span style={{ marginLeft: 'auto', fontSize: 9, color: '#6e6c64', fontFamily: 'IBM Plex Mono, monospace' }}>
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: '#6e6c64', fontFamily: 'IBM Plex Mono, monospace' }}>
                 {fmtNoteAge(note.created_at)}
               </span>
             </div>
@@ -438,7 +438,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           R2 public URLs, so they render directly; tap to open full-size. */}
       {isGuardian && !!captures?.length && (
         <div className="gps-detail-card__captures" style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
+          <div style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
             Captured photos
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>

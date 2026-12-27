@@ -64,8 +64,8 @@ describe('GPS operations workspace contract', () => {
 
   it('keeps valid-coordinate coverage distinct from filtered and unpositioned units', () => {
     expect(page).toContain('const visibleNoFixCount = filteredVehicles.length - visiblePositionedCount');
-    expect(page).toContain('WITH FIX');
-    expect(page).toContain('NO COORDINATE');
+    expect(page).toContain('<small>FIXED</small>');
+    expect(page).toContain('<small>UNPLACED</small>');
   });
 
   it('switches the manifest between regional summaries and individual units by map zoom', () => {
@@ -119,8 +119,8 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('gps-console__metrics');
     expect(page).toContain('FIELD CONTROL / 01');
     expect(page).toContain('POSITIONAL PICTURE / 01');
-    expect(styles).toContain('.gps-console__map-region{position:absolute;inset:0');
-    expect(styles).toContain('.gps-console__sidebar{position:absolute');
+    expect(styles).toContain('.gps-console__map-region{\n  position:absolute;\n  inset:0;');
+    expect(styles).toContain('.gps-console__sidebar{\n  position:absolute;');
   });
 
   it('keeps the map legend explicit and the map surface visually instrumented', () => {
