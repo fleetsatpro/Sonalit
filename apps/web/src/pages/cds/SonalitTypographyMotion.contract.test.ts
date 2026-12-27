@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const typography = read('../../styles/sonalit-typography-motion.css');
-const entry = read('../../main.tsx');
+const applicationStyles = read('../../styles/application.css');
 
 describe('Sonalit typography and motion contract', () => {
   it('loads bundled, consistent reading, display and telemetry font families globally', () => {
-    expect(entry).toContain("import './styles/sonalit-typography-motion.css'");
+    expect(applicationStyles).toContain("@import './sonalit-typography-motion.css';");
     expect(typography).toContain("'Archivo'");
     expect(typography).toContain("'Space Grotesk'");
     expect(typography).toContain("'IBM Plex Mono'");
