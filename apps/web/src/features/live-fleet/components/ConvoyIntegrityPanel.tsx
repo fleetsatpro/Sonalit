@@ -154,8 +154,12 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   const corridorQuery = useQuery({
     queryKey: ['gps-convoy-corridor', orgId, convoyId],
     queryFn: async () => {
-      const response = await api.get<{ data: CorridorResponse }>(`/convoys/${convoyId}/corridor`)
-      return response.data.data
+      const response = await api.get<{ data?: CorridorResponse }>(`/convoys/${convoyId}/corridor`)
+      const corridor = response.data?.data
+      if (!corridor || !corridor.convoy || !Array.isArray(corridor.route) || !Array.isArray(corridor.members)) {
+        throw new Error('invalid_corridor_payload')
+      }
+      return corridor
     },
     enabled: hasOrgScope,
     staleTime: 8_000,
