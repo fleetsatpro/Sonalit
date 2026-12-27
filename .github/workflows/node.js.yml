@@ -255,7 +255,7 @@ jobs:
       - name: Commit refreshed Guardian security lockfile on approved branches
         if: >-
           github.ref == 'refs/heads/recovery/guardian-deps-security-20261208' ||
-          github.ref == 'refs/heads/design/gps-live-operations-atelier-2026-12-27'
+          (github.event_name == 'pull_request' && github.head_ref == 'design/gps-live-operations-atelier-2026-12-27')
         shell: bash
         run: |
           set -euo pipefail
