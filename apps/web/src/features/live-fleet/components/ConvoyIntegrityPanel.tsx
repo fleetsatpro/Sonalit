@@ -133,11 +133,13 @@ function memberTone(member: CorridorMember): string {
 
 function safeRoute(route: ConvoyRoutePoint[] | undefined): ConvoyRoutePoint[] {
   if (!Array.isArray(route)) return []
-  return route.filter(point =>
-    Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lng)) &&
-    Number(point.lat) >= -90 && Number(point.lat) <= 90 &&
-    Number(point.lng) >= -180 && Number(point.lng) <= 180
-  ).map(point => ({ ...point, lat: Number(point.lat), lng: Number(point.lng) }))
+  return route.flatMap(point => {
+    if (point?.lat == null || point?.lng == null) return []
+    const lat = Number(point.lat)
+    const lng = Number(point.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return []
+    return [{ ...point, lat, lng }]
+  })
 }
 
 export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitRoute }: Props) {
@@ -218,6 +220,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   const members = corridorQuery.data?.members ?? []
   const offRoute = members.filter(member => member.status === 'off_route').length
   const behind = members.filter(member => member.status === 'behind').length
+  const ahead = members.filter(member => member.status === 'ahead').length
   const noFix = members.filter(member => member.status === 'no_fix' || member.position_state === 'stale' || member.position_state === 'no_confident_estimate').length
   const evaluatedAt = corridorQuery.data?.evaluated_at
   const deviations = deviationsQuery.data ?? []
@@ -264,6 +267,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
           <div className="gps-convoy-panel__metrics">
             <div data-tone="critical"><strong>{offRoute}</strong><span>Off route</span></div>
             <div data-tone="warning"><strong>{behind}</strong><span>Behind</span></div>
+            <div data-tone="ahead"><strong>{ahead}</strong><span>Ahead of pace</span></div>
             <div data-tone="neutral"><strong>{noFix}</strong><span>No / stale fix</span></div>
           </div>
           <div className="gps-convoy-panel__route">
@@ -296,17 +300,23 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
                 <span className="gps-convoy-member__signal"><i /></span>
                 <div className="gps-convoy-member__copy">
                   <strong>{member.officer_name || member.name || 'Unidentified escort device'}</strong>
-                  <span title={member.position_reason || undefined}>{statusLabel(member.status)} · {fmtAge(member.last_fix_at)}</span>
+                  <span title={member.position_reason || undefined}>
+                    {statusLabel(member.status)} · {fmtAge(member.last_fix_at)} · {member.position_confidence == null ? 'CONF N/A' : 'CONF ' + Math.round(Math.max(0, Math.min(1, member.position_confidence)) * 100) + '%'}
+                  </span>
                 </div>
                 <div className="gps-convoy-member__deviation">
                   {member.cross_track_km == null ? '—' : member.cross_track_km.toFixed(1) + ' KM'}
-                  <small>CROSS-TRACK</small>
+                  <small title={member.schedule_delta_km == null ? 'Schedule position unavailable' : 'Along-route schedule delta'}>
+                    X-TRACK · {member.schedule_delta_km == null ? 'PACE N/A' : (member.schedule_delta_km > 0 ? '+' : '') + member.schedule_delta_km.toFixed(1) + ' KM'}
+                  </small>
                 </div>
               </div>
             ))}
           </div>
 
-          {deviations.length > 0 && (
+          {deviationsQuery.isError ? (
+            <div className="gps-convoy-panel__events"><div className="gps-convoy-panel__section-label">DEVIATION HISTORY UNAVAILABLE</div></div>
+          ) : deviations.length > 0 && (
             <div className="gps-convoy-panel__events">
               <div className="gps-convoy-panel__section-label">RECORDED DEVIATIONS</div>
               {deviations.slice(0, 3).map(event => (
@@ -338,6 +348,8 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
             <div className="gps-convoy-replay__loading"><LoaderCircle size={13} /> RECONSTRUCTING RECORDED MOVEMENT</div>
           ) : replayQuery.isError ? (
             <div className="gps-convoy-replay__error">HISTORICAL REPLAY UNAVAILABLE</div>
+          ) : (replayQuery.data?.fix_count ?? 0) === 0 ? (
+            <div className="gps-convoy-replay__empty">No recorded convoy fixes in this time window. No movement has been invented.</div>
           ) : frames.length < 2 ? (
             <div className="gps-convoy-replay__empty">Not enough recorded convoy fixes in this time window.</div>
           ) : (
