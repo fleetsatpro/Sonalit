@@ -128,8 +128,8 @@ describe('GPS operations workspace contract', () => {
 
   it('uses a compact field-control masthead and a full-bleed map stage', () => {
     expect(page).toContain('gps-console__metrics');
-    expect(page).toContain('FIELD CONTROL / 01');
-    expect(page).toContain('POSITIONAL PICTURE / 01');
+    expect(page).toContain('MOVEMENT INTELLIGENCE');
+    expect(page).toContain('LIVE GEOSPATIAL / 01');
     expect(styles).toContain('.gps-console__map-region{\n  position:absolute;\n  inset:0;');
     expect(styles).toContain('.gps-console__sidebar{\n  position:absolute;');
   });
@@ -148,6 +148,22 @@ describe('GPS operations workspace contract', () => {
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:11px}');
     expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}');
     expect(markers).toContain('max-width:min(190px,52vw)');
+  });
+
+  it('gives GPS vehicles and Guardian officers distinct operational map symbols', () => {
+    expect(markers).toContain('GPS PROFILE / SYMBOL PASS 02');
+    expect(markers).toContain('[data-profile="gps"][data-density="regional"] .sml-device-marker__icon-shell');
+    expect(markers).toContain('[data-kind="guardian"][data-density="regional"]');
+    expect(markers).toContain('sml-device-marker__bearing');
+    expect(markers).toContain('sml-gps-selected-ring');
+    expect(markers).toContain('[data-state="sos"] .sml-device-marker__ring');
+  });
+
+  it('uses the second-pass instrument hierarchy rather than rounded dashboard chrome', () => {
+    expect(styles).toContain('GPS LIVE / CONTROL SURFACE — PASS 02');
+    expect(styles).toContain('min-height:62px;');
+    expect(styles).toContain('background:rgba(5,11,20,.96)');
+    expect(styles).toContain('border-radius:0');
   });
 
   it('keeps the selected-unit details aligned with GPS Live', () => {
