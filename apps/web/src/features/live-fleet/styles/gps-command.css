@@ -1952,6 +1952,13 @@
   font:600 11px/1.25 var(--d-font-mono,"Space Mono",ui-monospace,monospace);
   letter-spacing:.06em;
 }
+.gps-alert-rail__ack-error{
+  margin:0 12px 9px;padding:8px 9px;
+  border:1px solid color-mix(in srgb,var(--gps-warning) 38%,transparent);
+  color:var(--gps-warning);background:color-mix(in srgb,var(--gps-warning) 8%,transparent);
+  font:600 10px/1.35 var(--d-font-mono,"Space Mono",ui-monospace,monospace);
+  letter-spacing:.035em;
+}
 .gps-alert-rail__footer--degraded{color:var(--gps-warning)}
 .gps-alert-rail__spin{animation:gps-alert-spin 1s linear infinite}
 @keyframes gps-alert-spin{to{transform:rotate(360deg)}}
