@@ -11,6 +11,7 @@ const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.c
 const markers = readFileSync(new URL('../lib/operationalMapMarkers.ts', import.meta.url), 'utf8');
 const detail = readFileSync(new URL('../features/live-fleet/components/DetailCard.tsx', import.meta.url), 'utf8');
 const alertRail = readFileSync(new URL('../features/live-fleet/components/GpsOperationalAlertRail.tsx', import.meta.url), 'utf8');
+const convoyPanel = readFileSync(new URL('../features/live-fleet/components/ConvoyIntegrityPanel.tsx', import.meta.url), 'utf8');
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -234,6 +235,39 @@ describe('GPS operations workspace contract', () => {
     expect(alertRail).toContain('enabled: !!orgId');
     expect(alertRail).not.toContain('placeholderData: previous => previous');
     expect(alertRail).toContain('ORGANISATION SCOPE UNAVAILABLE');
+  });
+
+  it('uses canonical server corridor evaluation and keeps missing-route state explicit', () => {
+    expect(convoyPanel).toContain('/convoys/${convoyId}/corridor');
+    expect(convoyPanel).toContain('member.status === \'off_route\'');
+    expect(convoyPanel).toContain('member.status === \'behind\'');
+    expect(convoyPanel).toContain('member.status === \'ahead\'');
+    expect(convoyPanel).toContain('NO PLANNED ROUTE CORRIDOR');
+    expect(convoyPanel).toContain('Convoy positions are not scored against an assumed route');
+    expect(convoyPanel).toContain('CORRIDOR SERVICE UNAVAILABLE');
+    expect(convoyPanel).toContain('last_fix_at');
+    expect(convoyPanel).toContain('position_state');
+  });
+
+  it('replays recorded convoy device fixes and labels them separately from current live markers', () => {
+    expect(convoyPanel).toContain('/corridor/replay');
+    expect(convoyPanel).toContain('params: { hours: replayHours, frames: 90 }');
+    expect(convoyPanel).toContain('Scrub historical convoy movement');
+    expect(convoyPanel).toContain('HISTORICAL FIXES · LIVE DEVICE MARKERS REMAIN DISTINCT');
+    expect(convoyPanel).toContain('setTimeout(() => setFrameIndex');
+    expect(map).toContain('gps-selected-convoy-route');
+    expect(map).toContain('gps-convoy-replay-positions');
+    expect(map).toContain('gps-convoy-replay-labels');
+    expect(map).toContain('Historical fixes use their own symbol treatment and never replace live device markers');
+  });
+
+  it('keeps convoy route and historical overlays scoped to the selected convoy on GPS Live', () => {
+    expect(page).toContain('selected?.convoy_id && <ConvoyIntegrityPanel');
+    expect(page).toContain('convoyRoute={convoyRoute}');
+    expect(page).toContain('convoyReplayPositions={convoyReplayPositions}');
+    expect(page).toContain('handleFitConvoyRoute');
+    expect(page).toContain('setConvoyRoute([])');
+    expect(page).toContain('setConvoyReplayPositions(null)');
   });
 
   it('reflows the instrument masthead and map workspace for tablet widths', () => {
