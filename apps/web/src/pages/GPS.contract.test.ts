@@ -199,6 +199,7 @@ describe('GPS operations workspace contract', () => {
     expect(getGpsAlertCoordinate({ lat: 0, lng: 180 })).toEqual([180, 0]);
     expect(getGpsAlertCoordinate({ lat: 91, lng: 36 })).toBeNull();
     expect(getGpsAlertCoordinate({ lat: '-1.2', lng: 'not-a-coordinate' })).toBeNull();
+    expect(getGpsAlertCoordinate({ lat: ' ', lng: '36' })).toBeNull();
     expect(getGpsAlertCoordinate({ lat: null, lng: 36 })).toBeNull();
   });
 
