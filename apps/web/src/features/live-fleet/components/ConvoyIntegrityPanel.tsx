@@ -57,7 +57,7 @@ interface CorridorResponse {
   route: ConvoyRoutePoint[]
   members: ConvoyMemberPosition[]
   summary: Record<string, number>
-  risk?: { exposed_km?: number; blocked?: boolean; worst?: unknown }
+  risk?: { exposed_km?: number | null; blocked?: boolean | null; available?: boolean | null; worst?: unknown }
   evaluated_at: string
 }
 
@@ -285,10 +285,11 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
             </div>
             <div className="gps-convoy-panel__route-meta">
               <span>WIDTH {corridorQuery.data?.config.corridor_km == null ? 'N/A' : Number(corridorQuery.data.config.corridor_km).toFixed(1) + ' KM'}</span>
-              <span>EXPOSURE {corridorQuery.data?.risk?.exposed_km == null ? 'N/A' : Number(corridorQuery.data.risk.exposed_km).toFixed(1) + ' KM'}</span>
+              <span>EXPOSURE {corridorQuery.data?.risk?.available === false ? 'UNAVAILABLE' : corridorQuery.data?.risk?.exposed_km == null ? 'N/A' : Number(corridorQuery.data.risk.exposed_km).toFixed(1) + ' KM'}</span>
               <span>{fmtTime(evaluatedAt)}</span>
             </div>
-            {corridorQuery.data?.risk?.blocked && <div className="gps-convoy-panel__blocked"><ShieldAlert size={12} /> STORED ROUTE HAS A BLOCKED RISK SEGMENT</div>}
+            {corridorQuery.data?.risk?.available === false && <div className="gps-convoy-panel__blocked"><ShieldAlert size={12} /> ROUTE RISK ASSESSMENT UNAVAILABLE · EXPOSURE UNVERIFIED</div>}
+            {corridorQuery.data?.risk?.available === true && corridorQuery.data.risk.blocked && <div className="gps-convoy-panel__blocked"><ShieldAlert size={12} /> STORED ROUTE HAS A BLOCKED RISK SEGMENT</div>}
             <div className="gps-convoy-panel__actions">
               <button type="button" onClick={() => onFitRoute(route)}><Crosshair size={12} /> FRAME CORRIDOR</button>
               <button type="button" onClick={openReplay} disabled={replayQuery.isFetching}><Film size={12} /> OPEN HISTORY</button>
