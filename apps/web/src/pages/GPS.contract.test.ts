@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { getGpsAlertCoordinate } from '../features/live-fleet/components/GpsOperationalAlertRail.js';
+import { fmtHealthAge, isHealthTimestampStale } from '../features/live-fleet/components/DetailCard.js';
 
 const page = readFileSync(new URL('./GPS.tsx', import.meta.url), 'utf8');
 const status = readFileSync(new URL('../features/live-fleet/components/StatusStrip.tsx', import.meta.url), 'utf8');
@@ -9,8 +11,6 @@ const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.c
 const markers = readFileSync(new URL('../lib/operationalMapMarkers.ts', import.meta.url), 'utf8');
 const detail = readFileSync(new URL('../features/live-fleet/components/DetailCard.tsx', import.meta.url), 'utf8');
 const alertRail = readFileSync(new URL('../features/live-fleet/components/GpsOperationalAlertRail.tsx', import.meta.url), 'utf8');
-
-import { getGpsAlertCoordinate } from '../features/live-fleet/components/GpsOperationalAlertRail.js';
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -204,6 +204,37 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('<GpsOperationalAlertRail onLocate={handleLocateAlert} />');
   });
 
+  it('distinguishes realtime push connectivity from a working REST GPS polling path', () => {
+    expect(page).toContain('getSnapshot as getConnectivitySnapshot');
+    expect(page).toContain('subscribe as subscribeConnectivity');
+    expect(page).toContain("PUSH {realtimeConnected ? 'CONNECTED' : 'DISCONNECTED · POLL ACTIVE'}");
+    expect(page).toContain("'GPS snapshot current'");
+  });
+
+  it('treats invalid or future device-health timestamps as stale instead of inventing an age', () => {
+    const now = Date.parse('2026-12-28T12:00:00.000Z');
+    expect(isHealthTimestampStale(null, now)).toBe(true);
+    expect(isHealthTimestampStale('not-a-date', now)).toBe(true);
+    expect(isHealthTimestampStale('2026-12-28T11:00:00.000Z', now)).toBe(false);
+    expect(isHealthTimestampStale('2026-12-28T10:00:00.000Z', now)).toBe(true);
+    expect(isHealthTimestampStale('2026-12-28T13:00:00.000Z', now)).toBe(true);
+    expect(fmtHealthAge('not-a-date', now)).toBe('timestamp invalid');
+    expect(fmtHealthAge('2026-12-28T13:00:00.000Z', now)).toBe('clock skew');
+  });
+
+  it('uses service-acceptance wording rather than claiming device command delivery', () => {
+    expect(detail).toContain('Capture command accepted by service — awaiting device upload');
+    expect(detail).toContain('Alert command accepted by service — device acknowledgement pending');
+    expect(detail).toContain('Message command accepted by service — device acknowledgement pending');
+    expect(detail).not.toContain('Message delivered to device');
+    expect(detail).not.toContain('Alert sent to device');
+  });
+
+  it('does not use previous tenant alert data as placeholder content during an organisation switch', () => {
+    expect(alertRail).toContain('enabled: !!orgId');
+    expect(alertRail).not.toContain('placeholderData: previous => previous');
+    expect(alertRail).toContain('ORGANISATION SCOPE UNAVAILABLE');
+  });
   it('reflows the instrument masthead and map workspace for tablet widths', () => {
     expect(styles).toContain('@media(max-width:1119px)');
     expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto');
