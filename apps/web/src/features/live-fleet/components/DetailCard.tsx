@@ -43,13 +43,25 @@ function pct(v: number | null | undefined): number | null {
 
 const HEALTH_STALE_AFTER_MS = 30 * 60_000
 
-function fmtHealthAge(ts: string | null): string | null {
+export function isHealthTimestampStale(ts: string | null, now = Date.now()): boolean {
+  if (!ts) return true
+  const recordedAt = Date.parse(ts)
+  if (!Number.isFinite(recordedAt)) return true
+  const ageMs = now - recordedAt
+  return ageMs > HEALTH_STALE_AFTER_MS || ageMs < -60_000
+}
+
+export function fmtHealthAge(ts: string | null, now = Date.now()): string | null {
   if (!ts) return null
-  const secs = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
-  if (secs < 60) return 'just now'
-  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`
-  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`
-  return `${Math.floor(secs / 86400)}d ago`
+  const recordedAt = Date.parse(ts)
+  if (!Number.isFinite(recordedAt)) return 'timestamp invalid'
+  const secs = Math.floor((now - recordedAt) / 1000)
+  if (secs < -60) return 'clock skew'
+  const ageSeconds = Math.max(0, secs)
+  if (ageSeconds < 60) return 'just now'
+  if (ageSeconds < 3600) return `${Math.floor(ageSeconds / 60)}m ago`
+  if (ageSeconds < 86400) return `${Math.floor(ageSeconds / 3600)}h ago`
+  return `${Math.floor(ageSeconds / 86400)}d ago`
 }
 
 function HealthBar({ label, value }: { label: string; value: number | null }) {
@@ -179,7 +191,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
   const onMsg = () => { setMsgOpen(o => !o); setAction({ kind: 'idle' }) }
   const onCapture = () => {
-    void sendCommand('capture_photo', null, 'Capture requested — photo will appear below shortly').then(ok => {
+    void sendCommand('capture_photo', null, 'Capture command accepted by service — awaiting device upload').then(ok => {
       if (!ok) return
       // The device uploads a moment after receiving the command; poll the
       // captures list a few times so the new still surfaces without a reload.
@@ -192,13 +204,13 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
   const onAlert = () => {
     if (window.confirm(`Sound an alert on ${v.registration}'s device?`)) {
-      void sendCommand('trigger_siren', null, 'Alert sent to device')
+      void sendCommand('trigger_siren', null, 'Alert command accepted by service — device acknowledgement pending')
     }
   }
   const sendMsg = () => {
     const text = msgText.trim()
     if (!text) return
-    void sendCommand('show_message', { text }, 'Message delivered to device').then(ok => {
+    void sendCommand('show_message', { text }, 'Message command accepted by service — device acknowledgement pending').then(ok => {
       if (ok) { setMsgText(''); setMsgOpen(false) }
     })
   }
@@ -306,8 +318,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           can be far older than "Last ping" above — showing it with no age would make
           a long-stale reading look like live telemetry for a device that's OFFLINE. */}
       {v.kind === 'guardian' && (() => {
-        const ageMs = v.health_recorded_at ? Date.now() - new Date(v.health_recorded_at).getTime() : null
-        const stale = ageMs == null || ageMs > HEALTH_STALE_AFTER_MS
+        const stale = isHealthTimestampStale(v.health_recorded_at)
         const ageLabel = fmtHealthAge(v.health_recorded_at)
         return (
           <div className="gps-detail-card__health" style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column', gap: 6, opacity: stale ? 0.55 : 1 }}>
