@@ -186,10 +186,16 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   const replayQuery = useQuery({
     queryKey: ['gps-convoy-replay', orgId, convoyId, replayHours],
     queryFn: async () => {
-      const response = await api.get<{ data: ReplayResponse }>(`/convoys/${convoyId}/corridor/replay`, {
+      const response = await api.get<{ data?: ReplayResponse }>(`/convoys/${convoyId}/corridor/replay`, {
         params: { hours: replayHours, frames: 90 },
       })
-      return response.data.data
+      const replay = response.data?.data
+      if (!replay || !Array.isArray(replay.route) || !Array.isArray(replay.frames) ||
+        !Number.isFinite(replay.fix_count) || !Number.isFinite(replay.device_count) ||
+        replay.frames.some(frame => !Array.isArray(frame.members) || typeof frame.t !== 'string')) {
+        throw new Error('invalid_replay_payload')
+      }
+      return replay
     },
     enabled: hasOrgScope && replayOpen && corridorReady,
     staleTime: 60_000,
