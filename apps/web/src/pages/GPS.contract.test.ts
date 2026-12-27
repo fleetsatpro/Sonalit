@@ -258,6 +258,9 @@ describe('GPS operations workspace contract', () => {
     expect(convoyPanel).toContain("OPERATIONAL SCOPE UNAVAILABLE");
     expect(convoyPanel).toContain("corridorQuery.data?.config.corridor_km == null ? 'N/A'");
     expect(convoyPanel).toContain("corridorQuery.data?.risk?.exposed_km == null ? 'N/A'");
+    expect(convoyPanel).toContain("corridorQuery.data?.risk?.available === false ? 'UNAVAILABLE'");
+    expect(convoyPanel).toContain('ROUTE RISK ASSESSMENT UNAVAILABLE · EXPOSURE UNVERIFIED');
+    expect(convoyPanel).toContain('corridorQuery.data.risk.available === true && corridorQuery.data.risk.blocked');
   });
 
   it('replays recorded convoy device fixes and labels them separately from current live markers', () => {
