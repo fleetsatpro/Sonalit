@@ -185,6 +185,11 @@ export default function GpsOperationalAlertRail({ onLocate }: Props) {
         </div>
       )}
 
+      {acknowledge.isError && (
+        <div className="gps-alert-rail__ack-error" role="alert">
+          ACKNOWLEDGEMENT NOT CONFIRMED · CHECK THE ALERT STATE AND RETRY
+        </div>
+      )}
       {rows.length > 3 && (
         <footer className="gps-alert-rail__footer">
           {rows.length - 3} MORE OPEN ALERT{rows.length - 3 === 1 ? '' : 'S'} · PRIORITISED BY SEVERITY
