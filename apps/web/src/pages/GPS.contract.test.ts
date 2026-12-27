@@ -116,6 +116,14 @@ describe('GPS operations workspace contract', () => {
     expect(register).toContain('<StatusStrip counts={counts} active={activeStatus} onFilter={onStatusFilter} />');
   });
 
+  it('uses a compact field-control masthead and a full-bleed map stage', () => {
+    expect(page).toContain('gps-console__metrics');
+    expect(page).toContain('FIELD CONTROL / 01');
+    expect(page).toContain('POSITIONAL PICTURE / 01');
+    expect(styles).toContain('.gps-console__map-region{position:absolute;inset:0');
+    expect(styles).toContain('.gps-console__sidebar{position:absolute');
+  });
+
   it('keeps the map legend explicit and the map surface visually instrumented', () => {
     expect(page).toContain('gps-console__map-legend');
     expect(page).toContain('mapLayerLabel');

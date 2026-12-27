@@ -272,59 +272,64 @@ export default function GPS() {
   const mapScaleLabel = !mapViewport ? 'Auto frame' : mapViewport.zoom < 6.5 ? 'Global' : mapViewport.zoom < 9.5 ? 'Regional' : mapViewport.zoom < 13.5 ? 'Local' : 'Street'
   const mapLayerLabel = mapSettings.mapMode === 'dark' ? 'Streetwise' : mapSettings.mapMode === 'satellite' ? 'Hybrid' : mapSettings.mapMode === 'earth' ? 'Earth observation' : 'Latest imagery'
   return (
-    <section className="gps-console" aria-label="Sonalit GPS Live operations workspace">
+    <section className="gps-console gps-atlas" aria-label="Sonalit GPS Live field control workspace">
       <header className="gps-console__header">
-        <div className="gps-console__identity">
+        <div className="gps-console__brand">
           <div className="gps-console__mark" aria-hidden="true">
-            <Crosshair size={21} strokeWidth={1.65} />
+            <Crosshair size={22} strokeWidth={1.6} />
             <span />
           </div>
-          <div className="gps-console__heading-copy">
-            <span className="gps-console__eyebrow"><b>SONALIT</b><i /> MOVEMENT INTELLIGENCE</span>
-            <h1 className="gps-console__title">GPS Live</h1>
-            <p className="gps-console__subtitle">A clear operating picture of vehicles, convoys and field teams.</p>
+          <div className="gps-console__brand-copy">
+            <span className="gps-console__eyebrow">SONALIT <i /> FIELD CONTROL / 01</span>
+            <h1 className="gps-console__title">GPS <em>LIVE</em></h1>
           </div>
         </div>
 
-        <div className="gps-console__summary" aria-label="Fleet summary">
-          <span><strong>{counts.all}</strong><small>Units tracked</small></span>
-          <span><strong>{counts.move}</strong><small>Moving</small></span>
-          <span><strong>{counts.officers}</strong><small>Officers online</small></span>
+        <div className="gps-console__metrics" aria-label="Fleet movement summary">
+          <div data-metric="assets"><strong>{counts.all}</strong><span>Assets</span></div>
+          <div data-metric="motion"><strong>{counts.move}</strong><span>In motion</span></div>
+          <div data-metric="field"><strong>{counts.officers}</strong><span>Field links</span></div>
         </div>
+
+        <div className="gps-console__feed" data-state={feedState} role="status" aria-live="polite">
+          <span className="gps-console__feed-mark" aria-hidden="true"><i /></span>
+          <span className="gps-console__feed-copy">
+            <b>{feedLabel}</b>
+            <small>Last confirmed <strong>{syncLabel}</strong></small>
+          </span>
+        </div>
+
         <div className="gps-console__actions">
-          <div className="gps-console__feed" data-state={feedState} role="status" aria-live="polite">
-            <span className="gps-console__feed-dot" aria-hidden="true" />
-            <span className="gps-console__feed-copy">
-              <b>{feedLabel}</b>
-              <small>Last confirmed sync <strong>{syncLabel}</strong></small>
-            </span>
-          </div>
           {counts.sos > 0 && (
             <button type="button" className="gps-console__alert-count"
               onClick={() => { setStatusFilter('sos'); if (isMobile) setMobileTab('list') }}
-              aria-label={counts.sos + ' active SOS alerts. Show them in the fleet register.'}>
+              aria-label={counts.sos + ' active SOS alerts. Show them in the unit manifest.'}>
               <ShieldAlert size={15} aria-hidden="true" />
               <strong>{counts.sos}</strong>
-              <span>Review SOS</span>
+              <span>Emergency</span>
             </button>
           )}
           <button type="button" className="gps-console__workspace-trigger"
             aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen(open => !open)}
-            title="Open saved map views">
-            <Bookmark size={14} aria-hidden="true" />
+            title="Open saved map workspaces">
+            <Bookmark size={15} aria-hidden="true" />
             <span>Views</span><b>{savedWorkspaces.length}</b>
           </button>
           <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}
-            disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
-            <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'Refreshing' : 'Refresh'}</span>
+            disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest confirmed GPS and fleet snapshot">
+            <RefreshCw size={15} aria-hidden="true" /><span>{isInitialLoading ? 'Refreshing' : 'Refresh'}</span>
           </button>
           <button type="button" className="gps-console__fit" onClick={handleFitFleet}
-            aria-label="Clear filters and show the whole fleet" title="Clear search and status filters, then fit the entire fleet on the map">
-            <LocateFixed size={14} aria-hidden="true" /><span>Fit fleet</span>
+            aria-label="Clear filters and frame all positioned units" title="Clear filters and frame the entire fleet">
+            <LocateFixed size={15} aria-hidden="true" /><span>Frame all</span>
           </button>
           <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
-            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}><Map size={14} aria-hidden="true" /><span>Map</span></button>
-            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}><List size={14} aria-hidden="true" /><span>Units</span></button>
+            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}>
+              <Map size={15} aria-hidden="true" /><span>Map</span>
+            </button>
+            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}>
+              <List size={15} aria-hidden="true" /><span>Units</span>
+            </button>
           </div>
         </div>
       </header>
@@ -369,7 +374,7 @@ export default function GPS() {
             regionalSummaries={regionalSummaries} onZoomToRegion={handleZoomToRegion} />
         </aside>
 
-        <main className="gps-console__map-region" aria-label="Live operational map">
+        <main className="gps-console__map-region" aria-label="Live movement map">
           <div className="gps-console__map">
             <FleetMap vehicles={filteredVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId}
               onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision}
@@ -385,24 +390,24 @@ export default function GPS() {
               </div>
             )}
 
-            <div className="gps-console__map-meta" aria-label="Map position coverage">
+            <div className="gps-console__map-meta" aria-label="Current map frame and position quality">
               <div className="gps-console__map-meta-copy">
-                <span className="gps-console__map-meta-kicker">FLEET POSITION PICTURE</span>
-                <strong className="gps-console__map-meta-title">Operational map</strong>
-                <span className="gps-console__map-meta-sub">{mapLayerLabel} <i /> {mapScaleLabel} <i /> {syncListToMap ? 'Current map area' : 'All filtered units'}</span>
+                <span className="gps-console__map-meta-kicker">POSITIONAL PICTURE / 01</span>
+                <strong className="gps-console__map-meta-title">{mapLayerLabel}</strong>
+                <span className="gps-console__map-meta-sub">{mapScaleLabel} frame <i /> {syncListToMap ? 'Visible area' : 'Full manifest'}</span>
               </div>
-              <span className="gps-console__map-meta-divider" aria-hidden="true" />
-              <div className="gps-console__map-meta-stat"><b>{visiblePositionedCount}</b><span>WITH FIX</span></div>
-              <span className="gps-console__map-meta-divider" aria-hidden="true" />
-              <div className="gps-console__map-meta-stat"><b>{visibleNoFixCount}</b><span>NO COORDINATE</span></div>
+              <div className="gps-console__map-meta-readout">
+                <span><b>{visiblePositionedCount}</b><small>FIXED</small></span>
+                <span><b>{visibleNoFixCount}</b><small>UNPLACED</small></span>
+              </div>
             </div>
 
             {!selected && (
             <aside className="gps-console__map-legend" aria-label="Map status legend">
-              <span className="gps-console__map-legend-title">Unit status</span>
-              <span data-status="move"><i /> Moving</span>
+              <span className="gps-console__map-legend-title">SIGNAL KEY</span>
+              <span data-status="move"><i /> Motion</span>
               <span data-status="idle"><i /> Idle</span>
-              <span data-status="stop"><i /> Stopped</span>
+              <span data-status="stop"><i /> Stationary</span>
               <span data-status="offline"><i /> Offline</span>
               <span data-status="sos"><i /> SOS</span>
             </aside>
