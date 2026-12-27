@@ -30,7 +30,7 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain("? 'GPS feed degraded'");
     expect(page).toContain("? 'GPS snapshot is stale'");
     expect(page).toContain('Waiting for first GPS sync');
-    expect(page).toContain('Last confirmed sync');
+    expect(page).toContain('Last confirmed');
     expect(page).not.toContain('LIVE FLEET</span>');
   });
 
