@@ -54,8 +54,8 @@ export function getGpsAlertCoordinate(alert: Pick<GpsOperationalAlert, 'lat' | '
   return [lng, lat]
 }
 
-function severityKey(value: string): string {
-  const key = value.toLowerCase()
+function severityKey(value: string | null | undefined): string {
+  const key = typeof value === 'string' ? value.toLowerCase() : 'medium'
   return Object.prototype.hasOwnProperty.call(SEVERITY_ORDER, key) ? key : 'medium'
 }
 
@@ -122,7 +122,12 @@ export default function GpsOperationalAlertRail({ onLocate }: Props) {
         </span>
       </header>
 
-      {alertsQuery.isLoading && rows.length === 0 ? (
+      {!orgId ? (
+        <div className="gps-alert-rail__state gps-alert-rail__state--error">
+          <AlertOctagon size={15} /> ORGANISATION SCOPE UNAVAILABLE
+          <small>The alert service cannot be queried without an active organisation context.</small>
+        </div>
+      ) : alertsQuery.isLoading && rows.length === 0 ? (
         <div className="gps-alert-rail__state"><LoaderCircle size={14} className="gps-alert-rail__spin" /> ACQUIRING ALERTS</div>
       ) : alertsQuery.isError && rows.length === 0 ? (
         <div className="gps-alert-rail__state gps-alert-rail__state--error">
