@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, AlertTriangle, Check, ChevronDown, Clock3, Crosshair, Film, LoaderCircle, Pause, Play, Route, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Crosshair, Film, LoaderCircle, Pause, Play, Route, ShieldAlert } from 'lucide-react'
 import { api } from '../../../lib/api.js'
 import { useAuthStore } from '../../../stores/auth.js'
 
