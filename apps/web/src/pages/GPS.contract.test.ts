@@ -6,6 +6,7 @@ const status = readFileSync(new URL('../features/live-fleet/components/StatusStr
 const register = readFileSync(new URL('../features/live-fleet/components/VehiclePanel.tsx', import.meta.url), 'utf8');
 const map = readFileSync(new URL('../features/live-fleet/components/FleetMap.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../features/live-fleet/styles/gps-command.css', import.meta.url), 'utf8');
+const markers = readFileSync(new URL('../lib/operationalMapMarkers.ts', import.meta.url), 'utf8');
 
 describe('GPS operations workspace contract', () => {
   it('derives the selected detail record from the latest fleet snapshot', () => {
@@ -120,6 +121,12 @@ describe('GPS operations workspace contract', () => {
     expect(styles).toContain('--gps-accent:#f97316');
     expect(styles).toContain('var(--d-font');
     expect(styles).toContain('.gps-console__map-legend');
+  });
+
+  it('keeps GPS map labels readable at street zoom without changing marker data semantics', () => {
+    expect(markers).toContain('sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:11px}');
+    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:9px}');
+    expect(markers).toContain('max-width:min(190px,52vw)');
   });
 
   it('gives each narrow-screen masthead action a distinct grid column', () => {
