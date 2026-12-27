@@ -7,7 +7,7 @@ import VehiclePanel from '../features/live-fleet/components/VehiclePanel.js'
 import FleetMap, { type FleetMapSettings, type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
 import DetailCard from '../features/live-fleet/components/DetailCard.js'
 import GpsOperationalAlertRail, { getGpsAlertCoordinate, type GpsOperationalAlert } from '../features/live-fleet/components/GpsOperationalAlertRail.js'
-import ConvoyIntegrityPanel, { type ConvoyReplayPosition, type ConvoyRoutePoint } from '../features/live-fleet/components/ConvoyIntegrityPanel.js'
+import ConvoyIntegrityPanel, { type ConvoyMemberPosition, type ConvoyReplayPosition, type ConvoyRoutePoint } from '../features/live-fleet/components/ConvoyIntegrityPanel.js'
 import type { LiveVehicle, LiveStatus } from '../features/live-fleet/types/fleet.js'
 import { buildRegionalFleetSummaries } from '../features/live-fleet/utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../features/live-fleet/utils/fleetViewportModel.js'
@@ -137,6 +137,17 @@ export default function GPS() {
       return positions
     })
   }, [])
+
+  const handleLocateConvoyMember = useCallback((member: ConvoyMemberPosition) => {
+    if (member.lat == null || member.lng == null ||
+      !Number.isFinite(member.lat) || !Number.isFinite(member.lng) ||
+      member.lat < -90 || member.lat > 90 || member.lng < -180 || member.lng > 180) return
+    setCameraRequest(current => ({
+      center: [member.lng!, member.lat!],
+      zoom: Math.max(mapViewport?.zoom ?? 0, 12),
+      revision: (current?.revision ?? 0) + 1,
+    }))
+  }, [mapViewport])
 
   const handleFitConvoyRoute = useCallback((route: ConvoyRoutePoint[]) => {
     if (route.length < 2) return
@@ -460,7 +471,8 @@ export default function GPS() {
               convoyRoute={convoyRoute} convoyReplayPositions={convoyReplayPositions} />
             {!selected && <GpsOperationalAlertRail onLocate={handleLocateAlert} />}
             {selected?.convoy_id && <ConvoyIntegrityPanel convoyId={selected.convoy_id}
-              onOverlayChange={handleConvoyOverlayChange} onFitRoute={handleFitConvoyRoute} />}
+              onOverlayChange={handleConvoyOverlayChange} onFitRoute={handleFitConvoyRoute}
+              onLocateMember={handleLocateConvoyMember} />}
             {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
               <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
                 {gpsError ? <AlertTriangle size={15} aria-hidden="true" /> : <Activity size={15} aria-hidden="true" />}
