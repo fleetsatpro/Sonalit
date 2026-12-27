@@ -247,6 +247,10 @@ describe('GPS operations workspace contract', () => {
     expect(convoyPanel).toContain('CORRIDOR SERVICE UNAVAILABLE');
     expect(convoyPanel).toContain('last_fix_at');
     expect(convoyPanel).toContain('position_state');
+    expect(convoyPanel).toContain('CONF ');
+    expect(convoyPanel).toContain('X-TRACK');
+    expect(convoyPanel).toContain('fix_count ?? 0) === 0');
+    expect(convoyPanel).toContain("position_state === 'stale' ? 'LAST' : 'FOCUS'");
   });
 
   it('replays recorded convoy device fixes and labels them separately from current live markers', () => {
@@ -266,6 +270,8 @@ describe('GPS operations workspace contract', () => {
     expect(page).toContain('convoyRoute={convoyRoute}');
     expect(page).toContain('convoyReplayPositions={convoyReplayPositions}');
     expect(page).toContain('handleFitConvoyRoute');
+    expect(page).toContain('handleLocateConvoyMember');
+    expect(page).toContain('onLocateMember={handleLocateConvoyMember}');
     expect(page).toContain('setConvoyRoute([])');
     expect(page).toContain('setConvoyReplayPositions(null)');
   });
