@@ -214,6 +214,8 @@
   white-space:nowrap;
 }
 .gps-console__feed-copy small strong{color:var(--gps-ink);font-weight:600}
+.gps-console__feed-copy small i{color:var(--gps-rule-strong);font-style:normal;padding:0 2px}
+.gps-console__feed-copy small{font-variant-numeric:tabular-nums}
 .gps-console__actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}
 .gps-console__retry,
 .gps-console__fit,
