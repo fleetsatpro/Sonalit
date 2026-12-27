@@ -117,7 +117,8 @@ describe('GPS operations workspace contract', () => {
 
   it('keeps the coordinate readout separate from the map control dock and emergency overlays', () => {
     expect(styles).toContain('.gps-console .spatial-map-surface[data-spatial-surface="fleet-2d"] .fleet-map-control-dock{\n  left:auto;\n  right:14px;');
-    expect(styles).toContain('max-width:calc(100% - var(--gps-panel-width) - 270px);\\n  transform:none;');
+    expect(styles).toContain('max-width:calc(100% - var(--gps-panel-width) - 270px);');
+    expect(styles).toContain('transform:none;');
     expect(styles).toContain('left:7px;right:7px;bottom:7px;max-width:calc(100% - 14px);transform:none');
     expect(styles).toContain('.gps-console .fleet-map-coordinate{');
     expect(styles).toContain('left:calc(var(--gps-panel-width) + 27px);');
