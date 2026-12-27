@@ -125,8 +125,8 @@ function statusLabel(status?: string | null): string {
 }
 
 function memberTone(member: ConvoyMemberPosition): string {
-  if (member.status === 'off_route' || member.severity === 'high') return 'critical'
-  if (member.status === 'behind' || member.position_state === 'stale') return 'warning'
+  if (member.status === 'off_route' || member.severity === 'high' || member.severity === 'critical') return 'critical'
+  if (member.status === 'behind' || member.status === 'no_fix' || member.position_state === 'stale' || member.position_state === 'no_confident_estimate') return 'warning'
   if (member.status === 'ahead') return 'ahead'
   if (member.status === 'on_track') return 'good'
   return 'neutral'
@@ -145,6 +145,7 @@ function safeRoute(route: ConvoyRoutePoint[] | undefined): ConvoyRoutePoint[] {
 
 export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitRoute, onLocateMember }: Props) {
   const orgId = useAuthStore(state => state.user?.org_id ?? '')
+  const hasOrgScope = Boolean(orgId && convoyId)
   const [replayOpen, setReplayOpen] = useState(false)
   const [replayHours, setReplayHours] = useState<6 | 24 | 72>(24)
   const [frameIndex, setFrameIndex] = useState(0)
@@ -156,7 +157,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
       const response = await api.get<{ data: CorridorResponse }>(`/convoys/${convoyId}/corridor`)
       return response.data.data
     },
-    enabled: !!orgId && !!convoyId,
+    enabled: hasOrgScope,
     staleTime: 8_000,
     refetchInterval: 15_000,
     retry: 1,
@@ -168,7 +169,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
       const response = await api.get<{ data: DeviationEvent[] }>(`/convoys/${convoyId}/corridor/deviations`, { params: { limit: 5 } })
       return response.data.data ?? []
     },
-    enabled: !!orgId && !!convoyId,
+    enabled: hasOrgScope,
     staleTime: 20_000,
     refetchInterval: 30_000,
     retry: 1,
@@ -184,7 +185,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
       })
       return response.data.data
     },
-    enabled: !!orgId && !!convoyId && replayOpen && corridorReady,
+    enabled: hasOrgScope && replayOpen && corridorReady,
     staleTime: 60_000,
     retry: 1,
   })
@@ -239,19 +240,24 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   }
 
   return (
-    <aside className="gps-convoy-panel" aria-label="Convoy integrity and movement history" data-state={corridorQuery.isError ? 'degraded' : 'available'}>
+    <aside className="gps-convoy-panel" aria-label="Convoy integrity and movement history" data-state={corridorQuery.isError || !hasOrgScope ? 'degraded' : 'available'}>
       <header className="gps-convoy-panel__header">
         <span className="gps-convoy-panel__mark"><Route size={15} /></span>
         <div className="gps-convoy-panel__title">
           <span>SECURITY MOVEMENT / 04D</span>
           <strong>Convoy integrity <b>{members.length}</b></strong>
         </div>
-        <span className="gps-convoy-panel__feed" title={evaluatedAt ? 'Last server evaluation ' + fmtTime(evaluatedAt) : 'Awaiting corridor evaluation'}>
-          <i /> {corridorQuery.isFetching ? 'SYNC' : 'EVALUATED'}
+        <span className="gps-convoy-panel__feed" title={evaluatedAt ? 'Last server evaluation ' + fmtTime(evaluatedAt) : 'No corridor evaluation has been received'}>
+          <i /> {!hasOrgScope ? 'SCOPE N/A' : corridorQuery.isError ? 'UNAVAILABLE' : corridorQuery.isFetching ? 'SYNC' : corridorQuery.data ? 'EVALUATED' : 'WAITING'}
         </span>
       </header>
 
-      {corridorQuery.isLoading ? (
+      {!hasOrgScope ? (
+        <div className="gps-convoy-panel__state gps-convoy-panel__state--error">
+          <AlertTriangle size={15} /> OPERATIONAL SCOPE UNAVAILABLE
+          <small>{!orgId ? 'No organisation context is available. Convoy data was not requested.' : 'No convoy is selected. Convoy data was not requested.'}</small>
+        </div>
+      ) : corridorQuery.isLoading ? (
         <div className="gps-convoy-panel__state"><LoaderCircle size={14} /> EVALUATING CANONICAL CORRIDOR</div>
       ) : corridorQuery.isError ? (
         <div className="gps-convoy-panel__state gps-convoy-panel__state--error">
@@ -278,8 +284,8 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
               <span>{corridorQuery.data?.convoy.route_destination || 'DESTINATION NOT SET'}</span>
             </div>
             <div className="gps-convoy-panel__route-meta">
-              <span>WIDTH {Number(corridorQuery.data?.config.corridor_km ?? 0).toFixed(1)} KM</span>
-              <span>EXPOSURE {Number(corridorQuery.data?.risk?.exposed_km ?? 0).toFixed(1)} KM</span>
+              <span>WIDTH {corridorQuery.data?.config.corridor_km == null ? 'N/A' : Number(corridorQuery.data.config.corridor_km).toFixed(1) + ' KM'}</span>
+              <span>EXPOSURE {corridorQuery.data?.risk?.exposed_km == null ? 'N/A' : Number(corridorQuery.data.risk.exposed_km).toFixed(1) + ' KM'}</span>
               <span>{fmtTime(evaluatedAt)}</span>
             </div>
             {corridorQuery.data?.risk?.blocked && <div className="gps-convoy-panel__blocked"><ShieldAlert size={12} /> STORED ROUTE HAS A BLOCKED RISK SEGMENT</div>}
