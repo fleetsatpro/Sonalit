@@ -397,6 +397,7 @@ export default function GPS() {
               <div className="gps-console__map-meta-stat"><b>{visibleNoFixCount}</b><span>NO COORDINATE</span></div>
             </div>
 
+            {!selected && (
             <aside className="gps-console__map-legend" aria-label="Map status legend">
               <span className="gps-console__map-legend-title">Unit status</span>
               <span data-status="move"><i /> Moving</span>
@@ -405,6 +406,7 @@ export default function GPS() {
               <span data-status="offline"><i /> Offline</span>
               <span data-status="sos"><i /> SOS</span>
             </aside>
+            )}
 
             {visibleNoFixCount > 0 && (
               <div className="gps-console__empty-state">

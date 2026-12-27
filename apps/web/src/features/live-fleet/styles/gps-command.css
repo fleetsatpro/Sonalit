@@ -1222,12 +1222,12 @@
   .gps-console__degraded{top:65px;left:8px;width:calc(100% - 16px);padding:9px}
   .gps-console__degraded-copy b,.gps-console__degraded-copy span{font-size:10px}
   .gps-console__map-meta{top:8px;left:8px;max-width:calc(100% - 16px);min-height:49px;padding:7px 8px;gap:7px}
-  .gps-console__map-meta-kicker{font-size:8px}
+  .gps-console__map-meta-kicker{font-size:9px}
   .gps-console__map-meta-title{font-size:12px}
   .gps-console__map-meta-sub{max-width:165px;overflow:hidden;margin-top:0;font-size:9px;text-overflow:ellipsis}
   .gps-console__map-meta-divider{height:24px}
   .gps-console__map-meta-stat b{font-size:13px}
-  .gps-console__map-meta-stat span{font-size:8px}
+  .gps-console__map-meta-stat span{font-size:9px}
   .gps-console__map-meta-stat:last-child{display:none}
   .gps-console__map-legend{
     right:8px;
@@ -1240,7 +1240,7 @@
   }
   .gps-console__map-legend-title{display:none}
   .gps-console__map-legend>span:not(.gps-console__map-legend-title){font-size:10px;gap:4px}
-  .gps-console__empty-state{right:8px;bottom:171px;left:8px;max-width:none;text-align:center;font-size:9px}
+  .gps-console__empty-state{right:8px;bottom:171px;left:8px;max-width:none;text-align:center;font-size:10px}
   .gps-console .gps-detail-card{
     top:auto!important;
     right:7px!important;
@@ -1259,7 +1259,7 @@
   .gps-status-strip__filters{gap:5px}
   .gps-status-filter{min-height:46px;padding:6px}
   .gps-status-filter strong{font-size:13px}
-  .gps-status-filter>span:last-child{font-size:9px}
+  .gps-status-filter>span:last-child{font-size:10px}
   .gps-vehicle-row{grid-template-columns:28px minmax(0,1fr) 54px;gap:7px;padding:8px 10px}
   .gps-vehicle-row__icon{width:27px;height:27px}
   .gps-vehicle-row__identity strong{font-size:12px}

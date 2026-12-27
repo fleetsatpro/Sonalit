@@ -124,12 +124,13 @@ describe('GPS operations workspace contract', () => {
   });
 
   it('keeps GPS map labels readable at street zoom without changing marker data semantics', () => {
-    expect(markers).toContain('sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:11px}');
-    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:9px}');
+    expect(markers).toContain('sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:12px}');
+    expect(markers).toContain('sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:10px}');
     expect(markers).toContain('max-width:min(190px,52vw)');
   });
 
   it('gives each narrow-screen masthead action a distinct grid column', () => {
     expect(styles).toContain('grid-template-columns:minmax(0,1fr) auto auto auto auto');
     expect(styles).toContain('.gps-console__mobile-switch{grid-column:5;grid-row:1;margin:0}');
-  });});
+  });
+});

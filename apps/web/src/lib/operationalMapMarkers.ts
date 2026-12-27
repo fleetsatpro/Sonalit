@@ -87,10 +87,10 @@ function injectStyles(): void {
     .sml-device-marker[data-profile="gps"] .sml-device-marker__ring{animation:none!important}
     .sml-device-marker[data-profile="gps"][data-state="sos"] .sml-device-marker__ring,.sml-device-marker[data-profile="gps"][data-state="alert"] .sml-device-marker__ring{animation:none!important;opacity:.9}
     .sml-device-marker[data-profile="gps"] .sml-device-marker__label{max-width:min(190px,52vw)}
-    .sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:11px}
+    .sml-device-marker[data-profile="gps"] .sml-device-marker__identity{font-size:12px}
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__label{padding:7px 10px;border-radius:8px;border-color:rgba(157,190,218,.38);background:rgba(7,17,29,.97);box-shadow:0 6px 16px rgba(0,0,0,.48)}
     .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__identity{font-size:10px}
-    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:9px}
+    .sml-device-marker[data-profile="gps"][data-labels="true"] .sml-device-marker__detail{font-size:10px}
 
     .sml-device-marker[data-profile="gps"]:hover .sml-device-marker__label,.sml-device-marker[data-profile="gps"]:focus-visible .sml-device-marker__label,.sml-device-marker[data-profile="gps"][data-selected="true"] .sml-device-marker__label{opacity:1;visibility:visible;transform:translateY(-50%)}
     .sml-device-marker[data-selected="true"] .sml-device-marker__icon-shell{box-shadow:0 0 0 3px rgba(255,255,255,.22),0 0 0 5px color-mix(in srgb,var(--sml-accent) 45%,transparent),0 0 18px color-mix(in srgb,var(--sml-accent) 44%,transparent)}
