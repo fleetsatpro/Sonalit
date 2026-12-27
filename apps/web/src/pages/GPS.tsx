@@ -280,7 +280,7 @@ export default function GPS() {
             <span />
           </div>
           <div className="gps-console__brand-copy">
-            <span className="gps-console__eyebrow">SONALIT <i /> FIELD CONTROL / 01</span>
+            <span className="gps-console__eyebrow">SONALIT <i /> MOVEMENT INTELLIGENCE</span>
             <h1 className="gps-console__title">GPS <em>LIVE</em></h1>
           </div>
         </div>
@@ -392,7 +392,7 @@ export default function GPS() {
 
             <div className="gps-console__map-meta" aria-label="Current map frame and position quality">
               <div className="gps-console__map-meta-copy">
-                <span className="gps-console__map-meta-kicker">POSITIONAL PICTURE / 01</span>
+                <span className="gps-console__map-meta-kicker">LIVE GEOSPATIAL / 01</span>
                 <strong className="gps-console__map-meta-title">{mapLayerLabel}</strong>
                 <span className="gps-console__map-meta-sub">{mapScaleLabel} frame <i /> {syncListToMap ? 'Visible area' : 'Full manifest'}</span>
               </div>
