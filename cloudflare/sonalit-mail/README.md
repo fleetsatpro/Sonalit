@@ -11,9 +11,13 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 - No MX, SPF, DKIM, DMARC, Email Routing, or application sender DNS changes.
 - No messages are copied to D1/R2; the UI fetches thread data live from Resend.
 
+## License
+
+This module is licensed under the MIT License in this directory.
+
 ## Configure the Resend API key
 
-The Worker needs a **Full access** Resend API key because Inbox thread list/read and message detail endpoints require Full access. This credential remains server-side and is never sent to the browser.
+The Worker needs a **Full access** Resend API key because Resend's Inbox thread-list and message-detail APIs require Full access. This credential grants broad access to the Resend team, not just these two inboxes. Create a dedicated key for this Worker, keep it server-side, and never send it through chat, source control, Vite variables, browser storage or the UI.
 
 In Cloudflare Dashboard:
 1. Workers & Pages → `sonalit-mail-staging` → Settings → Variables and Secrets.
