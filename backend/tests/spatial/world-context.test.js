@@ -537,6 +537,33 @@ describe('world context integration assembly', () => {
     expect(calls.some(sql => sql.includes('FROM alerts'))).toBe(true);
   });
 
+  test('does not infer convoy pace without a recorded departure timestamp', async () => {
+    const { db } = makeDb();
+    const originalQuery = db.getMockImplementation();
+    db.mockImplementation(async (sql, params) => {
+      const result = await originalQuery(sql, params);
+      if (sql.includes('FROM convoys') && sql.includes('LIMIT 1')) {
+        return { rows: result.rows.map(row => ({ ...row, departure_time: null })) };
+      }
+      return result;
+    });
+
+    const context = await buildWorldContext({
+      orgId: ORG,
+      db,
+      subject: { kind: 'convoy', id: CONVOY },
+      radiusM: 25000,
+      layers: [],
+      persistEvents: false,
+    });
+
+    const vehicle = context.operational.vehicles[0];
+    expect(vehicle.routeState.relation).toBe('ON_ROUTE');
+    expect(vehicle.routeState.expectedAlongKm).toBeNull();
+    expect(vehicle.routeState.scheduleDeltaKm).toBeNull();
+    expect(vehicle.routeState.scheduleDeltaMin).toBeNull();
+  });
+
   test('fails closed when a requested convoy is outside organisation scope', async () => {
     const { db } = makeDb();
     db.mockImplementationOnce(async () => ({ rows: [] }));

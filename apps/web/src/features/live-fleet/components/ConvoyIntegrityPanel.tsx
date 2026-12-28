@@ -237,7 +237,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   const behind = members.filter(member => member.status === 'behind').length
   const ahead = members.filter(member => member.status === 'ahead').length
   const noFix = members.filter(member => member.status === 'no_fix' || member.position_state === 'stale' || member.position_state === 'no_confident_estimate').length
-  const scheduleKnown = corridorQuery.data?.config.schedule_known !== false
+  const scheduleKnown = corridorQuery.data?.config.schedule_known === true
   const evaluatedAt = corridorQuery.data?.evaluated_at
   const deviations = deviationsQuery.data ?? []
 
@@ -396,7 +396,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
               </div>
             </>
           )}
-          <div className="gps-convoy-replay__notice">{replayQuery.data?.schedule_known === false ? 'RECORDED FIXES · PACE UNVERIFIED · LIVE DEVICE MARKERS REMAIN DISTINCT' : 'HISTORICAL FIXES · LIVE DEVICE MARKERS REMAIN DISTINCT'}</div>
+          <div className="gps-convoy-replay__notice">{replayQuery.data?.schedule_known === true ? 'HISTORICAL FIXES · LIVE DEVICE MARKERS REMAIN DISTINCT' : 'RECORDED FIXES · PACE UNVERIFIED · LIVE DEVICE MARKERS REMAIN DISTINCT'}</div>
         </section>
       )}
     </aside>

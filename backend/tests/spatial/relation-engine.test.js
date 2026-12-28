@@ -28,6 +28,22 @@ describe('spatial relation engine', () => {
     expect(['ON_SCHEDULE', 'BEHIND_SCHEDULE', 'AHEAD_OF_SCHEDULE']).toContain(result.scheduleState);
   });
 
+  test('keeps pace unknown when no departure timestamp is available', () => {
+    const result = routeRelation(
+      { lat: -1.30, lng: 36.90 },
+      route,
+      2,
+      8,
+      undefined,
+      45,
+      false,
+    );
+    expect(result.spatialState).toBe('ON_ROUTE');
+    expect(result.scheduleState).toBe('UNKNOWN');
+    expect(result.evidence.expected_along_km).toBeNull();
+    expect(result.evidence.schedule_delta_km).toBeNull();
+  });
+
   test('identifies an off-route position', () => {
     const result = routeRelation(
       { lat: -1.35, lng: 37.05 },

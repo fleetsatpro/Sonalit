@@ -792,10 +792,10 @@ function makeVehicle(row, mission, routeInfo, checkpoints, now) {
   let previousRouteState = null;
 
   if (lat != null && lng != null && routeInfo.route.length >= 2) {
-    const elapsed = mission && mission.departureTime
-      ? Math.max(0, now - Date.parse(mission.departureTime))
-      : 0;
-    const rr = routeRelation({ lat, lng }, routeInfo.route, routeInfo.widthKm, 8, elapsed, 45);
+    const departureMs = mission && mission.departureTime ? Date.parse(mission.departureTime) : NaN;
+    const scheduleKnown = Number.isFinite(departureMs);
+    const elapsed = scheduleKnown ? Math.max(0, now - departureMs) : undefined;
+    const rr = routeRelation({ lat, lng }, routeInfo.route, routeInfo.widthKm, 8, elapsed, 45, scheduleKnown);
     const routeLen = Number(rr.evidence.route_len_km) || 0;
     routeState = {
       relation: rr.relation,
@@ -809,10 +809,10 @@ function makeVehicle(row, mission, routeInfo, checkpoints, now) {
     };
 
     if (previous && previous.lat != null && previous.lng != null) {
-      const previousElapsed = mission && mission.departureTime
-        ? Math.max(0, Date.parse(previous.observedAt) - Date.parse(mission.departureTime))
-        : 0;
-      const pr = routeRelation(previous, routeInfo.route, routeInfo.widthKm, 8, previousElapsed, 45);
+      const previousObservedMs = previous.observedAt ? Date.parse(previous.observedAt) : NaN;
+      const previousScheduleKnown = scheduleKnown && Number.isFinite(previousObservedMs);
+      const previousElapsed = previousScheduleKnown ? Math.max(0, previousObservedMs - departureMs) : undefined;
+      const pr = routeRelation(previous, routeInfo.route, routeInfo.widthKm, 8, previousElapsed, 45, previousScheduleKnown);
       previousRouteState = {
         relation: pr.relation,
         crossTrackKm: pr.evidence.cross_track_km,

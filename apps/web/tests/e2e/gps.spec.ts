@@ -281,7 +281,7 @@ test.describe('GPS page — org boundary', () => {
     expect(orgId).toBe(ORG_ID);
   });
 
-  test('zoomed-in unit manifest does not contain cross-tenant data', async ({ page }) => {
+  test('zoomed-in manifest renders the organisation-scoped GPS feed', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
     });
@@ -289,9 +289,9 @@ test.describe('GPS page — org boundary', () => {
     await expect(page.getByText('REGIONAL PICTURE')).toBeVisible({ timeout: 12000 });
     await page.getByRole('button', { name: /Zoom into area/ }).first().click();
     await expect(page.getByText('Tracked units', { exact: true })).toBeVisible({ timeout: 15000 });
+    // mockGpsRoutes provides the organisation-scoped API fixture; endpoint and database isolation are verified in backend tests.
     await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
-    // Cross-org vehicle must not appear after resolving the regional card.
-    await expect(page.getByText('CROSS-ORG')).not.toBeVisible();
+    await expect(page.getByText('GPS-002').first()).toBeVisible({ timeout: 15000 });
   });
 });
 
