@@ -101,11 +101,13 @@ animations have a reduced-motion override and avoid continuous layout-heavy tran
 - Switch between Operations and Support mailboxes from the desktop workspace or compact mobile mailbox rail.
 - A mobile-first aurora/glass interface with restrained motion, animated signal accents and reduced-motion support.
 - Inbox, Sent, Archive, Spam and Trash folders.
-- Unread filtering and local search over the currently loaded page.
+- Unread filtering and provider-side full-content search across message bodies, subject, sender, recipient and attachment names.
+- Cursor-based pagination to continue through older conversations without silently truncating the mailbox.
 - Read full thread messages.
-- Reply to a selected message in-thread.
+- Reply to a selected message in-thread, with an explicit reply-all option.
 - Compose a new message through a draft then send flow.
-- Mark read, archive or move a thread to spam.
+- Toggle read/unread, archive, move to spam or trash, and restore archived/spam/trashed conversations to the inbox.
+- Keyboard navigation: `/` search, `C` compose, `J/K` move through conversations, `R` focus reply, `A` archive, and `Esc` dismiss/back.
 
 Email HTML is rendered in a sandboxed iframe with a restrictive CSP. The app does not download remote images or run scripts inside message HTML.
 
@@ -118,6 +120,6 @@ The Worker verifies the Cloudflare Access JWT signature, audience, issuer, expir
 - This is a staging application, not a conventional IMAP/POP mailbox.
 - The Android package opens the staging Worker hostname; access still requires an approved Cloudflare Access identity. The APK release is not considered published until the CI workflow creates its tagged release asset.
 - Resend's free plan has shared monthly and daily email quotas and retention limits; verify the account plan before depending on it for business-critical correspondence.
-- Attachment download/compose upload and advanced inbox labels are not included in this first staging pass.
+- Attachment download and compose upload, durable server-side draft management, advanced inbox labels, and forwarding remain follow-up work.
 - The root domain MX records and existing Cloudflare Email Routing destinations remain as-is.
 - Do not attach `mail.sonalit.com` or merge to main until end-to-end QA and a separate promotion approval.

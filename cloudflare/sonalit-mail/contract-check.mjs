@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
+const worker = readFileSync(new URL("./worker.mjs", import.meta.url), "utf8");
+const marker = "const APP_JS = ";
+const start = worker.indexOf(marker) + marker.length;
+const end = worker.indexOf("\nconst HTML = `", start);
+assert.ok(start >= marker.length && end > start, "embedded app boundaries must exist");
+const app = JSON.parse(worker.slice(start, end).trim().replace(/;$/, ""));
+new Script(worker.replace("export default {", "const __workerExport = {"), { filename: "sonalit-mail-worker.js" });
+new Script(app, { filename: "sonalit-mail-client.js" });
+const required = ["/threads/search?", "params.set(\"query\", query)", "params.set(\"after\", after)", "Invalid pagination cursor", "LOAD OLDER TRANSMISSIONS", "replyAll:$(\"reply-all\")?$(\"reply-all\").checked:false", "read:!t.read", "folder:\"trash\"", "restore-thread", "document.addEventListener(\"keydown\"", "aria-labelledby=\"compose-heading\""];
+for (const token of required) assert.ok(worker.includes(token) || app.includes(token), "missing feature contract: " + token);
+console.log("Sonalit Mail syntax and feature contracts passed.");
