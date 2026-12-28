@@ -1737,7 +1737,8 @@ async function verifyAccess(request, env = {}) {
     if (!payload.exp || payload.exp < now || (payload.nbf && payload.nbf > now + 30)) return false;
     if (payload.iss !== "https://" + ACCESS_TEAM) return false;
     const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    const expectedAudience = String(env.ACCESS_AUD || ACCESS_AUD);\n    if (!aud.includes(expectedAudience) || String(payload.email || "").toLowerCase() !== ACCESS_EMAIL) return false;
+    const expectedAudience = String(env.ACCESS_AUD || ACCESS_AUD);
+    if (!aud.includes(expectedAudience) || String(payload.email || "").toLowerCase() !== ACCESS_EMAIL) return false;
     const keyResponse = await fetch("https://" + ACCESS_TEAM + "/cdn-cgi/access/certs", { cf: { cacheTtl: 300, cacheEverything: true } });
     if (!keyResponse.ok) return false;
     const keySet = await keyResponse.json();
