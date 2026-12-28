@@ -32,7 +32,7 @@ jobs:
 
       - name: Generate deterministic launcher assets
         run: |
-          python3 -m pip install --user --no-cache-dir pillow
+          python3 -m pip install --user --break-system-packages --no-cache-dir pillow
           python3 apps/sonalit-mail-app/scripts/generate-assets.py
           test -s apps/sonalit-mail-app/assets/icon.png
           test -s apps/sonalit-mail-app/assets/splash.png
@@ -187,7 +187,7 @@ jobs:
             **Minimum Android API:** ${{ steps.apkmeta.outputs.min_sdk }}+.
             **SHA-256:** ${{ steps.apkmeta.outputs.sha256 }}.
 
-            <!-- SONALIT_APK_METADATA {"version_name":"${{ steps.apkmeta.outputs.version_name }}","version_code":${{ steps.apkmeta.outputs.version_code},"package_name":"${{ steps.apkmeta.outputs.package_name }}","min_sdk":${{ steps.apkmeta.outputs.min_sdk }},"sha256":"${{ steps.apkmeta.outputs.sha256 }}"} -->
+            <!-- SONALIT_APK_METADATA {"version_name":"${{ steps.apkmeta.outputs.version_name }}","version_code":${{ steps.apkmeta.outputs.version_code }},"package_name":"${{ steps.apkmeta.outputs.package_name }}","min_sdk":${{ steps.apkmeta.outputs.min_sdk }},"sha256":"${{ steps.apkmeta.outputs.sha256 }}"} -->
           files: apps/sonalit-mail-app/android/app/build/outputs/apk/sonalit-mail.apk
           draft: false
           prerelease: false
