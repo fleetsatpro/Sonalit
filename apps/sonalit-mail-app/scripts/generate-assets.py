@@ -7,7 +7,7 @@ import math
 import struct
 import wave
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1] / "assets"
 WWW = Path(__file__).resolve().parents[1] / "www"
@@ -20,7 +20,20 @@ if not SOURCE.is_file():
 raw = b64decode(SOURCE.read_text(encoding="ascii").strip(), validate=True)
 logo = Image.open(BytesIO(raw)).convert("RGB")
 
+
 logo.save(WWW / "sonalit-emblem.webp", "WEBP", quality=90, method=6)
+
+# Android status-bar glyph: a transparent, monochrome silhouette of the same mark.
+status_mask = ImageOps.grayscale(logo).point(lambda value: 255 if value >= 72 else 0)
+status_bounds = status_mask.getbbox()
+if status_bounds is None:
+    raise SystemExit("Original Sonalit emblem contains no visible status glyph.")
+status_mask = status_mask.crop(status_bounds)
+status_mask.thumbnail((72, 72), Image.Resampling.LANCZOS)
+status_icon = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+status_position = ((96 - status_mask.width) // 2, (96 - status_mask.height) // 2)
+status_icon.paste((255, 255, 255, 255), status_position, status_mask)
+status_icon.save(ROOT / "ic_stat_sonalit.png", optimize=True)
 
 def write_notification_tone(path, notes, sample_rate=44100):
     """Write a short, original notification cue as a mono PCM WAV file."""
