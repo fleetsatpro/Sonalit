@@ -120,7 +120,10 @@ body{background:radial-gradient(ellipse at 10% 0%,rgba(54,115,163,.24),transpare
 .loading:before{content:"";display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;border:1px solid rgba(142,230,255,.3);border-top-color:var(--electric);vertical-align:-1px;animation:orbitSpin .8s linear infinite}
 .mobile-mailboxes,.mobile-folders{display:none}
 @media(max-width:760px){
- .topbar{height:65px;padding:0 14px;gap:10px}
+ .topbar{height:65px;padding:0 11px;gap:7px}
+ .brand{min-width:0;max-width:46%;flex:0 1 auto;gap:8px}.brand-sub{display:none}.brand-title{font-size:11px;letter-spacing:.13em;white-space:nowrap}
+ .search{margin-left:auto;flex:0 0 34px;width:34px;max-width:34px}.search input{width:34px;padding-left:29px}.search span{left:9px}
+ .primary{padding:9px 10px;font-size:10px}
  .brand{gap:11px}.brand-mark{width:39px;height:39px;flex-basis:39px;border-radius:14px;font-size:21px}
  .brand-title{font-size:12px;letter-spacing:.16em}.brand-sub{font-size:8px;letter-spacing:.18em}
  .search{flex:0 0 38px;width:38px;max-width:38px}.search input{width:38px;padding:0 7px 0 32px;opacity:.8}.search span{left:11px}
