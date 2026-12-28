@@ -44,6 +44,22 @@ describe('spatial relation engine', () => {
     expect(result.evidence.schedule_delta_km).toBeNull();
   });
 
+  test('keeps schedule unknown when an off-route position has no departure evidence', () => {
+    const result = routeRelation(
+      { lat: -1.35, lng: 37.05 },
+      route,
+      0.2,
+      8,
+      undefined,
+      45,
+      false,
+    );
+    expect(result.spatialState).toBe('OFF_ROUTE');
+    expect(result.scheduleState).toBe('UNKNOWN');
+    expect(result.evidence.expected_along_km).toBeNull();
+    expect(result.evidence.schedule_delta_km).toBeNull();
+  });
+
   test('identifies an off-route position', () => {
     const result = routeRelation(
       { lat: -1.35, lng: 37.05 },

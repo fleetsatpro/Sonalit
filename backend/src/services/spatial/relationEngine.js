@@ -56,7 +56,7 @@ function routeRelation(position, route, corridorKm, scheduleTolKm, elapsedMs, av
   });
 
   const spatialState = verdict.status === 'off_route' ? 'OFF_ROUTE' : 'ON_ROUTE';
-  const scheduleState = verdict.status === 'schedule_unknown'
+  const scheduleState = verdict.expected_along_km == null || verdict.schedule_delta_km == null
     ? 'UNKNOWN'
     : verdict.status === 'behind'
       ? 'BEHIND_SCHEDULE'
