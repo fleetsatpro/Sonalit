@@ -29,7 +29,7 @@ assert.ok(worker.includes(".rail-channel .channel-count:empty{display:none}"), "
 assert.ok(worker.includes("CLOUDFLARE ACCESS · PRIVATE SESSION") && !worker.includes("END-TO-END ACCESS CONTROL ACTIVE"), "reader must not imply end-to-end encryption");
 
 assert.ok(app.includes("message-html-frame"), "rich email bodies must use the dedicated reading canvas");
-assert.ok(app.includes("sandbox\\\"") && app.includes("allow-same-origin"), "HTML email frame must remain sandboxed while measurable");
+assert.ok(app.includes('setAttribute("sandbox","allow-same-origin")') && !app.includes('setAttribute("sandbox","allow-scripts")'), "HTML email frame must remain sandboxed without running email scripts");
 assert.ok(app.includes("ResizeObserver(fit)"), "rich email body height must adapt to content and pane resizing");
 assert.ok(app.includes("contentDocument"), "email renderer must size the rich content frame without executing email scripts");
 assert.ok(app.includes("default-src 'none'; img-src data:; style-src 'unsafe-inline'"), "email renderer must block remote resources and scripts by default");
