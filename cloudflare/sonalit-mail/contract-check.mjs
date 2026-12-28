@@ -27,3 +27,12 @@ assert.ok(worker.includes("DESKTOP REJUVENATION — labelled navigation"), "desk
 assert.ok(worker.includes(".app{height:100dvh;min-height:0}"), "compact desktop heights must not be clipped by the mobile-sized minimum height");
 assert.ok(worker.includes(".rail-channel .channel-count:empty{display:none}"), "empty mailbox counts must not render blank badges");
 assert.ok(worker.includes("CLOUDFLARE ACCESS · PRIVATE SESSION") && !worker.includes("END-TO-END ACCESS CONTROL ACTIVE"), "reader must not imply end-to-end encryption");
+
+assert.ok(app.includes("message-html-frame"), "rich email bodies must use the dedicated reading canvas");
+assert.ok(app.includes("sandbox\\\"") && app.includes("allow-same-origin"), "HTML email frame must remain sandboxed while measurable");
+assert.ok(app.includes("ResizeObserver(fit)"), "rich email body height must adapt to content and pane resizing");
+assert.ok(app.includes("contentDocument"), "email renderer must size the rich content frame without executing email scripts");
+assert.ok(app.includes("default-src 'none'; img-src data:; style-src 'unsafe-inline'"), "email renderer must block remote resources and scripts by default");
+assert.ok(app.includes("message-plain"), "plain-text emails must use the matching readable body treatment");
+assert.ok(app.includes("readerCss") && app.includes("blockquote") && app.includes("table{max-width:100%!important}"), "rich email typography must cover quotations and responsive tables");
+assert.ok(worker.includes("Message reading canvas — consistent body typography"), "message body reading canvas stylesheet must be present");
