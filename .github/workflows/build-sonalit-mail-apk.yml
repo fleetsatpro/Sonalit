@@ -52,6 +52,9 @@ jobs:
           mkdir -p android/app/src/main/res/raw
           install -m 0644 assets/sonalit_ops.wav android/app/src/main/res/raw/sonalit_ops.wav
           install -m 0644 assets/sonalit_support.wav android/app/src/main/res/raw/sonalit_support.wav
+          mkdir -p android/app/src/main/res/drawable
+          install -m 0644 assets/ic_stat_sonalit.png android/app/src/main/res/drawable/ic_stat_sonalit.png
+          test -s android/app/src/main/res/drawable/ic_stat_sonalit.png
           test -s android/app/src/main/res/raw/sonalit_ops.wav
           test -s android/app/src/main/res/raw/sonalit_support.wav
           python3 - <<'PY'
