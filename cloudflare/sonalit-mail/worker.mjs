@@ -1312,6 +1312,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   --paper:#fbfaf7;--paper-deep:#f1f0eb;--paper-line:#e2e0d9;
   --ink:#1d2a31;--ink-muted:#68777c;
  }
+ .app{height:100dvh;min-height:0}
  .command-bar{
   height:72px;flex-basis:72px;grid-template-columns:minmax(220px,270px) minmax(130px,1fr) auto;
   gap:20px;padding:0 22px;background:linear-gradient(180deg,#101a23,#0e171f);
@@ -1359,6 +1360,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
  .rail-channel .channel-name{grid-column:2;grid-row:1;align-self:end;font-size:13px;font-weight:800;letter-spacing:0}
  .rail-channel small{display:block;grid-column:2;grid-row:2;align-self:start;margin-top:3px;overflow:hidden;
   max-width:100%;color:#9aabb4;font:10px Manrope,sans-serif;text-overflow:ellipsis;white-space:nowrap}
+ .rail-channel .channel-count:empty{display:none}
  .rail-channel .channel-count{grid-column:3;grid-row:1/3;align-self:center;min-width:20px;padding:4px 6px;border-radius:7px;
   background:#293b46;color:#f3c39b;text-align:center;font:800 10px Manrope,sans-serif}
  .rail-channel.active{border-color:rgba(242,163,106,.34);background:linear-gradient(110deg,rgba(242,163,106,.14),rgba(242,163,106,.035))}
