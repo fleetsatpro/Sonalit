@@ -83,8 +83,7 @@ const APPS = [
     minimumSdkFallback: 29,
     minimumAndroidFallback: "Android 10+",
     order: 4
-  }
-,
+  },
   {
     id: "mail",
     filterKey: "communications",
