@@ -1,0 +1,97 @@
+/* Public website: page sections, product screenshots and content blocks. */
+.s-section { padding: 96px 0; }
+.s-mist { background: var(--mist); }
+.s-section-head { max-width: 40em; }
+.s-section-head p { margin-top: 14px; color: var(--slate); }
+
+/* Page openings */
+.s-hero { padding: 72px 0 96px; }
+.s-hero h1 { max-width: 16em; }
+.s-hero .s-lead { margin-top: 20px; }
+.s-hero .s-shot { margin-top: 56px; }
+
+/* Product screenshots. The images are captures of the real app with demonstration data. */
+.s-shot-frame { position: relative; }
+.s-shot-frame img { width: 100%; height: auto; border: 1px solid rgb(11 16 24 / 0.16); border-radius: 10px; background: var(--night); }
+.s-shot-lift .s-shot-frame img { box-shadow: 0 32px 64px -36px rgb(8 12 20 / 0.5); }
+.s-shot figcaption { margin-top: 12px; color: var(--slate); font-size: 0.875rem; line-height: 1.5; }
+
+.s-pin { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--gold); color: var(--ink); font-size: 0.875rem; font-weight: 700; line-height: 1; }
+.s-shot-frame .s-pin { position: absolute; border: 2px solid #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); width: 32px; height: 32px; transform: translate(-40%, -50%); }
+.s-legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 24px; }
+.s-legend li { display: flex; align-items: flex-start; gap: 12px; font-size: 0.9375rem; line-height: 1.45; }
+
+/* Product list on the homepage and feature rows on product pages */
+.s-rows { margin-top: 48px; }
+.s-row { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 56px; align-items: start; padding: 56px 0; border-top: 1px solid var(--rule); }
+.s-rows .s-row:last-child { padding-bottom: 0; }
+.s-row-text > p { margin-top: 12px; color: var(--slate); }
+.s-row-text .s-link { margin-top: 18px; }
+.s-facts { margin-top: 20px; }
+.s-facts li { position: relative; padding: 11px 0 11px 22px; border-top: 1px solid var(--rule); font-size: 0.9375rem; line-height: 1.45; }
+.s-facts li::before { content: ''; position: absolute; left: 1px; top: calc(11px + 0.45em); width: 8px; height: 8px; border-radius: 2px; background: var(--gold); }
+
+/* How records connect: real sequences, so they are drawn as sequences */
+.s-flows { display: grid; gap: 48px; margin-top: 48px; }
+.s-flow h3 { margin-bottom: 18px; }
+.s-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 36px; }
+.s-steps li { position: relative; padding-top: 16px; border-top: 3px solid var(--ink); }
+.s-steps li:not(:last-child)::after { content: ''; position: absolute; top: -7px; right: -22px; width: 9px; height: 9px; border-top: 2px solid var(--ink); border-right: 2px solid var(--ink); transform: rotate(45deg); }
+.s-steps strong { display: block; }
+.s-steps span { display: block; margin-top: 4px; color: var(--slate); font-size: 0.9375rem; line-height: 1.45; }
+
+/* Short parallel blocks */
+.s-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 40px; }
+.s-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.s-cols > div { padding-top: 20px; border-top: 1px solid var(--rule); }
+.s-cols p { margin-top: 8px; color: var(--slate); }
+.s-note { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--rule); color: var(--slate); }
+.s-cols .s-link { margin-top: 8px; }
+
+/* The eight dimensions, grouped in pairs */
+.s-dims { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 28px; margin-top: 40px; }
+/* Subgrid keeps the pair names and both dimensions level across columns */
+.s-dim-group { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; margin-bottom: 28px; border-bottom: 3px solid var(--ink); }
+.s-dim-group > p { padding-bottom: 8px; color: var(--slate); font-size: 0.9375rem; line-height: 1.45; }
+.s-dim-group ul { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.s-dim-group li { padding: 16px 0; border-top: 1px solid var(--rule); }
+.s-dim-group li span { display: block; margin-top: 4px; color: var(--slate); font-size: 0.9375rem; line-height: 1.45; }
+
+/* Reference tables */
+.s-table { width: 100%; margin-top: 32px; border-collapse: collapse; text-align: left; }
+.s-table th, .s-table td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); vertical-align: top; text-align: left; }
+.s-table thead th { border-bottom: 2px solid var(--ink); font-size: 0.9375rem; font-weight: 600; }
+.s-table tbody th { width: 11em; font-weight: 600; }
+.s-table td { color: var(--slate); }
+
+/* Contact */
+.s-reach { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 48px; }
+.s-reach > div { padding-top: 24px; border-top: 3px solid var(--ink); }
+.s-reach p { margin-top: 8px; color: var(--slate); }
+.site .s-reach .s-mail { display: inline-flex; align-items: center; min-height: 48px; margin-top: 12px; font-size: clamp(1.25rem, 1rem + 1.2vw, 1.625rem); font-weight: 600; overflow-wrap: anywhere; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.site .s-reach .s-mail:hover { text-decoration-color: var(--gold); text-decoration-thickness: 3px; }
+
+@media (max-width: 900px) {
+  .s-row { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 48px 0; }
+  .s-legend { grid-template-columns: 1fr 1fr; }
+  .s-cols, .s-reach { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .s-dims { grid-template-columns: 1fr 1fr; }
+  .s-steps { grid-auto-flow: row; gap: 0; }
+  .s-steps li { padding: 4px 0 18px 18px; border-top: 0; border-left: 3px solid var(--ink); }
+  .s-steps li:last-child { padding-bottom: 4px; }
+  .s-steps li:not(:last-child)::after { content: none; }
+}
+@media (max-width: 700px) {
+  .s-section { padding: 64px 0; }
+  .s-hero { padding: 40px 0 64px; }
+  .s-hero .s-shot { margin-top: 40px; }
+  /* Phone captures are never cut by CSS; each file already ends on a clean row. */
+  .s-shot { max-width: 440px; margin-inline: auto; }
+  .s-shot-frame .s-pin, .s-legend { display: none; }
+  .s-dims { grid-template-columns: minmax(0, 1fr); }
+  .s-dim-group { margin-bottom: 20px; }
+  .s-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .s-table tr { display: block; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .s-table tbody th, .s-table td { display: block; width: auto; padding: 0; border: 0; }
+  .s-table td { margin-top: 4px; }
+}

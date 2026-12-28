@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 
 const PUBLIC_ROUTES = [
-  { path: '/', heading: /one operational picture/i },
-  { path: '/fleet-management', heading: /manage fleet movement/i },
-  { path: '/convoy-management', heading: /coordinate the convoy/i },
-  { path: '/container-delivery', heading: /follow container movement/i },
-  { path: '/security-operations', heading: /turn operational alerts/i },
-  { path: '/technology', heading: /shared model for movement/i },
-  { path: '/about', heading: /technology for operations/i },
-  { path: '/contact', heading: /start with the operation/i },
+  { path: '/', heading: /one platform for fleets, convoys, containers and security/i },
+  { path: '/fleet-management', heading: /where your vehicles are/i },
+  { path: '/convoy-management', heading: /plan each convoy/i },
+  { path: '/container-delivery', heading: /containers from booking to delivery/i },
+  { path: '/security-operations', heading: /alerts into a coordinated response/i },
+  { path: '/technology', heading: /handles operational data/i },
+  { path: '/about', heading: /move cargo and keep it safe/i },
+  { path: '/contact', heading: /tell us about your operation/i },
 ];
 
 test.describe('Public Sonalit website', () => {
@@ -23,9 +23,10 @@ test.describe('Public Sonalit website', () => {
 
   test('keeps operations, support and platform access distinct', async ({ page }) => {
     await page.goto('/contact');
-    await expect(page.locator('a[href="mailto:ops@sonalit.io"]')).toBeVisible();
-    await expect(page.locator('a[href="mailto:support@sonalit.com"]')).toBeVisible();
-    await expect(page.locator('a[href="/login"]')).toBeVisible();
+    const main = page.locator('main');
+    await expect(main.locator('a[href="mailto:ops@sonalit.com"]')).toBeVisible();
+    await expect(main.locator('a[href="mailto:support@sonalit.com"]')).toBeVisible();
+    await expect(main.locator('a[href="/login"]')).toBeVisible();
   });
 
   test('mobile navigation exposes product and company routes', async ({ page }) => {

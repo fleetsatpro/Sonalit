@@ -62,7 +62,7 @@ export default defineConfig({
         navigateFallback: '/app-shell.html',
         navigateFallbackDenylist: [
           /^\/$/,
-          /^\/(about|contact|fleet-management|convoy-management|container-delivery|security-operations)\/?$/,
+          /^\/(about|contact|fleet-management|convoy-management|container-delivery|security-operations|technology)\/?$/,
           /^\/(robots\.txt|sitemap\.xml)$/,
         ],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],

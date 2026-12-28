@@ -39,6 +39,10 @@
       "destination": "/security-operations/index.html"
     },
     {
+      "source": "/technology",
+      "destination": "/technology/index.html"
+    },
+    {
       "source": "/about",
       "destination": "/about/index.html"
     },
@@ -80,6 +84,15 @@
       ]
     },
     {
+      "source": "/site/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/(robots.txt|sitemap.xml)",
       "headers": [
         {
@@ -89,7 +102,7 @@
       ]
     },
     {
-      "source": "/((?!assets/|convoy-assets/|og/|robots.txt|sitemap.xml).*)",
+      "source": "/((?!assets/|convoy-assets/|og/|site/|robots.txt|sitemap.xml).*)",
       "headers": [
         {
           "key": "Cache-Control",

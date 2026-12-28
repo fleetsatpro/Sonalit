@@ -9,7 +9,8 @@
  *
  *   • GET /fleet-management returns the real page, not an empty <div id="root">
  *   • the canonical/OG/Twitter/JSON-LD tags are in the response bytes
- *   • the SPA still hydrates on top and takes over navigation
+ *   • the page needs no application JavaScript: styles are inlined and the only
+ *     script is /site.js, so it paints without downloading the console
  *
  * It is deliberately NOT SSR: nothing runs per request, there is no server, and
  * the authenticated application is untouched. Run via `pnpm prerender` (which
@@ -22,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 // in scope even though the application itself uses the automatic runtime.
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { transformWithEsbuild } from 'vite';
 
 import { buildHead } from '../src/lib/seo/head.js';
 import { PUBLIC_PAGES, type PageSeo } from '../src/lib/seo/pages.js';
@@ -38,6 +40,8 @@ import Technology from '../src/pages/public/Technology.js';
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(WEB_ROOT, 'dist');
+const SITE_STYLES = ['base.css', 'chrome.css', 'pages.css'];
+const PRELOAD_FONTS = ['archivo-400.woff2', 'archivo-500.woff2', 'archivo-600.woff2', 'archivo-700.woff2'];
 
 const COMPONENTS: Record<string, () => React.ReactElement> = {
   '/': Home,
@@ -115,24 +119,39 @@ function outputPath(routePath: string): string {
   return routePath === '/' ? join(DIST, 'index.html') : join(DIST, routePath.slice(1), 'index.html');
 }
 
-function renderPage(page: PageSeo, template: string): void {
+/** The public stylesheet, minified, plus the few things every page preloads. */
+async function publicAssets(): Promise<string> {
+  const source = SITE_STYLES.map((file) => readFileSync(join(WEB_ROOT, 'src/styles/site', file), 'utf8')).join('\n');
+  const { code } = await transformWithEsbuild(source, 'site.css', { loader: 'css', minify: true });
+  return [
+    ...PRELOAD_FONTS.map((font) => `<link rel="preload" href="/site/fonts/${font}" as="font" type="font/woff2" crossorigin />`),
+    `<style>${code.trim()}</style>`,
+    '<script src="/site.js" defer></script>',
+  ]
+    .map((line) => `  ${line}`)
+    .join('\n');
+}
+
+function renderPage(page: PageSeo, template: string, assets: string): void {
   const Component = COMPONENTS[page.path];
   if (!Component) fail(`No component registered for public route "${page.path}"`);
 
   const markup = renderToStaticMarkup(<Component />);
   const html = template
-    // vite-plugin-cesium injects a 5.8 MB blocking <script> and its stylesheet
-    // into every HTML entry. The public pages never touch Cesium (the globe
-    // lives behind authentication, on lazily loaded routes) and every link on
-    // them is a real navigation, so a visitor who clicks through to /login
-    // loads app-shell.html and gets Cesium there. Stripping it here is the
-    // difference between a marketing page that loads and one that does not.
+    // A public page is complete as static HTML and every link on it is a real
+    // navigation, so none of the application is loaded here: not Cesium (5.8 MB,
+    // blocking), not the app bundle or its stylesheet, and not the service
+    // worker, which would download the whole console in the background.
+    // /login and every other app route are served app-shell.html, which keeps
+    // all of it.
     .replace(/\s*<link rel="stylesheet" href="\/cesium\/[^"]*">/g, '')
     .replace(/\s*<script src="\/cesium\/[^"]*"><\/script>/g, '')
-    // The public pages self-host Inter and Space Grotesk through the bundled
-    // stylesheet (styles/marketing.css), so the app shell's Google Fonts
-    // <link> is a render-blocking request to a third party that these pages
-    // never use. The application keeps it — only the public HTML drops it.
+    .replace(/\s*<script type="module"[^>]*><\/script>/g, '')
+    .replace(/\s*<link rel="modulepreload"[^>]*>/g, '')
+    .replace(/\s*<link rel="stylesheet"[^>]*href="\/assets\/[^"]*"[^>]*>/g, '')
+    .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/g, '')
+    // The public pages self-host their typeface, so the app shell's Google
+    // Fonts <link> would be an unused render-blocking third-party request.
     .replace(/\s*<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>/g, '')
     .replace(/\s*<link href="https:\/\/fonts\.googleapis\.com[^"]*" rel="stylesheet"\s*\/?>/g, '')
     // The shell's own <title> (and any default description/robots meta) is
@@ -140,8 +159,13 @@ function renderPage(page: PageSeo, template: string): void {
     // ships two titles and Google picks one at random.
     .replace(/\s*<meta name="description"[^>]*>/g, '')
     .replace(/\s*<meta name="robots"[^>]*>/g, '')
-    .replace(/\s*<title>[\s\S]*?<\/title>/, `\n${headHtml(page)}`)
-    .replace('<div id="root"></div>', `<div id="root">${markup}</div>`);
+    .replace(/\s*<title>[\s\S]*?<\/title>/, () => `\n${headHtml(page)}`)
+    .replace('</head>', () => `\n${assets}\n</head>`)
+    .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
+
+  if (/<script type="module"|registerSW|\/assets\/[^"]*\.css/.test(html)) {
+    fail(`Application assets are still referenced by the public page "${page.path}"`);
+  }
 
   const target = outputPath(page.path);
   mkdirSync(dirname(target), { recursive: true });
@@ -171,7 +195,7 @@ function writeSitemap(): void {
   console.log(`[prerender] sitemap.xml -> ${PUBLIC_PAGES.length} public URLs`);
 }
 
-function main(): void {
+async function main(): Promise<void> {
   assertShellsInSync();
 
   // The template is app-shell.html, never dist/index.html: index.html is this
@@ -193,8 +217,9 @@ function main(): void {
     return fail('dist/app-shell.html has no empty <div id="root"></div> to render into.');
   }
 
-  for (const page of PUBLIC_PAGES) renderPage(page, template);
+  const assets = await publicAssets();
+  for (const page of PUBLIC_PAGES) renderPage(page, template, assets);
   writeSitemap();
 }
 
-main();
+main().catch((error) => fail(String(error)));
