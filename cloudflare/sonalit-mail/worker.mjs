@@ -1024,9 +1024,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   .reader-head{padding-left:24px;padding-right:24px}
   .message-scroll{padding-left:22px;padding-right:22px}
 }
+@media(max-width:1040px){.command-context{display:none}}
 @media(max-width:840px){
   .command-context{display:none}
   .command-bar{grid-template-columns:minmax(180px,1fr) auto}
+  .command-actions{gap:6px}
+  .search-console{width:clamp(132px,18vw,178px);height:44px}
+  .palette-trigger{display:none}
+  .compose-primary{width:44px;min-width:44px;height:44px;padding:0;justify-content:center}
+  .compose-primary .compose-label{display:none}
   .console-grid{grid-template-columns:62px minmax(290px,42vw) minmax(0,1fr)}
   .workspace-heading{padding:20px 17px 16px}
   .mailbox-selector{padding:9px;gap:6px}
