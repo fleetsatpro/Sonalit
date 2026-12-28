@@ -36,6 +36,7 @@ jobs:
           python3 apps/sonalit-mail-app/scripts/generate-assets.py
           test -s apps/sonalit-mail-app/assets/icon.png
           test -s apps/sonalit-mail-app/assets/splash.png
+          test -s apps/sonalit-mail-app/www/sonalit-emblem.webp
 
       - name: Install Capacitor dependencies
         working-directory: apps/sonalit-mail-app
