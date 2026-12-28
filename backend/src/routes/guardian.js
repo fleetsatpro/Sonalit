@@ -3308,7 +3308,7 @@ router.get('/apk/info', async (req, res) => {
 router.get('/apk/download-app/:appId/:releaseId', async (req, res) => {
   const appId = String(req.params.appId || '');
   const releaseId = String(req.params.releaseId || '');
-  const allowedApps = new Set(['sonalit', 'field', 'handover', 'guardian']);
+  const allowedApps = new Set(['sonalit', 'field', 'handover', 'guardian', 'mail']);
   if (!allowedApps.has(appId) || !/^[A-Za-z0-9._-]{1,128}$/.test(releaseId)) {
     return res.status(400).json({ error: 'Invalid Sonalit app release' });
   }
