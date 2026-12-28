@@ -52,6 +52,20 @@ jobs:
           mkdir -p android/app/src/main/res/raw
           install -m 0644 assets/sonalit_ops.wav android/app/src/main/res/raw/sonalit_ops.wav
           install -m 0644 assets/sonalit_support.wav android/app/src/main/res/raw/sonalit_support.wav
+          test -s android/app/src/main/res/raw/sonalit_ops.wav
+          test -s android/app/src/main/res/raw/sonalit_support.wav
+          python3 - <<'PY'
+          import wave
+          from pathlib import Path
+          for name in ("sonalit_ops.wav", "sonalit_support.wav"):
+              path = Path("android/app/src/main/res/raw") / name
+              with wave.open(str(path), "rb") as source:
+                  assert source.getnchannels() == 1
+                  assert source.getsampwidth() == 2
+                  assert source.getframerate() == 44100
+                  assert source.getnframes() > 4000
+          print("Distinct Sonalit notification audio assets validated.")
+          PY
           file android/app/src/main/res/raw/sonalit_ops.wav android/app/src/main/res/raw/sonalit_support.wav
 
       - name: Generate Android launcher and splash resources
