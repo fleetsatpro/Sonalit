@@ -69,7 +69,7 @@
 }
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
 
-.split{display:grid;grid-template-columns:1fr 330px 452px;height:100vh;position:relative;}
+.split{display:grid;grid-template-columns:1fr 452px;height:100vh;position:relative;}
 
 /* thin gold seam + corner ticks give the whole thing the feel of a mounted video wall */
 .wall-frame{position:fixed;inset:0;pointer-events:none;z-index:40;}
@@ -193,51 +193,6 @@
 .mode b{color:var(--text);font-weight:600;}
 @keyframes fade{from{opacity:0;transform:translateY(9px);}to{opacity:1;transform:translateY(0);}}
 
-.feed{
-  display:flex;align-items:center;gap:11px;margin-top:22px;pointer-events:auto;
-  font-family:var(--mono);font-size:11px;color:var(--text-dim);min-height:16px;
-  opacity:0;animation:fade .6s .7s forwards;
-}
-.feed .fd{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
-.feed .fd.ok{background:var(--success);} .feed .fd.warn{background:var(--warn);} .feed .fd.high{background:var(--danger);}
-.feed .ft{transition:opacity .25s;}
-.feed .ftime{color:var(--text-faint);margin-left:auto;padding-right:56px;}
-
-/* ambient telemetry ticker along the theater floor */
-.telemetry{
-  position:relative;z-index:2;margin-top:auto;
-  display:flex;align-items:center;gap:0;height:30px;overflow:hidden;
-  border-top:1px solid var(--border);border-bottom:1px solid var(--border);
-  background:rgba(5,7,13,.55);
-}
-.telemetry .tlabel{
-  flex-shrink:0;padding:0 14px;height:100%;display:flex;align-items:center;gap:7px;
-  font-family:var(--mono);font-size:9px;letter-spacing:1.8px;color:var(--gold);
-  border-right:1px solid var(--border);background:rgba(34,232,255,.05);
-}
-.telemetry .tlabel .d{width:5px;height:5px;border-radius:50%;background:var(--gold);animation:blink 1.6s infinite;}
-.tstream{flex:1;overflow:hidden;position:relative;height:100%;}
-.tstream .trow{position:absolute;white-space:nowrap;display:flex;align-items:center;height:100%;animation:ticker 42s linear infinite;font-family:var(--mono);font-size:9.5px;color:var(--text-faint);letter-spacing:.4px;}
-.tstream .trow span{padding:0 22px;display:inline-flex;gap:8px;align-items:center;}
-.tstream .trow span b{color:var(--text-dim);font-weight:500;}
-.tstream .trow em{color:var(--gold);font-style:normal;}
-@keyframes ticker{from{transform:translateX(0);}to{transform:translateX(-50%);}}
-
-.stats{
-  position:relative;z-index:2;
-  display:grid;grid-template-columns:repeat(4,1fr);
-  background:linear-gradient(180deg,transparent,rgba(5,7,13,.86) 42%);
-}
-.stat{padding:18px 22px 22px;border-right:1px solid var(--border);}
-.stat:last-child{border-right:none;}
-.stat-l{font-family:var(--mono);font-size:9px;letter-spacing:1.8px;color:var(--text-faint);margin-bottom:9px;}
-.stat-v{font-family:var(--disp);font-weight:800;font-size:36px;line-height:1;display:flex;align-items:baseline;gap:5px;}
-.stat-v small{font-family:var(--mono);font-size:11px;color:var(--text-dim);font-weight:500;}
-.stat-v.gold{color:var(--gold);}
-.stat-s{font-family:var(--mono);font-size:9px;color:var(--text-faint);margin-top:8px;display:flex;align-items:center;gap:6px;}
-.stat-s .d{width:5px;height:5px;border-radius:50%;background:var(--success);flex-shrink:0;animation:blink 2s infinite;}
-.stat-modes{display:flex;gap:4px;}
-.stat-modes i{width:8px;height:8px;border-radius:50%;display:inline-block;}
 @keyframes blink{0%,100%{opacity:1;}50%{opacity:.28;}}
 
 /* ================= THE CHAIN : hash-chained ledger (signature) ================= */
@@ -317,6 +272,7 @@
 /* centre the access stack in the panel; auto-margins collapse to 0 when the
    content is taller than the panel, so nothing clips on short viewports */
 .console-head{margin-top:auto;}
+.console > :last-child{margin-bottom:auto;}
 .console::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--gold),transparent 68%);}
 .console-eyebrow{font-family:var(--mono);font-size:9px;letter-spacing:2.6px;color:var(--text-faint);margin-bottom:11px;display:flex;align-items:center;gap:8px;}
 .console-eyebrow .box{width:9px;height:9px;border:1px solid var(--gold);transform:rotate(45deg);}
@@ -412,11 +368,6 @@
 .sso-btn:disabled{opacity:.6;cursor:not-allowed;}
 .sso-btn svg{width:16px;height:16px;flex-shrink:0;}
 
-.console-foot{margin-top:38px;margin-bottom:auto;padding-top:26px;border-top:1px solid var(--border);}
-.trust-row{display:flex;align-items:center;gap:13px;margin-bottom:15px;flex-wrap:wrap;}
-.trust-item{display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;letter-spacing:.5px;color:var(--text-faint);}
-.trust-item svg{width:11px;height:11px;color:var(--success);flex-shrink:0;}
-.trust-sep{width:1px;height:10px;background:var(--border);}
 .footer-link{font-size:12px;color:var(--text-faint);}
 .footer-link button{color:var(--gold);cursor:pointer;font-weight:500;background:none;border:none;padding:0;font-family:inherit;font-size:inherit;}
 .footer-link button:hover{text-decoration:underline;}
@@ -456,9 +407,9 @@
 .toast.err svg{color:var(--danger);}
 
 @media (prefers-reduced-motion:reduce){
-  .packet,.radar-sweep,.chain-title .ld,.stat-s .d,.telemetry .tlabel .d,.tstream .trow,.cta::after{animation:none !important;}
+  .packet,.radar-sweep,.chain-title .ld,.cta::after{animation:none !important;}
   .headline .ln span{animation:none !important;transform:none !important;}
-  .modes,.feed{animation:none !important;opacity:1 !important;}
+  .modes{animation:none !important;opacity:1 !important;}
 }
 
 /* ================= RESPONSIVE ================= */
@@ -479,19 +430,11 @@
   .brand{margin-bottom:18px;}
   .headline{font-size:clamp(30px,8vw,42px);}
   .modes{flex-wrap:wrap;gap:14px;margin-top:16px;}
-  .feed{margin-top:16px;}
-  .feed .ftime{display:none;}
-  .telemetry{display:none;}
-  .stats{grid-template-columns:repeat(2,1fr);}
-  .stat{padding:13px 16px 15px;}
-  .stat:nth-child(2){border-right:none;}
-  .stat:nth-child(1),.stat:nth-child(2){border-bottom:1px solid var(--border);}
-  .stat-v{font-size:24px;}
   .city-label{display:none;}
   /* form stack no longer vertically centred on mobile — it flows right under
      the theater so the fields are reachable without a long scroll */
   .console-head{margin-top:0;}
-  .console-foot{margin-bottom:0;}
+  .console > :last-child{margin-bottom:0;}
   .console{padding:26px 22px 24px;}
   .wall-frame{display:none;}
 }
