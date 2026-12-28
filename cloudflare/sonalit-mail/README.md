@@ -103,6 +103,7 @@ animations have a reduced-motion override and avoid continuous layout-heavy tran
 - Inbox, Sent, Archive, Spam and Trash folders.
 - Unread filtering and provider-side full-content search across message bodies, subject, sender, recipient and attachment names.
 - Cursor-based pagination to continue through older conversations without silently truncating the mailbox.
+- Native Resend labels per mailbox: create colour-coded labels, apply or remove multiple labels on a conversation, and filter the inbox by label.
 - Read full thread messages.
 - Reply to a selected message in-thread, with an explicit reply-all option.
 - Forward a message from the shared inbox; Resend automatically carries through eligible original attachments.
@@ -124,6 +125,6 @@ The Worker verifies the Cloudflare Access JWT signature, audience, issuer, expir
 - This is a staging application, not a conventional IMAP/POP mailbox.
 - The Android package opens the staging Worker hostname; access still requires an approved Cloudflare Access identity. The APK release is not considered published until the CI workflow creates its tagged release asset.
 - Resend's free plan has shared monthly and daily email quotas and retention limits; verify the account plan before depending on it for business-critical correspondence.
-- Received-attachment downloads are served through the authenticated Worker after thread/message membership verification. Compose and draft uploads support up to 10 files / 18 MiB combined; existing saved-draft attachments are protected from accidental replacement. Advanced labels and true background push remain follow-up work.
+- Received-attachment downloads are served through the authenticated Worker after thread/message membership verification. Compose and draft uploads support up to 10 files / 18 MiB combined; existing saved-draft attachments are protected from accidental replacement. Snooze/reminders and true background push remain follow-up work.
 - The root domain MX records and existing Cloudflare Email Routing destinations remain as-is.
 - Do not attach `mail.sonalit.com` or merge to main until end-to-end QA and a separate promotion approval.
