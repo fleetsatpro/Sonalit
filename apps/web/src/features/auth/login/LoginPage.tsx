@@ -28,7 +28,6 @@ import { useAuthStore, getAccessToken } from '../../../stores/auth';
 
 import './login.css';
 import Theater from './Theater';
-import CustodyChainLedger from './CustodyChainLedger';
 import AuthConsole from './AuthConsole';
 import Toast, { useLoginToast } from './Toast';
 
@@ -99,7 +98,6 @@ export default function LoginPage(): React.ReactElement | null {
 
       <div className="split">
         <Theater />
-        <CustodyChainLedger />
         <AuthConsole
           toast={fire}
           onLoginSuccess={onLoginSuccess}

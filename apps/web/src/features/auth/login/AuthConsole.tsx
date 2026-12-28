@@ -396,35 +396,6 @@ export default function AuthConsole({
           </button>
         </div>
       )}
-
-
-
-      <div className="console-foot">
-        <div className="trust-row">
-          <div className="trust-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3Z" strokeLinejoin="round" />
-            </svg>
-            <span>SOC 2</span>
-          </div>
-          <div className="trust-sep" />
-          <div className="trust-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <rect x="5" y="10" width="14" height="10" rx="2" />
-              <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-            </svg>
-            <span>AES-256</span>
-          </div>
-          <div className="trust-sep" />
-          <div className="trust-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M3 12h4l2-7 4 14 2-7h6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>99.99% UPTIME</span>
-          </div>
-        </div>
-
-      </div>
     </section>
   );
 }

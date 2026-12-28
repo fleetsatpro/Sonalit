@@ -12,9 +12,9 @@ comparison.
 ```
 login/
   LoginPage.tsx            — route entry, layout, auth guard, redirect
-  Theater.tsx              — left column (globe + HUD + telemetry + stats)
+  Theater.tsx              — left column (globe + headline; no statistics or feeds)
   OperationsGlobe.tsx      — canvas ref + rAF lifecycle around engine.ts
-  CustodyChainLedger.tsx   — middle column (simulated hash-chain preview)
+  CustodyChainLedger.tsx   — not mounted (simulated preview with unverified figures)
   AuthConsole.tsx          — right column (password and passkey; unavailable actions withheld)
   ForgotPasswordModal.tsx  — dormant legacy source; not mounted (backend route absent)
   RequestAccessModal.tsx   — dormant legacy source; not mounted (backend route absent)
@@ -43,21 +43,15 @@ login/
 | Arc traversal (ms)      | `engine.ts` `routeGeo` builder     | `air:5000 · road:13000 · sea:38000` |
 | City ping lifetime      | `engine.ts` `drawCities()`         | `1400ms`             |
 | Chain block cadence     | `CustodyChainLedger.tsx`           | 3s                   |
-| Capability feed rotate  | `Theater.tsx`                      | 4.2s                 |
 | Lockout duration        | `AuthConsole.tsx#startLockout()`   | `Retry-After` or 30s |
 | Max attempts before lock| `AuthConsole.tsx#MAX_ATTEMPTS`     | `5`                  |
 
-## Simulated preview — security posture
+## Pre-sign-in content — security and honesty posture
 
 **Nothing on this page may call a tenant-scoped endpoint or render real
-organisation data before authentication.** The middle Custody Chain ledger,
-the LIVE FLEET FEED ticker, and the capability feed are all client-side and
-fictional — hashes come from a deterministic `hash2(i,k)` PRNG, detail spans
-are `██████`-redacted, and the "SIMULATED PREVIEW — LIVE DATA AFTER SIGN-IN"
-badge is rendered in-band.
-
-Consistent with the platform's RLS / tenant-isolation posture. Do not
-"upgrade" this to real data.
+organisation data before authentication.** It also carries no statistics,
+certifications, uptime figures or "live" feeds: add one only when it can be
+shown to be true. The simulated custody ledger is no longer mounted.
 
 ## Config
 
@@ -101,7 +95,7 @@ succeeds (refresh cookie valid) or 401 → clearAuth → back to `/login`.
   closes, focus restores to the trigger on close, backdrop-click closes.
 - `aria-live` on the attempts note and toast; `role="alert"` on field errors.
 - `prefers-reduced-motion` disables globe rotation (one static frame),
-  headline rise-in, ticker, capability rotator, and count-up stats.
+  and the headline rise-in.
 - Under CSP: no eval, no external scripts, no external images. All SVGs
   are inline. Fonts come from `fonts.gstatic.com` which is already on the
   `font-src` allowlist in `apps/web/index.html`.
