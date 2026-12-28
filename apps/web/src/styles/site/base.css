@@ -1,0 +1,74 @@
+/*
+ * Public website: tokens, reset, type and buttons.
+ * Everything is scoped under .site so none of it reaches the operator app.
+ * The prerenderer inlines this file, chrome.css and pages.css into each page.
+ */
+@font-face { font-family: 'Sonalit Archivo'; font-style: normal; font-weight: 400; font-display: optional; src: url('/site/fonts/archivo-400.woff2') format('woff2'); }
+@font-face { font-family: 'Sonalit Archivo'; font-style: normal; font-weight: 500; font-display: optional; src: url('/site/fonts/archivo-500.woff2') format('woff2'); }
+@font-face { font-family: 'Sonalit Archivo'; font-style: normal; font-weight: 600; font-display: optional; src: url('/site/fonts/archivo-600.woff2') format('woff2'); }
+@font-face { font-family: 'Sonalit Archivo'; font-style: normal; font-weight: 700; font-display: optional; src: url('/site/fonts/archivo-700.woff2') format('woff2'); }
+
+body { margin: 0; }
+
+.site {
+  --night: #080c14;
+  --night-rule: rgb(255 255 255 / 0.14);
+  --on-night-soft: #b8c2d0;
+  --ink: #0b1018;
+  --slate: #475467;
+  --paper: #ffffff;
+  --mist: #f2f4f7;
+  --rule: #d8dee6;
+  --gold: #f0b429;
+  --gold-bright: #ffc550;
+  --gold-deep: #8a5a00;
+
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: light;
+  font-family: 'Sonalit Archivo', Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+
+.site *, .site *::before, .site *::after { box-sizing: border-box; }
+.site :where(h1, h2, h3, p, ul, ol, dl, dd, figure) { margin: 0; padding: 0; }
+.site :where(ul, ol) { list-style: none; }
+.site :where(img, picture, svg) { display: block; max-width: 100%; }
+.site :where(a) { color: inherit; text-decoration: none; }
+.site :where(strong) { font-weight: 600; }
+
+.site :where(h1, h2, h3) { font-weight: 700; text-wrap: balance; }
+.site :where(h1) { font-size: clamp(2.25rem, 1.35rem + 3.8vw, 3.5rem); line-height: 1.05; letter-spacing: -0.025em; }
+.site :where(h2) { font-size: clamp(1.75rem, 1.35rem + 1.7vw, 2.25rem); line-height: 1.15; letter-spacing: -0.018em; }
+.site :where(h3) { font-size: 1.3125rem; line-height: 1.3; letter-spacing: -0.008em; }
+.site :where(p) { text-wrap: pretty; }
+
+.site :focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 3px; }
+.site :where(.s-header, .s-cta, .s-footer) :focus-visible { outline-color: var(--gold); }
+
+.s-wrap { width: min(100% - 48px, 1200px); margin-inline: auto; }
+.s-lead { max-width: 36em; color: var(--slate); font-size: clamp(1.125rem, 1.06rem + 0.3vw, 1.25rem); line-height: 1.55; }
+
+.s-skip { position: absolute; left: 16px; top: -100px; z-index: 40; padding: 12px 18px; border-radius: 6px; background: var(--gold); color: var(--ink); font-weight: 600; }
+.s-skip:focus { top: 12px; }
+
+.s-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid transparent; border-radius: 6px; font-size: 1rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.site .s-btn-gold { background: var(--gold); color: var(--ink); }
+.site .s-btn-gold:hover { background: var(--gold-bright); }
+.site .s-btn-night { border-color: rgb(255 255 255 / 0.36); color: #fff; }
+.site .s-btn-night:hover { border-color: #fff; }
+
+.s-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.site .s-link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.site .s-link:hover { text-decoration-thickness: 3px; text-decoration-color: var(--gold); }
+
+.s-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: 32px; }
+
+@media (max-width: 600px) {
+  .s-wrap { width: calc(100% - 40px); }
+}

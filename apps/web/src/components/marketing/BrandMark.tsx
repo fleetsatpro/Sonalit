@@ -1,18 +1,15 @@
 /**
- * The Sonalit wordmark and emblem.
+ * The Sonalit emblem and name.
  *
- * Uses the real brand emblem (the same asset as the favicon, the PWA icon and
- * the OG card) inside the design's pulsing cyan ring, rather than a generic
- * placeholder glyph — the public site and the installed app should be
- * recognisably the same product.
+ * The emblem is the approved app icon with its square backdrop removed
+ * (public/site/sonalit-mark.webp), so it sits directly on the header and footer
+ * without a box around it.
  */
-export default function BrandMark({ size = 30 }: { size?: number }): React.ReactElement {
+export default function BrandMark(): React.ReactElement {
   return (
     <>
-      <span className="logo-mark" style={{ width: size, height: size }}>
-        <img src="/icon-192.png" alt="" width={size} height={size} />
-      </span>
-      Sonalit
+      <img src="/site/sonalit-mark.webp" alt="" width={36} height={36} />
+      <span>Sonalit</span>
     </>
   );
 }
