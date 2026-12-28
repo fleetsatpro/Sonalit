@@ -11,6 +11,20 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 - No MX, SPF, DKIM, DMARC, Email Routing, or application sender DNS changes.
 - No messages are copied to D1/R2; the UI fetches thread data live from Resend.
 
+## Android companion
+
+The separate Capacitor shell lives in `apps/sonalit-mail-app` with package ID
+`io.sonalit.mail`. It opens the same Access-protected Worker origin in a native
+Android WebView. The shell contains no Resend credential; mailbox authorization
+remains enforced by Cloudflare Access and by the Worker.
+
+The CI workflow `.github/workflows/build-sonalit-mail-apk.yml` builds the APK,
+validates its package ID and extracts version, minimum SDK and SHA-256 metadata.
+A release tagged `sonalit-mail-vN` is then discovered by the app-specific
+catalogue on the Sonalit download hub. The hub must remain on its guarded
+production release path; do not deploy this feature branch directly to the
+Worker serving `get.sonalit.com`.
+
 ## License
 
 This module is licensed under the MIT License in this directory.
@@ -33,7 +47,8 @@ From the repository root, deploy the staging Worker with `npx wrangler deploy --
 
 ## Capabilities in this staging build
 
-- Switch between Operations and Support mailboxes.
+- Switch between Operations and Support mailboxes from the desktop workspace or compact mobile mailbox rail.
+- A mobile-first aurora/glass interface with restrained motion, animated signal accents and reduced-motion support.
 - Inbox, Sent, Archive, Spam and Trash folders.
 - Unread filtering and local search over the currently loaded page.
 - Read full thread messages.
@@ -50,6 +65,7 @@ The Worker verifies the Cloudflare Access JWT signature, audience, issuer, expir
 ## Limits / follow-ups
 
 - This is a staging application, not a conventional IMAP/POP mailbox.
+- The Android package opens the staging Worker hostname; access still requires an approved Cloudflare Access identity. The APK release is not considered published until the CI workflow creates its tagged release asset.
 - Resend's free plan has shared monthly and daily email quotas and retention limits; verify the account plan before depending on it for business-critical correspondence.
 - Attachment download/compose upload and advanced inbox labels are not included in this first staging pass.
 - The root domain MX records and existing Cloudflare Email Routing destinations remain as-is.
