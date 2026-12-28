@@ -14,7 +14,21 @@
     .stage:before{content:"";position:absolute;inset:-35%;z-index:-1;background:conic-gradient(from 0deg at 50% 50%,transparent,rgba(123,208,236,.07),transparent 32%,rgba(191,150,255,.06),transparent 68%);filter:blur(35px);animation:drift 24s linear infinite}
     .grid{position:absolute;inset:0;opacity:.18;background-image:linear-gradient(rgba(200,225,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(200,225,255,.055) 1px,transparent 1px);background-size:42px 42px;mask-image:radial-gradient(ellipse at center,#000,transparent 72%)}
     .content{width:min(100%,360px);display:flex;flex-direction:column;align-items:center;text-align:center;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
-    .mark{position:relative;display:grid;place-items:center;width:94px;height:94px;border-radius:29px;background:linear-gradient(145deg,#ffe0b1,#f19b60 62%,#c7664c);color:#24150e;font-size:50px;font-weight:900;letter-spacing:-.1em;box-shadow:0 16px 52px rgba(234,140,86,.25),inset 0 1px 1px rgba(255,255,255,.7)}
+    .mark{position:relative;display:grid;place-items:center;width:176px;height:146px;border-radius:0;background:none;color:inherit;box-shadow:none;isolation:isolate}
+    .mark:before,.mark:after{content:"";position:absolute;inset:3px 0;border:1px solid rgba(142,230,255,.27);border-right-color:transparent;border-radius:50%;transform:rotate(-18deg);animation:orbit 17s linear infinite}
+    .mark:after{inset:-8px 7px;border-color:rgba(255,173,104,.24);border-left-color:transparent;animation-direction:reverse;animation-duration:23s}
+    .mark .sonalit-sigil{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 9px 17px rgba(0,0,0,.42))}
+    .sonalit-sigil .orbit-system{transform-origin:120px 98px;animation:orbit 22s linear infinite}
+    .sonalit-sigil .orbit-chrome{stroke-dasharray:205 40;animation:chromeOrbit 11s linear infinite}
+    .sonalit-sigil .orbit-fire{stroke-dasharray:94 175;animation:emberOrbit 4.8s ease-in-out infinite}
+    .sonalit-sigil .orbit-glint{stroke-dasharray:22 170;animation:glintTrace 4.4s ease-in-out infinite}
+    .sonalit-sigil .s-metal{animation:metalBreath 6.4s ease-in-out infinite}
+    .sonalit-sigil .s-highlight{stroke-dasharray:28 180;stroke-dashoffset:180;animation:chromeSweep 5.2s cubic-bezier(.45,0,.2,1) infinite}
+    .sonalit-sigil .signal-path{stroke-dasharray:9 12;animation:signalRoute 2.7s linear infinite}
+    .sonalit-sigil .signal-core{animation:signalCore 2.1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+    .sonalit-sigil .signal-spark{animation:sparkFlash 2.1s ease-in-out infinite}
+    .sonalit-sigil .mail-capsule{transform-box:view-box;transform-origin:190px 107px;animation:mailDock 5.6s ease-in-out infinite}
+    .sonalit-sigil .mail-flap{stroke-dasharray:44;stroke-dashoffset:44;animation:mailDraw 3.8s ease-in-out infinite}
     .mark:before,.mark:after{content:"";position:absolute;inset:-9px;border:1px solid rgba(142,230,255,.35);border-radius:34px;transform:rotate(17deg);animation:orbit 16s linear infinite}
     .mark:after{inset:-17px;border-color:rgba(183,155,255,.2);transform:rotate(-21deg);animation-direction:reverse;animation-duration:23s}
     .brand{margin:29px 0 0;font-size:17px;font-weight:900;letter-spacing:.25em}
@@ -23,6 +37,16 @@
     .signal{position:relative;width:32px;height:32px;margin-top:42px;border:1px solid rgba(142,230,255,.25);border-radius:50%;border-top-color:#8ee6ff;animation:orbit .9s linear infinite}
     .signal:after{content:"";position:absolute;inset:7px;border:1px solid rgba(255,173,104,.2);border-bottom-color:#ffad68;border-radius:50%;animation:orbit 1.4s linear infinite reverse}
     .status{margin-top:16px;color:#7188a0;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+    @keyframes chromeOrbit{to{stroke-dashoffset:-245}}
+    @keyframes emberOrbit{0%,100%{stroke-dashoffset:0;opacity:.72}50%{stroke-dashoffset:-135;opacity:1}}
+    @keyframes glintTrace{0%,18%{stroke-dashoffset:190;opacity:0}48%{opacity:.95}78%,100%{stroke-dashoffset:0;opacity:0}}
+    @keyframes metalBreath{0%,100%{filter:brightness(.96) drop-shadow(0 0 2px rgba(142,230,255,.08))}50%{filter:brightness(1.15) drop-shadow(0 0 7px rgba(142,230,255,.2))}}
+    @keyframes chromeSweep{0%,20%{stroke-dashoffset:180;opacity:0}48%{opacity:.9}78%,100%{stroke-dashoffset:-22;opacity:0}}
+    @keyframes signalRoute{to{stroke-dashoffset:-126}}
+    @keyframes signalCore{0%,100%{opacity:.78;transform:scale(.82)}50%{opacity:1;transform:scale(1.3)}}
+    @keyframes sparkFlash{0%,36%,72%,100%{opacity:.25}45%,63%{opacity:1}}
+    @keyframes mailDock{0%,100%{transform:translateY(0) rotate(0)}42%{transform:translateY(-2px) rotate(-1.2deg)}55%{transform:translateY(0) rotate(0)}}
+    @keyframes mailDraw{0%,20%{stroke-dashoffset:44;opacity:.4}55%,100%{stroke-dashoffset:0;opacity:1}}
     @keyframes orbit{to{transform:rotate(360deg)}}
     @keyframes drift{to{transform:rotate(360deg)}}
     @keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
@@ -33,7 +57,31 @@
   <main class="stage">
     <div class="grid" aria-hidden="true"></div>
     <div class="content">
-      <div class="mark" aria-hidden="true">S</div>
+      <div class="mark" aria-hidden="true"><svg class="sonalit-sigil splash-sigil" viewBox="0 0 240 200" role="img" aria-label="Sonalit Mail emblem" focusable="false">
+ <defs>
+  <linearGradient id="metal-splash" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f9fcff"/><stop offset=".16" stop-color="#6e7784"/><stop offset=".31" stop-color="#f4f8fc"/><stop offset=".48" stop-color="#8793a2"/><stop offset=".65" stop-color="#ffffff"/><stop offset=".82" stop-color="#87919e"/><stop offset="1" stop-color="#e7edf4"/></linearGradient>
+  <linearGradient id="edge-splash" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#6c7a8b"/><stop offset=".7" stop-color="#e9f2ff"/><stop offset="1" stop-color="#647284"/></linearGradient>
+  <linearGradient id="ember-splash" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a21"/><stop offset=".42" stop-color="#ffe0a0"/><stop offset=".7" stop-color="#ff9b18"/><stop offset="1" stop-color="#ff5d1f"/></linearGradient>
+  <linearGradient id="glass-splash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#304254"/><stop offset=".48" stop-color="#101a28"/><stop offset="1" stop-color="#060a10"/></linearGradient>
+  <filter id="metal-glow-splash" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.1" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="ember-glow-splash" x="-90%" y="-90%" width="280%" height="280%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ </defs>
+ <g class="orbit-system">
+  <ellipse class="orbit-chrome" cx="120" cy="98" rx="91" ry="81" fill="none" stroke="url(#edge-splash)" stroke-width="3.2" stroke-linecap="round" transform="rotate(-22 120 98)"/>
+  <path class="orbit-fire" d="M48 147 A86 79 0 0 0 191 145" fill="none" stroke="url(#ember-splash)" stroke-width="4.5" stroke-linecap="round" filter="url(#ember-glow-splash)"/>
+  <path class="orbit-glint" d="M154 25 A91 81 0 0 1 204 57" fill="none" stroke="#ffb33f" stroke-width="3" stroke-linecap="round"/>
+ </g>
+ <path class="s-metal" d="M211 39H108C65 39 38 59 38 85c0 20 14 31 44 40l56 18c13 4 19 8 19 14 0 7-8 11-24 11H29l20-21h71c9 0 14-2 14-6 0-3-4-5-13-8l-48-15C42 108 27 95 27 76c0-30 31-51 75-51h130z" fill="url(#metal-splash)" stroke="url(#edge-splash)" stroke-width="1.8" stroke-linejoin="round" filter="url(#metal-glow-splash)"/>
+ <path class="s-highlight" d="M104 44H202M48 163h79" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" opacity=".76"/>
+ <path class="signal-path" d="M69 86c16-15 32-11 48-2l50 25" fill="none" stroke="url(#ember-splash)" stroke-width="4.6" stroke-linecap="round" filter="url(#ember-glow-splash)"/>
+ <circle class="signal-core" cx="116" cy="85" r="6.2" fill="#ffac22" stroke="#fff0b3" stroke-width="1.7" filter="url(#ember-glow-splash)"/>
+ <circle class="signal-spark" cx="116" cy="85" r="2.2" fill="#fff7cf"/>
+ <g class="mail-capsule" transform="translate(169 91)">
+  <rect x="0" y="0" width="43" height="33" rx="6.5" fill="url(#glass-splash)" stroke="url(#ember-splash)" stroke-width="2.2" filter="url(#ember-glow-splash)"/>
+  <path class="mail-flap" d="M4 6.5 21.5 20 39 6.5" fill="none" stroke="#fff2d5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M4.5 26 15 16.8M38.5 26 28 16.8" fill="none" stroke="#ff9b2d" stroke-width="1.5" opacity=".95"/>
+ </g>
+ </svg></div>
       <div class="brand">SONALIT <span>MAIL</span></div>
       <div class="sub">OPERATIONS · SUPPORT · COMMUNICATIONS</div>
       <div class="signal" aria-hidden="true"></div>
