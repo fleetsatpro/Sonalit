@@ -55,11 +55,13 @@ function routeRelation(position, route, corridorKm, scheduleTolKm, elapsedMs, av
   });
 
   const spatialState = verdict.status === 'off_route' ? 'OFF_ROUTE' : 'ON_ROUTE';
-  const scheduleState = verdict.status === 'behind'
-    ? 'BEHIND_SCHEDULE'
-    : verdict.status === 'ahead'
-      ? 'AHEAD_OF_SCHEDULE'
-      : 'ON_SCHEDULE';
+  const scheduleState = verdict.status === 'schedule_unknown'
+    ? 'UNKNOWN'
+    : verdict.status === 'behind'
+      ? 'BEHIND_SCHEDULE'
+      : verdict.status === 'ahead'
+        ? 'AHEAD_OF_SCHEDULE'
+        : 'ON_SCHEDULE';
 
   return {
     relation: spatialState,

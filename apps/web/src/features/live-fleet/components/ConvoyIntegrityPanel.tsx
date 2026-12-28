@@ -79,6 +79,7 @@ interface ReplayFrame {
 
 interface ReplayResponse {
   route: ConvoyRoutePoint[]
+  schedule_known?: boolean
   since: string
   until: string
   frames: ReplayFrame[]
@@ -236,6 +237,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
   const behind = members.filter(member => member.status === 'behind').length
   const ahead = members.filter(member => member.status === 'ahead').length
   const noFix = members.filter(member => member.status === 'no_fix' || member.position_state === 'stale' || member.position_state === 'no_confident_estimate').length
+  const scheduleKnown = corridorQuery.data?.config.schedule_known !== false
   const evaluatedAt = corridorQuery.data?.evaluated_at
   const deviations = deviationsQuery.data ?? []
 
@@ -285,8 +287,8 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
         <>
           <div className="gps-convoy-panel__metrics">
             <div data-tone="critical"><strong>{offRoute}</strong><span>Off route</span></div>
-            <div data-tone="warning"><strong>{behind}</strong><span>Behind</span></div>
-            <div data-tone="ahead"><strong>{ahead}</strong><span>Ahead of pace</span></div>
+            <div data-tone={scheduleKnown ? 'warning' : 'neutral'}><strong>{scheduleKnown ? behind : '—'}</strong><span>{scheduleKnown ? 'Behind' : 'Pace unknown'}</span></div>
+            <div data-tone={scheduleKnown ? 'ahead' : 'neutral'}><strong>{scheduleKnown ? ahead : '—'}</strong><span>{scheduleKnown ? 'Ahead of pace' : 'Schedule unknown'}</span></div>
             <div data-tone="neutral"><strong>{noFix}</strong><span>No / stale fix</span></div>
           </div>
           <div className="gps-convoy-panel__route">
@@ -300,6 +302,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
               <span>EXPOSURE {corridorQuery.data?.risk?.available === false ? 'UNAVAILABLE' : corridorQuery.data?.risk?.exposed_km == null ? 'N/A' : Number(corridorQuery.data.risk.exposed_km).toFixed(1) + ' KM'}</span>
               <span>{fmtTime(evaluatedAt)}</span>
             </div>
+            {!scheduleKnown && <div className="gps-convoy-panel__blocked"><AlertTriangle size={12} /> SCHEDULE UNVERIFIED · CONVOY DEPARTURE TIME NOT RECORDED</div>}
             {corridorQuery.data?.risk?.available === false && <div className="gps-convoy-panel__blocked"><ShieldAlert size={12} /> ROUTE RISK ASSESSMENT UNAVAILABLE · EXPOSURE UNVERIFIED</div>}
             {corridorQuery.data?.risk?.available === true && corridorQuery.data.risk.blocked && <div className="gps-convoy-panel__blocked"><ShieldAlert size={12} /> STORED ROUTE HAS A BLOCKED RISK SEGMENT</div>}
             <div className="gps-convoy-panel__actions">
@@ -393,7 +396,7 @@ export default function ConvoyIntegrityPanel({ convoyId, onOverlayChange, onFitR
               </div>
             </>
           )}
-          <div className="gps-convoy-replay__notice">HISTORICAL FIXES · LIVE DEVICE MARKERS REMAIN DISTINCT</div>
+          <div className="gps-convoy-replay__notice">{replayQuery.data?.schedule_known === false ? 'RECORDED FIXES · PACE UNVERIFIED · LIVE DEVICE MARKERS REMAIN DISTINCT' : 'HISTORICAL FIXES · LIVE DEVICE MARKERS REMAIN DISTINCT'}</div>
         </section>
       )}
     </aside>

@@ -79,7 +79,8 @@ router.get('/:id/corridor', async (req, res, next) => {
 
     const num = v => v == null ? null : Number(v), cfg = { avg_speed_kmh: clampNum(req.query.avg_speed_kmh, 45, 5, 120), corridor_km: clampNum(req.query.corridor_km, plannedWidthKm ?? 2, 0.2, 50), schedule_tol_km: clampNum(req.query.schedule_tol_km, 8, 1, 100) };
     const startedAt = req.query.started_at ? new Date(req.query.started_at) : (convoy.departure_time ? new Date(convoy.departure_time) : null), now = Date.now();
-    const elapsedMs = startedAt && !isNaN(startedAt.getTime()) ? Math.max(0, now - startedAt.getTime()) : 0;
+    const scheduleKnown = Boolean(startedAt && Number.isFinite(startedAt.getTime()));
+    const elapsedMs = scheduleKnown ? Math.max(0, now - startedAt.getTime()) : 0;
     const members = mem.rows.map(m => {
       const hasHistory = m.history_lat != null && m.history_lng != null;
       const observedLat = num(hasHistory ? m.history_lat : m.cache_lat), observedLng = num(hasHistory ? m.history_lng : m.cache_lng);
@@ -99,7 +100,7 @@ router.get('/:id/corridor', async (req, res, next) => {
         observed_at: observedAt || null,
       };
       if (!hasHistory) {
-        const verdict = evaluateCorridor({ route, lat: observedLat, lng: observedLng, elapsedMs, avgSpeedKmh: cfg.avg_speed_kmh, corridorKm: cfg.corridor_km, scheduleTolKm: cfg.schedule_tol_km });
+        const verdict = evaluateCorridor({ route, lat: observedLat, lng: observedLng, elapsedMs, scheduleKnown, avgSpeedKmh: cfg.avg_speed_kmh, corridorKm: cfg.corridor_km, scheduleTolKm: cfg.schedule_tol_km });
         // The cached coordinate is not a fresh GPS fix, but it is still the
         // last known spatial observation. Preserve the corridor verdict so
         // operators can see that the last known position was off-route while
@@ -110,7 +111,7 @@ router.get('/:id/corridor', async (req, res, next) => {
       const elapsedSeconds = previous && m.prev_ts && observedAt ? Math.max(0, (new Date(observedAt).getTime() - new Date(m.prev_ts).getTime()) / 1000) : 0;
       const world = reconcileWorldState({ previous, observed: { lat: observedLat, lng: observedLng, accuracy_m: num(m.live_accuracy), heading: num(m.live_heading) }, route, elapsedSeconds, observedAt, now });
       const renderLat = world.estimate?.lat ?? observedLat, renderLng = world.estimate?.lng ?? observedLng;
-      const verdict = evaluateCorridor({ route, lat: renderLat, lng: renderLng, elapsedMs, avgSpeedKmh: cfg.avg_speed_kmh, corridorKm: cfg.corridor_km, scheduleTolKm: cfg.schedule_tol_km });
+      const verdict = evaluateCorridor({ route, lat: renderLat, lng: renderLng, elapsedMs, scheduleKnown, avgSpeedKmh: cfg.avg_speed_kmh, corridorKm: cfg.corridor_km, scheduleTolKm: cfg.schedule_tol_km });
       const remainingKm = Math.max(0, (verdict.route_len_km ?? 0) - (verdict.along_km ?? 0)), etaMs = cfg.avg_speed_kmh > 0 ? (remainingKm / cfg.avg_speed_kmh) * 3600000 : null;
       return { ...base, lat: renderLat, lng: renderLng, observed_lat: observedLat, observed_lng: observedLng, observed_at: observedAt, ...verdict, remaining_km: Math.round(remainingKm * 100) / 100, eta: etaMs == null ? null : new Date(now + etaMs).toISOString(), eta_min: etaMs == null ? null : Math.round(etaMs / 60000), position_state: world.state, position_confidence: world.confidence, position_uncertainty_m: world.uncertainty_m, position_reason: world.reason, world_state_version: world.version, world_state_agents: world.agents.map(a => ({ id: a.id, verdict: a.verdict, score: a.score })), world_state_disagreement: world.disagreement };
     });
@@ -124,7 +125,7 @@ router.get('/:id/corridor', async (req, res, next) => {
     if (!routeReady) {
       risk = { zones: [], exposed_km: null, worst: null, blocked: null, available: null };
     }
-    res.json({ data: { convoy: { id: convoy.id, name: convoy.name, status: convoy.status, departure_time: convoy.departure_time, route_origin: convoy.route_origin ?? null, route_destination: convoy.route_destination ?? null, client_name: convoy.client_name ?? null }, config: { ...cfg, started_at: startedAt && !isNaN(startedAt.getTime()) ? startedAt.toISOString() : null, schedule_known: elapsedMs > 0 }, route, members, summary, risk, evaluated_at: new Date(now).toISOString() } });
+    res.json({ data: { convoy: { id: convoy.id, name: convoy.name, status: convoy.status, departure_time: convoy.departure_time, route_origin: convoy.route_origin ?? null, route_destination: convoy.route_destination ?? null, client_name: convoy.client_name ?? null }, config: { ...cfg, started_at: startedAt && !isNaN(startedAt.getTime()) ? startedAt.toISOString() : null, schedule_known: scheduleKnown }, route, members, summary, risk, evaluated_at: new Date(now).toISOString() } });
   } catch (err) { next(err); }
 });
 

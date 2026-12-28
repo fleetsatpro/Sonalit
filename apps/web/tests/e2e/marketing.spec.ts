@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 
 const PUBLIC_ROUTES = [
-  { path: '/', heading: /one operational picture/i },
-  { path: '/fleet-management', heading: /manage fleet movement/i },
-  { path: '/convoy-management', heading: /coordinate the convoy/i },
-  { path: '/container-delivery', heading: /follow container movement/i },
-  { path: '/security-operations', heading: /turn operational alerts/i },
-  { path: '/technology', heading: /shared model for movement/i },
-  { path: '/about', heading: /technology for operations/i },
-  { path: '/contact', heading: /start with the operation/i },
+  { path: '/', heading: /movement.*made intelligible/i },
+  { path: '/fleet-management', heading: /know the vehicle.*read the movement/i },
+  { path: '/convoy-management', heading: /keep the convoy tied to its plan/i },
+  { path: '/container-delivery', heading: /follow the container beyond the gate/i },
+  { path: '/security-operations', heading: /treat every signal as a question/i },
+  { path: '/technology', heading: /operating model behind every movement/i },
+  { path: '/about', heading: /decisions between dispatch and delivery/i },
+  { path: '/contact', heading: /operation loses context/i },
 ];
 
 test.describe('Public Sonalit website', () => {
@@ -23,7 +23,7 @@ test.describe('Public Sonalit website', () => {
 
   test('keeps operations, support and platform access distinct', async ({ page }) => {
     await page.goto('/contact');
-    await expect(page.locator('a[href="mailto:ops@sonalit.io"]')).toBeVisible();
+    await expect(page.locator('a[href="mailto:ops@sonalit.io"]').first()).toBeVisible();
     await expect(page.locator('a[href="mailto:support@sonalit.com"]')).toBeVisible();
     await expect(page.locator('a[href="/login"]')).toBeVisible();
   });

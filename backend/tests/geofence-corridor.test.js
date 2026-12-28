@@ -55,6 +55,22 @@ describe('evaluateCorridor', () => {
     expect(v.schedule_delta_min).toBeGreaterThan(0);
   });
 
+  test('does not invent pace status when departure evidence is missing', () => {
+    const v = evaluateCorridor({ route, lat: 0, lng: 0.8, elapsedMs: 0, scheduleKnown: false });
+    expect(v.status).toBe('schedule_unknown');
+    expect(v.severity).toBe('low');
+    expect(v.expected_along_km).toBeNull();
+    expect(v.schedule_delta_km).toBeNull();
+    expect(v.schedule_delta_min).toBeNull();
+  });
+
+  test('retains spatial deviation detection when schedule evidence is missing', () => {
+    const v = evaluateCorridor({ route, lat: 0.1, lng: 0.8, elapsedMs: 0, scheduleKnown: false });
+    expect(v.status).toBe('off_route');
+    expect(v.severity).toBe('high');
+    expect(v.schedule_delta_km).toBeNull();
+  });
+
   test('custom corridor width is respected', () => {
     const tight = evaluateCorridor({ route, lat: 0.02, lng: 0.4, elapsedMs: 1 * H, corridorKm: 1 });
     expect(tight.status).toBe('off_route'); // ~2.2 km off, tol 1 km
