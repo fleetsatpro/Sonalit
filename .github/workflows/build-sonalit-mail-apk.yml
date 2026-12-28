@@ -46,6 +46,14 @@ jobs:
         working-directory: apps/sonalit-mail-app
         run: npx cap add android
 
+      - name: Install distinct native notification tones
+        working-directory: apps/sonalit-mail-app
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          install -m 0644 assets/sonalit_ops.wav android/app/src/main/res/raw/sonalit_ops.wav
+          install -m 0644 assets/sonalit_support.wav android/app/src/main/res/raw/sonalit_support.wav
+          file android/app/src/main/res/raw/sonalit_ops.wav android/app/src/main/res/raw/sonalit_support.wav
+
       - name: Generate Android launcher and splash resources
         working-directory: apps/sonalit-mail-app
         run: >-
