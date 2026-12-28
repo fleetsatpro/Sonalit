@@ -5,7 +5,7 @@ const { renderDownloadPage, renderDownloadScript } = require("../src/utils/apkDo
 const { parseApkReleaseMetadata } = require("../src/utils/apkReleaseMetadata");
 
 describe("Sonalit download hub", () => {
-  test("identifies the four apps and exposes discovery controls", () => {
+  test("identifies the five apps and exposes discovery controls", () => {
     const html = renderDownloadPage();
     expect(html).toContain("Every tool.");
     expect(html).toContain('id="app-grid"');
@@ -14,6 +14,7 @@ describe("Sonalit download hub", () => {
     expect(html).toContain('data-filter="field"');
     expect(html).toContain('data-filter="handover"');
     expect(html).toContain('data-filter="safety"');
+    expect(html).toContain('data-filter="communications"');
     expect(html).toContain("Official release channel");
     expect(html).toContain('<script src="/download/release.js" defer></script>');
     expect(html).not.toMatch(/<script>[\s\S]*?<\/script>/i);
@@ -25,6 +26,7 @@ describe("Sonalit download hub", () => {
     expect(script).toContain("Sonalit Field");
     expect(script).toContain("Sonalit Handover");
     expect(script).toContain("Sonalit Guardian");
+    expect(script).toContain("Sonalit Mail");
     expect(script).toContain("Release check required");
     expect(script).toContain("No published APK available");
     expect(script).toContain("LAST KNOWN RELEASE");
