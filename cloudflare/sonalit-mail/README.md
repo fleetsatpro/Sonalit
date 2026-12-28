@@ -45,6 +45,14 @@ Do not put the API key in source code, Vite variables, browser storage, GitHub, 
 
 From the repository root, deploy the staging Worker with `npx wrangler deploy --config cloudflare/sonalit-mail/wrangler.jsonc`. Before deploying to a new account, set `RESEND_API_KEY` with `npx wrangler secret put RESEND_API_KEY --config cloudflare/sonalit-mail/wrangler.jsonc` or add it in the Cloudflare dashboard.
 
+## Visual identity
+
+Sonalit Mail uses the chrome S/orbital route identity with an integrated envelope terminal.
+The web header and empty reader state use a dedicated animated SVG mark: metal-light sweep,
+dashed orbital travel, orange route pulse, signal-node breathing and envelope-line reveal.
+The Android fallback splash and generated launcher icon share the same emblem. All page
+animations have a reduced-motion override and avoid continuous layout-heavy transitions.
+
 ## Capabilities in this staging build
 
 - Switch between Operations and Support mailboxes from the desktop workspace or compact mobile mailbox rail.
