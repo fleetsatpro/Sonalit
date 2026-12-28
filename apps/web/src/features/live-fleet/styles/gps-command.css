@@ -2217,3 +2217,74 @@
   .gps-convoy-panel__actions button,.gps-convoy-replay__controls button{transition:none}
   .gps-convoy-panel__state svg,.gps-convoy-replay__loading svg{animation:none}
 }
+
+
+/* Mobile GPS header: keep feed telemetry and touch controls in separate rows.
+   Prevents the status copy from painting over the action hit-targets. */
+@media (max-width:680px) {
+  .gps-console__header {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    align-items:stretch;
+    min-height:0;
+    gap:6px;
+    padding:8px 10px 9px;
+  }
+  .gps-console__brand {
+    grid-column:1;
+    grid-row:1;
+    min-height:33px;
+  }
+  .gps-console__feed {
+    grid-column:1;
+    grid-row:2;
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    min-height:24px;
+    padding:0;
+    border:0;
+    overflow:hidden;
+    pointer-events:none;
+  }
+  .gps-console__feed-copy {
+    flex:1 1 0;
+    width:0;
+    max-width:100%;
+    min-width:0;
+    overflow:hidden;
+  }
+  .gps-console__feed-copy b,
+  .gps-console__feed-copy small {
+    display:block;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .gps-console__actions {
+    grid-column:1;
+    grid-row:3;
+    width:100%;
+    max-width:none;
+    min-width:0;
+    min-height:34px;
+    flex-wrap:nowrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:6px;
+  }
+  .gps-console__mobile-switch {
+    width:auto;
+    min-width:0;
+    flex:1 1 auto;
+  }
+  .gps-console__mobile-switch button {
+    min-width:0;
+    flex:1 1 0;
+    padding:0 8px;
+  }
+}
+@media (max-width:390px) {
+  .gps-console__header .gps-console__actions {max-width:none}
+}

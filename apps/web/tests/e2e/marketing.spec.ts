@@ -24,7 +24,8 @@ test.describe('Public Sonalit website', () => {
   test('keeps operations, support and platform access distinct', async ({ page }) => {
     await page.goto('/contact');
     await expect(page.locator('a[href="mailto:ops@sonalit.io"]').first()).toBeVisible();
-    await expect(page.locator('a[href="mailto:support@sonalit.com"]')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'support@sonalit.com', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Product support', exact: true })).toHaveAttribute('href', 'mailto:support@sonalit.com');
     await expect(page.locator('a[href="/login"]')).toBeVisible();
   });
 

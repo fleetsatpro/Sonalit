@@ -98,6 +98,15 @@ async function mockGpsRoutes(page: import('@playwright/test').Page) {
     })
   );
 
+  // GPS Live's operational alert rail is a read-only queue in this fixture.
+  await page.route(url => url.toString().includes('/api/v1/alerts'), route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [], pagination: { totalCount: 0 } }),
+    })
+  );
+
   // GPS fix submission endpoint
   await page.route(url => url.toString().includes('/api/v1/gps/ingest'), route => {
     const method = route.request().method();
