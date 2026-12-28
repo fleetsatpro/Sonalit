@@ -708,20 +708,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 .session-state{font-size:9px;letter-spacing:.08em}
 .command-actions{gap:8px}
 .search-console{
-  width:clamp(190px,22vw,290px);height:42px;padding:0 14px;border-radius:12px;
+  width:clamp(190px,22vw,290px);height:44px;padding:0 14px;border-radius:12px;
   border:1px solid #304553;background:#111d27
 }
 .search-console:focus-within{border-color:rgba(242,154,88,.8);background:#14232e}
 .search-console svg{width:17px;height:17px}
 .search-console input{font-size:12px}
 .command-action{
-  width:42px;height:42px;border-radius:12px;border:1px solid #304553;
+  width:44px;height:44px;border-radius:12px;border:1px solid #304553;
   background:#111d27;color:#c1cdd4;transition:transform .18s,border-color .18s,background .18s,color .18s
 }
 .command-action:hover{transform:translateY(-1px);border-color:#b77a4c;background:#1a2a35;color:#fff}
 .palette-trigger{width:auto;min-width:48px;padding:0 10px;font:700 11px "IBM Plex Mono",monospace}
 .compose-primary{
-  height:42px;min-width:154px;padding:0 16px;gap:10px;border-radius:12px;
+  height:44px;min-width:154px;padding:0 16px;gap:10px;border-radius:12px;
   border:1px solid #f6ad70;background:linear-gradient(115deg,#ffc28b,#f39a58 78%,#db7b39);
   box-shadow:0 6px 18px rgba(220,125,61,.16);font-size:10px;letter-spacing:.08em
 }
@@ -961,7 +961,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 .message-body iframe{display:block;width:100%;max-width:100%;min-height:170px;border:0;background:#fffdf9}
 .attachment-strip{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0 0}
 .attachment-link{
-  min-height:42px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;
+  min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;
   border:1px solid #e0d7ca;border-radius:10px;background:#f9f5ee;color:#5f6c70;font:700 10px Manrope,sans-serif
 }
 .attachment-link:hover{border-color:#c58c5d;background:#fff7ef;color:#854c20}
@@ -1053,14 +1053,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   .brand-name{font-size:12px;letter-spacing:.12em}
   .brand-meta{font-size:8px;letter-spacing:.06em}
   .command-actions{gap:5px}
-  .search-console{width:39px;height:39px;padding:0;justify-content:center;border:1px solid transparent;background:transparent}
+.search-console{width:44px;height:44px;padding:0;justify-content:center;border:1px solid transparent;background:transparent}
   .search-console:focus-within{width:min(43vw,180px);padding:0 9px;border-color:#9b673a}
   .search-console svg{width:18px;height:18px}
   .search-console input{display:none}
   .search-console:focus-within input{display:block;width:100%;font-size:11px}
-  .command-action{width:38px;height:39px;border-radius:11px}
+  .command-action{width:44px;height:44px;border-radius:11px}
   .palette-trigger{display:none}
-  .compose-primary{width:40px;min-width:40px;height:40px;padding:0;justify-content:center;border-radius:12px}
+  .compose-primary{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;border-radius:12px}
   .compose-primary .compose-label{display:none}
   .compose-primary .plus{font-size:22px}
   .console-grid{display:block;position:relative;overflow:hidden}
@@ -1085,7 +1085,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
     padding:10px 12px;border-bottom:1px solid #2b3d49;overflow:visible
   }
   .folder-tab{
-    width:100%;min-width:0;min-height:42px;height:42px;justify-content:flex-start;gap:7px;
+    width:100%;min-width:0;min-height:44px;height:44px;justify-content:flex-start;gap:7px;
     padding:0 9px;border:1px solid #2b3f4c;border-radius:10px;background:#14222d;
     font:800 9px Manrope,sans-serif;letter-spacing:0
   }
@@ -1093,8 +1093,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   .folder-tab.active{border-color:rgba(242,154,88,.43);background:linear-gradient(140deg,rgba(242,154,88,.17),rgba(242,154,88,.06));color:#ffd5b0}
   .folder-tab[data-folder="sent"].active{border-color:rgba(131,189,209,.42);background:rgba(131,189,209,.12);color:#d7f1f8}
   .mobile-custom-labels{display:flex;grid-column:1/3;min-width:0;align-items:center;flex-wrap:wrap;gap:5px}
-  .mobile-manage-labels{display:block;grid-column:3;min-width:0;min-height:38px;padding:0 6px;border:1px dashed #536976;border-radius:10px;background:transparent;color:#becbd1;font:800 9px Manrope,sans-serif}
-  .mobile-label{min-height:30px;height:30px;padding:0 8px;border-radius:8px;font-size:9px}
+  .mobile-manage-labels{display:block;grid-column:3;min-width:0;min-height:44px;height:44px;padding:0 6px;border:1px dashed #536976;border-radius:10px;background:transparent;color:#becbd1;font:800 9px Manrope,sans-serif}
+  .mobile-label{min-height:40px;height:40px;padding:0 8px;border-radius:8px;font-size:9px}
   .labels-none-mobile{font-size:10px}
   .list-caption{height:47px;padding:0 13px}
   .list-caption-left{font-size:9px}
@@ -1130,7 +1130,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   .reader-footer{left:13px;right:13px;bottom:12px;font-size:7px}
   .reader-head{padding:13px 13px 14px}
   .reader-topbar{margin-bottom:12px}
-  .reader-back{min-height:40px;padding:0 10px;font-size:10px}
+  .reader-back{min-height:44px;padding:0 10px;font-size:10px}
   .reader-path{display:none}
   .reader-title-wrap{max-width:100%}
   .reader-kicker{font-size:8px}
@@ -1164,7 +1164,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   .reply-actions{gap:8px;flex-wrap:wrap}
   .reply-actions .hint{display:none}
   .reply-all-toggle{font-size:8px}
-  .send-btn{min-height:40px;font-size:10px}
+  .send-btn{min-height:44px;font-size:10px}
   .modal-backdrop{padding:10px}
   .modal{width:100%;max-height:calc(100dvh - 20px);overflow:auto;border-radius:16px}
   .modal-head{height:60px;padding:0 15px}
@@ -1184,13 +1184,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   .brand-emblem .sonalit-sigil{width:37px;height:36px}
   .brand-name{font-size:10px}
   .brand-meta{font-size:7px}
-  .command-action{width:35px;height:36px}
-  .compose-primary{width:37px;min-width:37px;height:37px}
+  .command-action{width:44px;height:44px}
+  .compose-primary{width:44px;min-width:44px;height:44px}
   .workspace-heading{padding-left:12px;padding-right:12px}
   .mailbox-selector{padding-left:9px;padding-right:9px}
   .mailbox-text small{font-size:7px}
   .folder-strip{gap:5px;padding:8px}
-  .folder-tab{min-height:40px;height:40px;gap:5px;padding:0 6px;font-size:8px}
+  .folder-tab{min-height:44px;height:44px;gap:5px;padding:0 6px;font-size:8px}
   .folder-tab svg{width:13px;height:13px}
   .mobile-manage-labels{font-size:8px}
   .thread-list{padding:8px}
