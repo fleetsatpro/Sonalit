@@ -26,7 +26,7 @@ test.describe('Public Sonalit website', () => {
     await expect(page.locator('a[href="mailto:ops@sonalit.io"]').first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'support@sonalit.com', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Product support', exact: true })).toHaveAttribute('href', 'mailto:support@sonalit.com');
-    await expect(page.locator('a[href="/login"]')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Contact channels' }).getByRole('link', { name: 'Access Platform', exact: true })).toBeVisible();
   });
 
   test('mobile navigation exposes product and company routes', async ({ page }) => {

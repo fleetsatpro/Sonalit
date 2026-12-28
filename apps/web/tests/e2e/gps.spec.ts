@@ -200,7 +200,11 @@ test.describe('GPS page — rendering', () => {
     expect(feed.bottom).toBeLessThanOrEqual(refresh.y + 1);
     expect(refresh.right).toBeLessThanOrEqual(fit.x + 1);
     expect(fit.right).toBeLessThanOrEqual(switcher.x + 1);
-    expect(fit.y).toBe(switcher.y);
+    // Compare control centres: the segmented switch has a padded outer wrapper,
+    // so its top edge is intentionally higher than the standalone fit button.
+    const fitCenterY = fit.y + fit.height / 2;
+    const switcherCenterY = switcher.y + switcher.height / 2;
+    expect(Math.abs(fitCenterY - switcherCenterY)).toBeLessThanOrEqual(1);
     const mapRect = geometry.nodes['.gps-console__map'] as {height:number};
     expect(mapRect.height).toBeGreaterThan(220);
     await page.getByRole('button', { name: 'Units', exact: true }).click();

@@ -2319,3 +2319,6 @@
   }
   .gps-console__feed {min-width:0;max-width:220px}
 }
+
+/* The movement legend is a read-only overlay; let map controls beneath it receive input. */
+.gps-console__map-legend { pointer-events: none; }
