@@ -265,11 +265,14 @@ async function handleApi(request, env, url) {
     if (target.protocol !== "https:" || target.hostname !== "cdn.resend.app") return json({ error: "Attachment download host rejected." }, 502);
     const downloaded = await fetch(target.toString(), { method: "GET", redirect: "error" });
     if (!downloaded.ok) return json({ error: "Attachment download failed." }, 502);
-    const filename = String(attachment.filename || "attachment").split("\\r").join("_").split("\\n").join("_").replaceAll("\"", "_").slice(0, 180) || "attachment";
-    const contentType = String(attachment.content_type || downloaded.headers.get("content-type") || "application/octet-stream").slice(0, 120);
-    const headers = new Headers({ "content-type": contentType, "content-disposition": "attachment; filename=\"" + filename.replace(/[^\\x20-\\x7E]/g, "_") + "\"", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
-    const length = downloaded.headers.get("content-length");
-    if (length && /^\\d+$/.test(length)) headers.set("content-length", length);
+    const filename = String(attachment.filename || "attachment").split(String.fromCharCode(13)).join("_").split(String.fromCharCode(10)).join("_").split(String.fromCharCode(34)).join("_").split(String.fromCharCode(92)).join("_").slice(0, 180) || "attachment";
+    let fallbackName = "";
+    for (const char of filename) { const code = char.charCodeAt(0); fallbackName += code >= 32 && code <= 126 ? char : "_"; }
+    const contentType = String(attachment.content_type || downloaded.headers.get("content-type") || "application/octet-stream").split(String.fromCharCode(13)).join("").split(String.fromCharCode(10)).join("").slice(0, 120);
+    const headers = new Headers({ "content-type": contentType, "content-disposition": "attachment; filename=\"" + fallbackName + "\"", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
+    const lengthHeader = downloaded.headers.get("content-length");
+    const length = Number(lengthHeader);
+    if (lengthHeader && Number.isSafeInteger(length) && length >= 0) headers.set("content-length", String(length));
     return new Response(downloaded.body, { status: 200, headers: headers });
   }
 
