@@ -105,9 +105,11 @@ animations have a reduced-motion override and avoid continuous layout-heavy tran
 - Cursor-based pagination to continue through older conversations without silently truncating the mailbox.
 - Read full thread messages.
 - Reply to a selected message in-thread, with an explicit reply-all option.
+- Forward a message from the shared inbox; Resend automatically carries through eligible original attachments.
 - Forward a message from the shared inbox; the original message attachments are carried through by Resend.
 - Compose a new message through a draft then send flow.
 - Toggle read/unread, archive, move to spam or trash, and restore archived/spam/trashed conversations to the inbox.
+- Persistent Drafts folder with save, reopen, update, discard and send actions; compose supports To, Cc and Bcc.
 - Persistent Drafts folder with save, reopen, update, discard and send actions; compose supports To, Cc and Bcc.
 - Keyboard navigation: `/` search, `C` compose, `J/K` move through conversations, `R` focus reply, `A` archive, and `Esc` dismiss/back.
 
