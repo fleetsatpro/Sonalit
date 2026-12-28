@@ -1724,7 +1724,7 @@ function decodePart(value) {
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
   return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
 }
-async function verifyAccess(request) {
+async function verifyAccess(request, env = {}) {
   const token = request.headers.get("cf-access-jwt-assertion");
   if (!token) return false;
   const parts = token.split(".");
@@ -1737,7 +1737,7 @@ async function verifyAccess(request) {
     if (!payload.exp || payload.exp < now || (payload.nbf && payload.nbf > now + 30)) return false;
     if (payload.iss !== "https://" + ACCESS_TEAM) return false;
     const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    if (!aud.includes(ACCESS_AUD) || String(payload.email || "").toLowerCase() !== ACCESS_EMAIL) return false;
+    const expectedAudience = String(env.ACCESS_AUD || ACCESS_AUD);\n    if (!aud.includes(expectedAudience) || String(payload.email || "").toLowerCase() !== ACCESS_EMAIL) return false;
     const keyResponse = await fetch("https://" + ACCESS_TEAM + "/cdn-cgi/access/certs", { cf: { cacheTtl: 300, cacheEverything: true } });
     if (!keyResponse.ok) return false;
     const keySet = await keyResponse.json();
@@ -2018,11 +2018,12 @@ async function handleApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.origin !== APP_ORIGIN) return new Response("Not found", { status: 404 });
-    if (!await verifyAccess(request)) return url.pathname.startsWith("/api/") ? json({ error: "Unauthorised. Sign in through Cloudflare Access." }, 401) : new Response("Unauthorised", { status: 401 });
+    const appOrigin = String(env.APP_ORIGIN || APP_ORIGIN);
+    if (url.origin !== appOrigin) return new Response("Not found", { status: 404 });
+    if (!await verifyAccess(request, env)) return url.pathname.startsWith("/api/") ? json({ error: "Unauthorised. Sign in through Cloudflare Access." }, 401) : new Response("Unauthorised", { status: 401 });
     if (request.method !== "GET" && request.method !== "POST" && request.method !== "PATCH") return json({ error: "Method not allowed." }, 405);
     const origin = request.headers.get("origin");
-    if (origin && origin !== APP_ORIGIN) return json({ error: "Cross-origin request denied." }, 403);
+    if (origin && origin !== appOrigin) return json({ error: "Cross-origin request denied." }, 403);
     try {
       if (url.pathname === "/app.js" && request.method === "GET") return new Response(APP_JS, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store, max-age=0", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/api/")) return await handleApi(request, env, url);

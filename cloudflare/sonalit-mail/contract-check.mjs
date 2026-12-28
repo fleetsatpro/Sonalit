@@ -13,6 +13,15 @@ const required = ["/threads/search?", "params.set(\"query\", query)", "params.se
 for (const token of required) assert.ok(worker.includes(token) || app.includes(token), "missing feature contract: " + token);
 console.log("Sonalit Mail syntax and feature contracts passed.");
 
+const capacitorConfig = readFileSync(new URL("../../apps/sonalit-mail-app/capacitor.config.ts", import.meta.url), "utf8");
+const apkWorkflow = readFileSync(new URL("../../.github/workflows/build-sonalit-mail-apk.yml", import.meta.url), "utf8");
+assert.ok(worker.includes("env.ACCESS_AUD || ACCESS_AUD"), "production Worker must accept its own Access audience without changing staging defaults");
+assert.ok(worker.includes("env.APP_ORIGIN || APP_ORIGIN"), "production Worker must enforce its environment-specific origin");
+assert.ok(capacitorConfig.includes("SONALIT_MAIL_URL"), "Android builds must select their mailbox environment explicitly");
+assert.ok(apkWorkflow.includes("https://mail.sonalit.com") && apkWorkflow.includes("SONALIT_MAIL_URL"), "official Android releases must target the protected production mailbox");
+console.log("Sonalit Mail production environment contracts passed.");
+
+
 assert.ok(worker.includes("const key=\\\"sonalit-mail-splitter-width-v3\\\""), "missing desktop layout contract: splitter storage v3");
 assert.ok(worker.includes("const defaultWidth=420"), "missing desktop layout contract: default list width 420");
 assert.ok(worker.includes("layout.clientWidth-rail-divider-reader"), "missing desktop layout contract: splitter width clamps to actual pane geometry");

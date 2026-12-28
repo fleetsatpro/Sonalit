@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "sonalit-mail",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "ACCESS_AUD": "a6619ab7b7b3a9dbaded589b56a27172e9a8a0f4ae83a4454d7f754c83d95535",
+    "APP_ORIGIN": "https://mail.sonalit.com"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": false
+    }
+  }
+}

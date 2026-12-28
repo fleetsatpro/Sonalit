@@ -1,4 +1,4 @@
-# Sonalit Mail (staging)
+# Sonalit Mail
 
 ## Visual direction — Signal Room
 
@@ -16,6 +16,15 @@ avoids continuous layout movement.
 
 
 A small, private webmail interface for Sonalit's existing Resend Inboxes.
+
+## Environments
+
+- **Production Worker:** `sonalit-mail`, served only on `https://mail.sonalit.com` after its production secret and authenticated smoke checks are complete.
+- **Production Access:** a dedicated Cloudflare Access application with a 12-hour session and an allow policy for the approved operator identity.
+- **Production configuration:** `wrangler.production.jsonc` pins the production Access audience and origin; `RESEND_API_KEY` must be added as a Worker secret and is never stored in Git.
+- **Staging Worker:** `sonalit-mail-staging`, served at `https://sonalit-mail-staging.griffinonyari.workers.dev`.
+- Pull-request/debug APKs keep using staging. The signed main-branch Android release targets the production hostname.
+- The production custom domain must remain unrouted until the production `RESEND_API_KEY` is configured and authenticated mailbox/API checks pass.
 
 ## Staging architecture
 

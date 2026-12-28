@@ -80,6 +80,8 @@ jobs:
 
       - name: Sync secure mail web shell
         working-directory: apps/sonalit-mail-app
+        env:
+          SONALIT_MAIL_URL: ${{ github.ref == 'refs/heads/main' && 'https://mail.sonalit.com' || 'https://sonalit-mail-staging.griffinonyari.workers.dev' }}
         run: npx cap sync android
 
       - name: Stamp monotonic Android version

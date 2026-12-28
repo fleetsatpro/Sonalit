@@ -11,7 +11,9 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * inside the Android WebView. Access policy remains the authority for mailbox
  * authorization; the APK does not contain a Resend credential.
  */
-const MAIL_URL = 'https://sonalit-mail-staging.griffinonyari.workers.dev';
+const runtimeEnv = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env || {};
+const MAIL_URL = runtimeEnv.SONALIT_MAIL_URL || 'https://sonalit-mail-staging.griffinonyari.workers.dev';
+const MAIL_HOST = new URL(MAIL_URL).hostname;
 
 const config: CapacitorConfig = {
   appId: 'io.sonalit.mail',
@@ -22,7 +24,7 @@ const config: CapacitorConfig = {
     url: MAIL_URL,
     androidScheme: 'https',
     allowNavigation: [
-      'sonalit-mail-staging.griffinonyari.workers.dev',
+      MAIL_HOST,
       'griffinonyari.cloudflareaccess.com',
     ],
   },
