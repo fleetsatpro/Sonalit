@@ -105,8 +105,10 @@ animations have a reduced-motion override and avoid continuous layout-heavy tran
 - Cursor-based pagination to continue through older conversations without silently truncating the mailbox.
 - Read full thread messages.
 - Reply to a selected message in-thread, with an explicit reply-all option.
+- Forward a message from the shared inbox; the original message attachments are carried through by Resend.
 - Compose a new message through a draft then send flow.
 - Toggle read/unread, archive, move to spam or trash, and restore archived/spam/trashed conversations to the inbox.
+- Persistent Drafts folder with save, reopen, update, discard and send actions; compose supports To, Cc and Bcc.
 - Keyboard navigation: `/` search, `C` compose, `J/K` move through conversations, `R` focus reply, `A` archive, and `Esc` dismiss/back.
 
 Email HTML is rendered in a sandboxed iframe with a restrictive CSP. The app does not download remote images or run scripts inside message HTML.
@@ -120,6 +122,6 @@ The Worker verifies the Cloudflare Access JWT signature, audience, issuer, expir
 - This is a staging application, not a conventional IMAP/POP mailbox.
 - The Android package opens the staging Worker hostname; access still requires an approved Cloudflare Access identity. The APK release is not considered published until the CI workflow creates its tagged release asset.
 - Resend's free plan has shared monthly and daily email quotas and retention limits; verify the account plan before depending on it for business-critical correspondence.
-- Attachment download and compose upload, durable server-side draft management, advanced inbox labels, and forwarding remain follow-up work.
+- Received-attachment download and compose attachment upload, advanced inbox labels, and true background push remain follow-up work.
 - The root domain MX records and existing Cloudflare Email Routing destinations remain as-is.
 - Do not attach `mail.sonalit.com` or merge to main until end-to-end QA and a separate promotion approval.
