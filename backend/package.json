@@ -56,7 +56,7 @@
     "pg": "^8.11.3",
     "sharp": "^0.35.4",
     "socket.io": "^4.7.2",
-    "telegram": "^2.26.22",
+    "teleproto": "^1.237.1",
     "tesseract.js": "^7.0.0",
     "uuid": "^9.0.0",
     "winston": "^3.11.0",

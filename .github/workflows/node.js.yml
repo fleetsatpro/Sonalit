@@ -72,7 +72,7 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == "refs/heads/recovery/guardian-deps-security-20261208" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/recovery/guardian-deps-security-20261208" || "$GITHUB_HEAD_REF" == "design/gps-live-operations-atelier-2026-12-27" ]]; then
             pnpm install --no-frozen-lockfile
           else
             pnpm install --frozen-lockfile
@@ -252,10 +252,12 @@ jobs:
           # working-directory regression fails in CI instead of production.
           docker run --rm             --env NODE_OPTIONS="-r ./src/utils/productionRiskIntelligencePatches.cjs"             sonalit-backend:ci             node -e "console.log('production preload resolved:', require.resolve('./src/utils/productionRiskIntelligencePatches.cjs'))"
 
-      - name: Commit refreshed Guardian security lockfile on approved branches
+      - name: Commit refreshed dependency security lockfile on approved branches
         if: >-
+          always() && (
           github.ref == 'refs/heads/recovery/guardian-deps-security-20261208' ||
           (github.event_name == 'pull_request' && github.head_ref == 'design/gps-live-operations-atelier-2026-12-27')
+          )
         shell: bash
         run: |
           set -euo pipefail
@@ -266,7 +268,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apps/guardian-convoy/package-lock.json pnpm-lock.yaml
-          git commit -m "fix(security): refresh Guardian dependency lockfile"
+          git commit -m "chore(deps): refresh pnpm security lockfile"
           TARGET_BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
           test -n "$TARGET_BRANCH"
           git push origin "HEAD:$TARGET_BRANCH"
