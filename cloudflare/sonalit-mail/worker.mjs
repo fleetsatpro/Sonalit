@@ -1643,7 +1643,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
    <div class="reader-hud"><span class="hud-code">SONALIT MARK / 01</span><span class="hud-coordinate">PRIVATE WORKSPACE</span><img class="sonalit-sigil hero-mark" src="${BRAND_MARK}" alt="Sonalit chrome emblem"><i class="hero-beam"></i><span class="hud-baseline"></span></div>
    <div class="reader-wordmark">SONALIT <span>MAIL</span></div><div class="reader-tagline">SHARED OPERATIONS &amp; SUPPORT INBOX</div>
    <div class="empty-content"><div class="eyebrow">INBOX READY</div><h2>Your conversations, in focus.</h2><p>Select a conversation to read, reply or take action. Search across both mailboxes, or start a new message whenever you are ready.</p><div class="empty-shortcuts"><span><kbd>/</kbd> Search</span><span><kbd>C</kbd> Compose</span><span><kbd>J</kbd><kbd>K</kbd> Navigate</span></div></div>
-   <div class="reader-footer"><span><i></i> END-TO-END ACCESS CONTROL ACTIVE</span><span>NODE / SONALIT-01</span></div>
+   <div class="reader-footer"><span><i></i> CLOUDFLARE ACCESS · PRIVATE SESSION</span><span>NODE / SONALIT-01</span></div>
   </div>
  </section>
 </main></div>
