@@ -26,3 +26,4 @@ assert.ok(worker.includes(".message-body{padding:22px 3px 4px;font-size:16px;lin
 assert.ok(worker.includes("DESKTOP REJUVENATION — labelled navigation"), "desktop redesign stylesheet must be present");
 assert.ok(worker.includes(".app{height:100dvh;min-height:0}"), "compact desktop heights must not be clipped by the mobile-sized minimum height");
 assert.ok(worker.includes(".rail-channel .channel-count:empty{display:none}"), "empty mailbox counts must not render blank badges");
+assert.ok(worker.includes("CLOUDFLARE ACCESS · PRIVATE SESSION") && !worker.includes("END-TO-END ACCESS CONTROL ACTIVE"), "reader must not imply end-to-end encryption");
