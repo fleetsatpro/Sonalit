@@ -7,7 +7,9 @@ const regional = readFileSync(join(__dirname, '../src/utils/regionalIncidentFabr
 describe('independent Rwanda and Tanzania intelligence sources', () => {
   test('News Mesh keeps direct publisher feeds for Tanzania and Rwanda', () => {
     expect(mesh).toContain("TZ:[");
-    expect(mesh).toContain("https://dailynews.co.tz/?format=feed&type=rss");
+    expect(mesh).toContain("TZ:['dailynews.co.tz','thecitizen.co.tz','ippmedia.com']");
+    expect(mesh).toContain("https://tanzaniainvest.com/feed");
+    expect(mesh).not.toContain("https://dailynews.co.tz/?format=feed&type=rss");
     expect(mesh).not.toContain("https://www.thecitizen.co.tz/tanzania/rss.xml");
     expect(mesh).toContain("https://tanzaniainvest.com/feed");
     expect(mesh).toContain("RW:[");
@@ -39,7 +41,9 @@ describe('independent Rwanda and Tanzania intelligence sources', () => {
   });
 
   test('Regional Incident Fabric prefers direct feeds and retains a Google News fallback', () => {
-    expect(regional).toContain("url:'https://dailynews.co.tz/?format=feed&type=rss'");
+    expect(regional).toContain("url:GOOGLE_RSS('site:dailynews.co.tz Tanzania incident OR security','TZ','en-TZ')");
+    expect(regional).toContain("url:'https://tanzaniainvest.com/feed'");
+    expect(regional).not.toContain("url:'https://dailynews.co.tz/?format=feed&type=rss'");
     expect(regional).not.toContain("url:'https://www.thecitizen.co.tz/tanzania/rss.xml'");
     expect(regional).toContain("url:'https://www.newtimes.co.rw/rssFeed/14'");
     expect(regional).toContain("url:'https://realrwanda.rw/en/rss/category/rwanda'");
