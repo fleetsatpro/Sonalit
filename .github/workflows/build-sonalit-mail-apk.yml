@@ -88,16 +88,22 @@ jobs:
             sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' variables.gradle
           fi
 
-      - name: Decode release keystore
-        if: env.KEYSTORE_BASE64 != ''
+      - name: Decode release keystore (main only)
+        id: signing
+        if: github.ref == 'refs/heads/main'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 -d > apps/sonalit-mail-app/android/app/release.keystore
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > apps/sonalit-mail-app/android/app/release.keystore
+          test -s apps/sonalit-mail-app/android/app/release.keystore
+          echo "available=true" >> "$GITHUB_OUTPUT"
 
-      - name: Configure release signing
-        if: env.KEYSTORE_BASE64 != ''
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      - name: Configure release signing (main only)
+        if: steps.signing.outputs.available == 'true'
         working-directory: apps/sonalit-mail-app/android/app
         run: |
           cat >> build.gradle <<'GRADLE'
@@ -128,7 +134,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-sonalit-mail-gradle-
 
-      - name: Build Android package
+      - name: Require release signing on main
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.available != 'true'
+        run: |
+          echo "::error::KEYSTORE_BASE64 is required to publish the official Sonalit Mail release."
+          exit 1
+
+      - name: Build signed release APK
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
         working-directory: apps/sonalit-mail-app/android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -136,11 +149,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ -f app/release.keystore ]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
-          else
-            ./gradlew assembleDebug --no-daemon --stacktrace
-          fi
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Build debug APK for pull-request validation
+        if: github.ref != 'refs/heads/main'
+        working-directory: apps/sonalit-mail-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Locate and validate APK
         run: |
