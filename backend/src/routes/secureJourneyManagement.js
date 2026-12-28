@@ -370,7 +370,14 @@ function toCsv(report) {
     for(const day of programmeDays) {
       const items=day.items||[];
       rows.push(['programme_day',day.journey_date||'',day.day_title||'Daily movement programme',items.length?'HAS_ACTIVITIES':'NO_ACTIVITIES',{timezone:day.timezone||report.timezone||null,activity_count:items.length}]);
-      for(const item of items)rows.push(['daily_programme_activity',item.planned_start_at||'',item.title||'',item.execution_status||'planned',{programme_date:day.journey_date,timezone:day.timezone,day_title:day.day_title,sequence:item.sequence,item_type:item.item_type,location:item.location_label||null,traveller_reference:item.traveller_reference||null,responsible_role:item.responsible_role||null,planned_end_at:item.planned_end_at,actual_start_at:item.actual_start_at,actual_end_at:item.actual_end_at}]);
+      for(const item of items)rows.push(['daily_programme_activity',item.planned_start_at||'',item.title||'',item.execution_status||'planned',{
+        programme_date:day.journey_date,timezone:day.timezone,day_title:day.day_title,sequence:item.sequence,item_type:item.item_type,
+        location:item.location_label||null,host:item.host_name||null,host_organisation:item.host_organisation||null,expected_outcome:item.expected_outcome||null,
+        traveller_party:(item.assigned_travellers||[]).map(person=>enabled.has('traveller_dossier')?(person.display_name||person.reference):(person.reference||person.type)).filter(Boolean),
+        crew:(item.assigned_staff||[]).map(person=>({name:person.user_name,role:person.duty_role})),
+        resources:(item.assigned_assets||[]).map(asset=>asset.asset_type==='vehicle'?{type:'vehicle',registration:asset.registration,make:asset.make,model:asset.model}:{type:'guardian_tracking_device',assigned:true}),
+        accountable_role:item.responsible_role||null,planned_end_at:item.planned_end_at,actual_start_at:item.actual_start_at,actual_end_at:item.actual_end_at,
+      }]);
     }
   }
   if(enabled.has('travel_readiness'))rows.push(['travel_readiness',report.generated_at||'','Departure dossier',report.travel_readiness?.ready?'READY':'ACTION_REQUIRED',{blockers:report.travel_readiness?.blockers||[],warnings:report.travel_readiness?.warnings||[],counts:report.travel_readiness?.counts||{}}]);
@@ -387,7 +394,10 @@ function toCsv(report) {
       (entry.event_time||'Time not recorded')+' · '+(entry.location||'Location not recorded'),
       'APPROVED',
       {details:entry.details,remarks:entry.remarks||null,party_size:entry.party_size??null,
-       party_reference:entry.party_reference||null,timezone:report.timezone||null,classification:'INTERNAL_OPERATIONS'},
+       party_reference:entry.party_reference||null,end_time:entry.end_time||null,source_type:entry.source_type||'OPERATOR_ENTERED',
+       programme_item_id:entry.programme_item_id||null,source_event_id:entry.source_event_id||null,
+       actual_start_at:entry.actual_start_at||null,actual_end_at:entry.actual_end_at||null,
+       timezone:report.timezone||null,classification:'INTERNAL_OPERATIONS'},
     ]);
     rows.push(['daily_task_update',dtr.report_date||'','Actual activities','APPROVED',{narrative:dtr.task_update}]);
     rows.push(['daily_task_issues',dtr.report_date||'','Issues and delays','APPROVED',{narrative:dtr.issues||'None recorded.'}]);
@@ -625,13 +635,16 @@ function reportTravelDossierSections(report, enabled, type) {
       const items=day.items||[];
       if(items.length===0)dayLines.push('  No timed activities recorded.');
       for(const item of items){
-        const travellerLabel=enabled.has('traveller_dossier')?(item.traveller_display_name||item.traveller_reference):item.traveller_reference;
-        const traveller=travellerLabel?' · traveller '+travellerLabel:' · shared party';
+        const party=(item.assigned_travellers||[]).map(person=>enabled.has('traveller_dossier')?(person.display_name||person.reference):(person.reference||person.type)).filter(Boolean).join(', ');
+        const traveller=party?' · party '+party:' · shared party';
         const role=item.responsible_role?' · accountable role '+item.responsible_role:'';
-        const place=item.location_label?' · '+item.location_label:'';
+        const crew=(item.assigned_staff||[]).map(person=>person.user_name+' ('+person.duty_role.replaceAll('_',' ')+')').join(', ');
+        const resources=(item.assigned_assets||[]).map(asset=>asset.asset_type==='vehicle'?[asset.registration,asset.make,asset.model].filter(Boolean).join(' '):'Guardian tracking device assigned').join(', ');
+        const host=[item.host_name,item.host_organisation].filter(Boolean).join(' · ');
+        const place=item.location_label?' · '+item.location_label+(host?' · host '+host:''):'';
         const actual=item.actual_start_at?' · actual start '+timeLabel(item.actual_start_at,day.timezone):'';
         const actualEnd=item.actual_end_at?' · actual end '+timeLabel(item.actual_end_at,day.timezone):'';
-        dayLines.push('  '+String(item.sequence).padStart(2,'0')+' · '+timeLabel(item.planned_start_at,day.timezone)+'–'+timeLabel(item.planned_end_at,day.timezone)+' · '+item.title+' ['+item.item_type+'] · '+String(item.execution_status||'planned').toUpperCase()+traveller+role+place+actual+actualEnd);
+        dayLines.push('  '+String(item.sequence).padStart(2,'0')+' · '+timeLabel(item.planned_start_at,day.timezone)+'–'+timeLabel(item.planned_end_at,day.timezone)+' · '+item.title+' ['+item.item_type+'] · '+String(item.execution_status||'planned').toUpperCase()+traveller+role+place+(crew?' · crew '+crew:'')+(resources?' · resources '+resources:'')+(item.expected_outcome?' · outcome '+item.expected_outcome:'')+actual+actualEnd);
       }
     }
     sections.push({
@@ -792,7 +805,7 @@ function reportFocusSections(report) {
       dailySections.push({
         title:'Daily Activity Diary — INTERNAL OPERATIONS',
         body:activityLog.length?activityLog.map(entry=>[
-          (entry.event_time||'Time not recorded')+' · '+(entry.location||'Location not recorded'),
+          (entry.event_time||'Time not recorded')+(entry.end_time?'–'+entry.end_time:'')+' · '+(entry.location||'Location not recorded')+(entry.source_type==='PROGRAMME_EXECUTION'?' · linked programme execution':' · operator-entered'),
           entry.details,
           entry.remarks?'Remarks: '+entry.remarks:null,
           entry.party_size!=null?'Party size: '+entry.party_size:null,
@@ -891,7 +904,7 @@ async function reportSnapshot(db,org,j,type,date) {
       'WHERE f.org_id=$1 AND f.journey_id=$2 AND f.deleted_at IS NULL ORDER BY f.sequence,f.id',[org,j.id]),
     db('SELECT id,journey_date,timezone,day_title,briefing,operational_notes FROM sjm_itinerary_days WHERE org_id=$1 AND journey_id=$2 AND deleted_at IS NULL ORDER BY journey_date,id',[org,j.id]),
     db(
-      'SELECT i.id,i.day_id,i.sequence,i.item_type,i.title,i.location_label,i.planned_start_at,i.planned_end_at,i.execution_status,i.actual_start_at,i.actual_end_at,i.traveller_id,t.traveller_reference,t.traveller_type,'+travellerNameSql+' AS traveller_display_name,i.responsible_role '+
+      'SELECT i.id,i.day_id,i.sequence,i.item_type,i.title,i.description,i.location_label,i.planned_start_at,i.planned_end_at,i.execution_status,i.actual_start_at,i.actual_end_at,i.traveller_id,t.traveller_reference,t.traveller_type,'+travellerNameSql+' AS traveller_display_name,i.responsible_user_id,i.responsible_role,i.host_name,i.host_organisation,i.expected_outcome '+
       'FROM sjm_itinerary_items i LEFT JOIN sjm_travellers t ON t.id=i.traveller_id AND t.org_id=i.org_id AND t.journey_id=i.journey_id AND t.deleted_at IS NULL '+
       'WHERE i.org_id=$1 AND i.journey_id=$2 AND i.deleted_at IS NULL ORDER BY i.day_id,i.planned_start_at,i.sequence,i.id',[org,j.id]),
     db(
@@ -903,8 +916,27 @@ async function reportSnapshot(db,org,j,type,date) {
     db("SELECT i.id,i.incident_ref,i.incident_type,i.severity,i.status,i.title,i.occurred_at,i.location_label,i.created_at,COALESCE((SELECT jsonb_agg(jsonb_build_object('update_type',u.update_type,'narrative',u.narrative,'current_situation',u.current_situation,'actions_recorded',u.actions_recorded,'assistance_required',u.assistance_required,'next_update_at',u.next_update_at,'status_after_update',u.status_after_update,'created_at',u.created_at) ORDER BY u.created_at DESC) FROM (SELECT * FROM sjm_incident_updates WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY created_at DESC LIMIT 20) u),'[]'::jsonb) AS updates,COALESCE((SELECT jsonb_agg(jsonb_build_object('event_type',e.event_type,'recipient_role',e.recipient_role,'contact_method',e.contact_method,'decision_owner_role',e.decision_owner_role,'decision_summary',e.decision_summary,'destination_type',e.destination_type,'occurred_at',e.occurred_at,'note',e.note) ORDER BY e.occurred_at DESC) FROM (SELECT * FROM sjm_incident_command_events WHERE org_id=i.org_id AND journey_id=i.journey_id AND incident_id=i.id ORDER BY occurred_at DESC LIMIT 80) e),'[]'::jsonb) AS command_events FROM sjm_operational_incidents i WHERE i.org_id=$1 AND i.journey_id=$2 ORDER BY i.created_at DESC LIMIT 50",[org,j.id]),
     db("SELECT report_date::text AS report_date,revision,day_number,report_reference,activity_log,task_update,issues,future_intentions,threat_posture,status,approved_by,approved_at FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date AND status='APPROVED' ORDER BY revision DESC LIMIT 1",[org,j.id,date]),
   ]);
+  const reportItemIds=itemRows.rows.map(item=>item.id);
+  const [travellerAllocations,staffAllocations,assetAllocations]=reportItemIds.length
+    ? await Promise.all([
+        db("SELECT a.item_id,t.id AS traveller_id,t.traveller_reference,t.traveller_type,"+travellerNameSql+" AS display_name,a.sort_order FROM sjm_itinerary_item_travellers a JOIN sjm_travellers t ON t.id=a.traveller_id AND t.org_id=a.org_id AND t.journey_id=a.journey_id AND t.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.item_id=ANY($3::uuid[]) AND a.removed_at IS NULL ORDER BY a.item_id,a.sort_order,a.id",[org,j.id,reportItemIds]),
+        db("SELECT a.item_id,a.user_id,a.assignment_role AS duty_role,u.name AS user_name,a.sort_order FROM sjm_itinerary_item_staff a JOIN users u ON u.id=a.user_id AND u.org_id=a.org_id AND u.deleted_at IS NULL AND u.status='active' JOIN sjm_journey_participants p ON p.org_id=a.org_id AND p.journey_id=a.journey_id AND p.user_id=a.user_id AND p.duty_role=a.assignment_role AND p.removed_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.item_id=ANY($3::uuid[]) AND a.removed_at IS NULL ORDER BY a.item_id,a.sort_order,a.id",[org,j.id,reportItemIds]),
+        db("SELECT a.item_id,a.asset_type,a.assignment_role,v.registration,v.make,v.model FROM sjm_itinerary_item_assets a JOIN sjm_journey_assets j ON j.id=a.journey_asset_id AND j.org_id=a.org_id AND j.journey_id=a.journey_id AND j.removed_at IS NULL LEFT JOIN vehicles v ON v.id=j.vehicle_id AND v.org_id=j.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.item_id=ANY($3::uuid[]) AND a.removed_at IS NULL ORDER BY a.item_id,a.sort_order,a.id",[org,j.id,reportItemIds]),
+      ])
+    : [{rows:[]},{rows:[]},{rows:[]}];
+  const travellersByItem=new Map(),staffByItem=new Map(),assetsByItem=new Map();
+  for(const allocation of travellerAllocations.rows){const list=travellersByItem.get(allocation.item_id)||[];list.push({id:allocation.traveller_id,reference:allocation.traveller_reference,type:allocation.traveller_type,display_name:allocation.display_name});travellersByItem.set(allocation.item_id,list);}
+  for(const allocation of staffAllocations.rows){const list=staffByItem.get(allocation.item_id)||[];list.push({user_id:allocation.user_id,duty_role:allocation.duty_role,user_name:allocation.user_name});staffByItem.set(allocation.item_id,list);}
+  for(const allocation of assetAllocations.rows){const list=assetsByItem.get(allocation.item_id)||[];list.push({asset_type:allocation.asset_type,role:allocation.assignment_role,registration:allocation.registration,make:allocation.make,model:allocation.model});assetsByItem.set(allocation.item_id,list);}
   const itemsByDay=new Map();
-  for(const item of itemRows.rows){const list=itemsByDay.get(item.day_id)||[];list.push(item);itemsByDay.set(item.day_id,list);}
+  for(const item of itemRows.rows){
+    const assignedTravellers=travellersByItem.get(item.id)|| (item.traveller_id?[{id:item.traveller_id,reference:item.traveller_reference,type:item.traveller_type,display_name:item.traveller_display_name}]:[]);
+    const assignedStaff=staffByItem.get(item.id)||[];
+    const assignedAssets=assetsByItem.get(item.id)||[];
+    const list=itemsByDay.get(item.day_id)||[];
+    list.push({...item,assigned_travellers:assignedTravellers,assigned_staff:assignedStaff,assigned_assets:assignedAssets});
+    itemsByDay.set(item.day_id,list);
+  }
   const dailyProgramme=dayRows.rows.map(day=>({...day,items:itemsByDay.get(day.id)||[]}));
   const travelDocumentStatus=documentRows.rows[0]||{uploaded_count:0,verified_count:0,pending_review_count:0,rejected_count:0,expired_count:0};
   const missionDossierRecord=dossierRows.rows[0]||null,missionDossier=missionDossierRecord?.dossier||null;
@@ -938,7 +970,7 @@ async function reportSnapshot(db,org,j,type,date) {
     ],
     situation:{last_event:events[0]||null,open_stops:pendingStops,telemetry_status:telemetry.status},
     closeout_evidence:closeoutEvidence,
-    provenance:{planned_itinerary:'SJM journey and ordered stop records',route_assessment:assessment?'Stored Sonalit Route Safety assessment':'UNAVAILABLE',telemetry:'Latest device_locations fixes associated with directly assigned Guardian devices; not a route prediction',stop_confirmation:'Operator confirmation is not represented as GPS-derived proof',travellers:includeTravellerNames?'SJM traveller display names included because the client selected the traveller register section; contact, date of birth, emergency contact and document contents excluded':'SJM traveller reference and relationship only; personal details excluded',flight_segments:'SJM structured flight register; booking references and operator status notes excluded',daily_programme:'Dated SJM itinerary activities and recorded execution states; internal instructions, coordinates and execution notes excluded',travel_documents:'Aggregate status counts only; file names and document contents excluded',travel_readiness:'Server-evaluated SJM release checks and warnings',future_telemetry_timestamps:'Future-dated fixes are UNAVAILABLE and never treated as LIVE',fabricated_data_used:false},
+    provenance:{planned_itinerary:'SJM journey and ordered stop records',route_assessment:assessment?'Stored Sonalit Route Safety assessment':'UNAVAILABLE',telemetry:'Latest device_locations fixes associated with directly assigned Guardian devices; not a route prediction',stop_confirmation:'Operator confirmation is not represented as GPS-derived proof',travellers:includeTravellerNames?'SJM traveller display names included because the client selected the traveller register section; contact, date of birth, emergency contact and document contents excluded':'SJM traveller reference and relationship only; personal details excluded',flight_segments:'SJM structured flight register; booking references and operator status notes excluded',daily_programme:'Dated SJM activities with linked traveller-party, active crew-role and journey-asset allocations; internal instructions, precise coordinates and execution notes excluded',travel_documents:'Aggregate status counts only; file names and document contents excluded',travel_readiness:'Server-evaluated SJM release checks and warnings',future_telemetry_timestamps:'Future-dated fixes are UNAVAILABLE and never treated as LIVE',fabricated_data_used:false},
   };
 }
 
@@ -953,6 +985,49 @@ function renderPdf(doc,r) {
   doc.moveDown(3);
   const section=(name,body)=>{if(doc.y>710)doc.addPage();doc.fillColor('#0b132b').font('Helvetica-Bold').fontSize(11).text(name.toUpperCase(),42,doc.y);doc.moveDown(.45);doc.fillColor('#334155').font('Helvetica').fontSize(9).text(body||'No recorded data.',{width:510,lineGap:3});doc.moveDown(.9);};
   const evidenceNote=()=>{if(doc.y>700)doc.addPage();doc.moveDown(.5);doc.fillColor('#64748b').font('Helvetica').fontSize(7).text('Evidence note: PLANNED, ANALYSED, OBSERVED and OPERATOR_CONFIRMED data are separated. Operator confirmation is not GPS proof. Future-dated device fixes are not treated as LIVE.',42,doc.y,{width:510});};
+  const drawTable=(name,headers,rows,widths)=>{
+    if(!rows.length){section(name,'No recorded rows.');return;}
+    if(doc.y>705)doc.addPage();
+    doc.fillColor('#0b132b').font('Helvetica-Bold').fontSize(10).text(name,42,doc.y,{width:510});
+    doc.moveDown(.45);
+    let y=doc.y;
+    const pageBottom=()=>doc.page.height-40;
+    const drawRow=(cells,isHeader=false)=>{
+      const fontSize=isHeader?7:7.2;
+      const values=headers.map((_,index)=>String(cells[index]??'—'));
+      doc.font(isHeader?'Helvetica-Bold':'Helvetica').fontSize(fontSize);
+      const heights=values.map((value,index)=>doc.heightOfString(value,{width:widths[index]-10,fontSize,lineGap:1}));
+      const height=Math.max(18,...heights)+9;
+      if(y+height>pageBottom()&&!isHeader){
+        doc.addPage();y=doc.y;
+        drawRow(headers,true);
+        return drawRow(cells,false);
+      }
+      let x=42;
+      for(let index=0;index<values.length;index++){
+        const width=widths[index];
+        doc.lineWidth(0.45).rect(x,y,width,height).fillAndStroke(isHeader?'#0b132b':'#f8fafc',isHeader?'#0b132b':'#cbd5e1');
+        doc.fillColor(isHeader?'#ffffff':'#1e293b').font(isHeader?'Helvetica-Bold':'Helvetica').fontSize(fontSize)
+          .text(values[index],x+5,y+4,{width:width-10,height:height-8,lineGap:1});
+        x+=width;
+      }
+      y+=height;
+    };
+    drawRow(headers,true);
+    for(const entry of rows)drawRow(entry,false);
+    doc.y=y+9;
+  };
+  const localClock=(value,zone)=>{
+    if(!value)return '—';
+    const date=new Date(value);
+    if(!Number.isFinite(date.getTime()))return '—';
+    return date.toLocaleTimeString('en-GB',{timeZone:zone||r.timezone||'Africa/Nairobi',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  };
+  const movementParty=(item,includeNames)=>{
+    const people=item.assigned_travellers||[];
+    if(!people.length)return 'Shared / not specified';
+    return people.map(person=>(includeNames&&person.display_name)||person.reference||person.type||'Traveller').filter(Boolean).join(', ');
+  };
   if(type==='management_summary') {
     const s=r.summary||{},counts=s.status_counts||{},scope=r.data_scope||{};
     section('Portfolio overview',['Tenant-scoped journeys: '+(s.total_journeys??0),'Open journeys: '+(s.open_journeys??0),'Active / controlled movements: '+(s.active_controlled_journeys??0),'Planning queue: '+(s.planning_queue??0),'Awaiting approval: '+(s.approval_queue??0),'Paused / exception / on hold: '+(s.paused_exception_or_hold??0),'Awaiting arrival verification: '+(s.arrival_pending_verification??0),'Overdue planned arrivals: '+(s.overdue_journeys??0),'Route review required: '+(s.route_review_required??0),'Recorded events in preceding 24 hours: '+(s.recent_events_last_24h??0),'Event rows included in snapshot: '+(s.recent_events_included??0),'Event list truncated: '+(s.recent_events_truncated?'YES — capped at 250 rows':'NO')].join('\n'));
@@ -964,9 +1039,37 @@ function renderPdf(doc,r) {
     section('Evidence provenance',['All counts are scoped to the authenticated tenant.','Status aggregates cover all non-deleted journeys; the register is separately bounded and its completeness is recorded.','Telemetry freshness comes from device_locations timestamps and covers the included journey register.','No ETA, route, risk score, event or location is fabricated.','Data scope: '+JSON.stringify(scope)].join('\n'));
     evidenceNote();doc.end();return;
   }
-  for(const focus of reportFocusSections(r))section(focus.title,focus.body);
+  for(const focus of reportFocusSections(r)){
+    if(type==='pre_trip_brief'&&focus.title==='Day-by-day travel programme and execution')continue;
+    if(type==='daily'&&focus.title==='Daily Activity Diary — INTERNAL OPERATIONS')continue;
+    section(focus.title,focus.body);
+  }
   const enabled=new Set(enabledReportSections(profile));
   if(enabled.has('summary'))section('Mission summary',['Title: '+(j.title||'—'),'Purpose: '+(j.purpose||'—'),'Status: '+(j.status||'—'),'Client: '+(j.client_name||'Not linked'),'Origin: '+(j.origin_label||'—'),'Destination: '+(j.destination_label||'—'),'Planned departure: '+(j.planned_departure_at||'Not recorded'),'Planned arrival: '+(j.planned_arrival_at||'Not recorded')].join('\n'));
+  if(type==='pre_trip_brief'&&enabled.has('daily_programme')){
+    for(const day of r.daily_programme||[]){
+      const zone=day.timezone||r.timezone;
+      const rows=(day.items||[]).map(item=>{
+        const crew=(item.assigned_staff||[]).map(person=>person.user_name+' · '+person.duty_role.replaceAll('_',' ')).join(' / ');
+        const resources=(item.assigned_assets||[]).map(asset=>asset.asset_type==='vehicle'?[asset.registration,asset.make,asset.model].filter(Boolean).join(' '):'Guardian tracker assigned').join(' / ');
+        const place=[item.location_label,item.host_name,item.host_organisation].filter(Boolean).join(' · ');
+        const activity=[item.title,item.item_type,item.expected_outcome].filter(Boolean).join(' · ');
+        return [localClock(item.planned_start_at,zone)+'–'+localClock(item.planned_end_at,zone),activity,place,movementParty(item,enabled.has('traveller_dossier')),[crew,resources].filter(Boolean).join(' / ')||'Not assigned'];
+      });
+      drawTable('Movement programme · '+String(day.journey_date).slice(0,10)+' · '+(day.day_title||'Daily programme'),['LOCAL TIME','ACTIVITY / EXPECTED OUTCOME','LOCATION / HOST','PRINCIPAL PARTY','ASSIGNED CREW / RESOURCES'],rows,[68,130,92,92,128]);
+    }
+  }
+  if(type==='daily'&&r.daily_task_report){
+    const dtr=r.daily_task_report;
+    const rows=(Array.isArray(dtr.activity_log)?dtr.activity_log:[]).map(entry=>[
+      (entry.event_time||'—')+(entry.end_time?'–'+entry.end_time:''),
+      entry.location||'—',
+      entry.details||'—',
+      [entry.party_size==null?'':String(entry.party_size)+' persons',entry.party_reference||''].filter(Boolean).join(' · ')||'Not recorded',
+      entry.remarks||'—',
+    ]);
+    drawTable('Daily activity diary · '+(dtr.report_date||r.report_date)+' · '+(r.timezone||'mission timezone'),['LOCAL TIME','LOCATION','ACTIVITY / DETAILS','PARTY','REMARKS'],rows,[65,90,170,80,105]);
+  }
   if(enabled.has('itinerary'))section('Planned itinerary',(r.itinerary||[]).map((p,i)=>(i+1)+'. '+(p.name||p.label||'Route point')+' ['+p.lat+', '+p.lng+']').join('\n')||'No routed road geometry recorded. Endpoints are not presented as a road-following route.');
   if(enabled.has('stops'))section('Journey stops',(r.stops||[]).map(s=>s.sequence+'. '+s.name+' — '+s.stop_status+' — planned '+(s.planned_arrival_at||'time not recorded')+(s.confirmed_at?' — confirmed '+s.confirmed_at+' ('+(s.confirmation_source||'unknown')+')':'')).join('\n')||'No stops defined.');
   if(enabled.has('route_assessment'))section('Route safety assessment',r.route_assessment?['Route status: '+(r.route_assessment.route_status||'unknown'),'Safety gate: '+(r.route_assessment.safety_gate||'unknown'),'Risk score: '+(r.route_assessment.overall_risk_score??'not returned'),'Provider: '+(r.route_assessment.routing_provider||'not returned'),'Assessment: '+(r.route_assessment.ai_summary||'No assessment narrative returned')].join('\n'):'Route assessment unavailable; no verdict is inferred.');

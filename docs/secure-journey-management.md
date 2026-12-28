@@ -123,6 +123,26 @@ The versioned dossier contains:
 
 Saving creates a DRAFT revision. A manager can approve only the newest draft after the server has validated its scope, dates, assessment freshness, dated threat source, verified key locations and verified contacts. Saving a replacement draft supersedes only an earlier draft and leaves the currently approved revision effective. The approved revision is superseded atomically only when the replacement draft passes validation and is approved; the full revision history is retained. Database constraints and a transition trigger prevent editing a saved revision's JSON content or rewriting its identity. The release service only accepts the latest APPROVED revision, and checks the assessment's due date again at route approval/departure.
 
+### Movement-level party, crew and resource allocation
+
+The dated programme is modelled as movement/engagement records, not a flat list of appointments. Each item has its own local-time window, activity type, venue and coordinates when verified, host/presenter and organisation, expected outcome, linked flight leg, accountable lead/role, and execution record. A single item can cover several principals and accompanying travellers, several active mission crew members in distinct duty roles, and several journey-assigned resources.
+
+The allocation contract is normalised and tenant-scoped:
+- `sjm_itinerary_item_travellers` links a movement to one or more journey traveller records.
+- `sjm_itinerary_item_staff` links a movement to active journey participants and their actual duty roles (driver, backup driver, CPO, meet-and-greet, security escort, BAO and dispatcher).
+- `sjm_itinerary_item_assets` links a movement to journey-assigned vehicles and Guardian tracking devices. Vehicle registrations are shown as operational identifiers; device identity and telemetry are not inferred from an assignment.
+
+Composite journey/day/item foreign keys, row-level security and API checks prevent cross-journey allocation. Crew assignments are checked against an active participant and matching duty role before save. Changes are retained as removed-at records; current workspace and report views do not present a removed participant as active crew. The earlier single traveller and accountable-person fields remain supported, and the migration backfills eligible legacy assignments so existing programmes are not discarded.
+
+### Execution-to-report provenance
+
+The DTR diary accepts operator-entered events and completed-programme imports as two explicitly different sources. A programme import is eligible only when the item is completed, has actual start and end timestamps, a venue and a persisted completion event. The server verifies the source item, completion-event ID, exact actual timestamps, mission-local time, venue, activity detail and linked traveller party before accepting the DTR revision. Imported source fields and party references are read-only in the editor; an operator can still append an independent operator-entered diary record or remarks.
+
+This is a traceability link, not a GPS claim: completing a programme activity records authorised operator execution. It does not prove vehicle position, road traversal, flight arrival, passenger custody or message delivery. The daily snapshot keeps the approved DTR distinct from the programme plan and from generated report content.
+
+Pre-trip PDF exports render a day-by-day movement table with local time, activity/outcome, location/host, principal party, assigned crew and vehicles/tracking-resource status. Daily PDF exports render the approved actual-activity diary with start/end time, location, party, details and remarks. CSV exports carry the same movement allocations and DTR source identifiers for downstream audit. Sensitive passport files, document numbers, dates of birth, private phone/email and traveller medical history remain excluded from ordinary operational reports.
+
+
 ### Vehicle readiness and incidents
 
 For each directly assigned vehicle, an authorised driver, backup driver, CPO or dispatcher records an inspection against the mission-local departure date. The checklist follows the source material and includes fuel; engine oil; coolant/water; brake fluid; electricals/lights; tyres; spare wheel; jack/wheel brace; first-aid kit; warning triangles; high-visibility vests; communications/charging; tracking/personal safety device; maps/navigation; and food/water. Every item must be explicitly marked PASS or HOLD. NOT APPLICABLE is limited to the conditional stretcher and satellite-communications checks, and each such decision requires a recorded reason. Core checks such as brakes, tyres, fuel, restraints, documents and first aid cannot be waived as N/A. Any HOLD or missing inspection prevents road departure release. Inspection records are append-only; a new inspection does not rewrite an older one.

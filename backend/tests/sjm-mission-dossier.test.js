@@ -153,6 +153,52 @@ describe('SJM mission dossier validation',()=>{
     expect(outOfOrder.error).toBe('daily_report_diary_not_chronological');
   });
 
+  test('accepts DTR activity linked to completed programme evidence',()=>{
+    const result=validateDailyTaskReport({
+      report_date:'2026-12-13',day_number:1,
+      task_update:'Confirmed movement and handover activities were completed.',
+      future_intentions:'Continue with the approved programme and scheduled checks.',
+      activity_log:[{
+        event_time:'08:00',end_time:'08:45',location:'Airport arrivals',
+        details:'Airport arrival and secure transfer — handover completed.',
+        remarks:'All travellers accounted for.',
+        party_size:2,party_reference:'TRV-001, TRV-002',
+        source_type:'PROGRAMME_EXECUTION',
+        programme_item_id:'60000000-0000-4000-8000-000000000001',
+        source_event_id:'70000000-0000-4000-8000-000000000001',
+        actual_start_at:'2026-12-13T05:00:00.000Z',
+        actual_end_at:'2026-12-13T05:45:00.000Z',
+      }],
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.value.activity_log[0]).toMatchObject({
+      source_type:'PROGRAMME_EXECUTION',
+      programme_item_id:'60000000-0000-4000-8000-000000000001',
+      source_event_id:'70000000-0000-4000-8000-000000000001',
+      event_time:'08:00',end_time:'08:45',party_size:2,
+    });
+  });
+
+  test('rejects untraceable programme execution activity in a DTR',()=>{
+    const base={
+      report_date:'2026-12-13',day_number:1,
+      task_update:'Confirmed movement and handover activities were completed.',
+      future_intentions:'Continue with the approved programme and scheduled checks.',
+    };
+    const activity={
+      event_time:'08:00',end_time:'08:45',location:'Airport arrivals',
+      details:'Airport arrival and secure transfer — handover completed.',
+      source_type:'PROGRAMME_EXECUTION',
+      programme_item_id:'60000000-0000-4000-8000-000000000001',
+      source_event_id:'70000000-0000-4000-8000-000000000001',
+      actual_start_at:'2026-12-13T05:00:00.000Z',
+      actual_end_at:'2026-12-13T05:45:00.000Z',
+    };
+    expect(validateDailyTaskReport({...base,activity_log:[{...activity,source_event_id:null}]}).value).toBeUndefined();
+    expect(validateDailyTaskReport({...base,activity_log:[{...activity,end_time:null}]}).value).toBeUndefined();
+    expect(validateDailyTaskReport({...base,activity_log:[{...activity,actual_end_at:'not-a-time'}]}).value).toBeUndefined();
+  });
+
   test('requires explicit disposition for every vehicle and equipment check',()=>{
     const incomplete=validateInspection({inspection_date:'2026-12-13',checklist:{fuel:'PASS'}});
     expect(incomplete).toBeNull();

@@ -372,9 +372,25 @@ function validateDailyTaskReport(body) {
     const partySizeRaw=item.party_size;
     const partySize=partySizeRaw===undefined||partySizeRaw===null||partySizeRaw===''?null:Number(partySizeRaw);
     const partyReference=clean(item.party_reference,120);
+    const sourceType=clean(item.source_type,24)||'OPERATOR_ENTERED';
+    const programmeItemId=clean(item.programme_item_id,36)||null;
+    const sourceEventId=clean(item.source_event_id,36)||null;
+    const actualStartAt=clean(item.actual_start_at,48)||null;
+    const actualEndAt=clean(item.actual_end_at,48)||null;
+    const endTime=clean(item.end_time,5)||null;
+    const validUuid=value=>!value||/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    const validActualTimes=actualStartAt&&actualEndAt&&Number.isFinite(Date.parse(actualStartAt))&&Number.isFinite(Date.parse(actualEndAt))&&Date.parse(actualEndAt)>Date.parse(actualStartAt);
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(eventTime)||!location||details.length<5||
-      (partySize!==null&&(!Number.isInteger(partySize)||partySize<0||partySize>999)))return null;
-    return {event_time:eventTime,location,details,remarks:remarks||null,party_size:partySize,party_reference:partyReference||null};
+      (partySize!==null&&(!Number.isInteger(partySize)||partySize<0||partySize>999))||
+      !['OPERATOR_ENTERED','PROGRAMME_EXECUTION'].includes(sourceType)||
+      !validUuid(programmeItemId)||!validUuid(sourceEventId)||
+      (endTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime))||
+      (sourceType==='PROGRAMME_EXECUTION'&&(!programmeItemId||!sourceEventId||!validActualTimes||!endTime)))return null;
+    return {
+      event_time:eventTime,end_time:endTime||null,location,details,remarks:remarks||null,party_size:partySize,party_reference:partyReference||null,
+      source_type:sourceType,programme_item_id:programmeItemId,source_event_id:sourceEventId,
+      actual_start_at:actualStartAt,actual_end_at:actualEndAt,
+    };
   });
   if(!localDate(reportDate)||!Number.isInteger(dayNumber)||dayNumber<1||dayNumber>999||
      taskUpdate.length<10||futureIntentions.length<10||!Array.isArray(activityLog)) {
@@ -549,7 +565,47 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
       if(!Number.isFinite(expectedDay)||expectedDay<1||expectedDay>999||dayNumber!==expectedDay)
         return {error:'daily_report_day_number_mismatch',expected_day_number:expectedDay};
     }
-    const latest=await db('SELECT COALESCE(MAX(revision),0)::int AS revision FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date',[org,current.journey.id,reportDate]);
+    const programmeEntries=activityLog.filter(entry=>entry.source_type==='PROGRAMME_EXECUTION');
+    if(programmeEntries.length){
+      const sourceIds=programmeEntries.map(entry=>entry.programme_item_id);
+      if(new Set(sourceIds).size!==sourceIds.length)return {error:'duplicate_programme_activity_source'};
+      const sources=await db(
+        "SELECT i.id,i.title,i.description,i.execution_status,i.actual_start_at,i.actual_end_at,i.location_label,completion.id AS completion_event_id,"+
+        "COALESCE((SELECT COUNT(*)::int FROM sjm_itinerary_item_travellers a WHERE a.org_id=i.org_id AND a.journey_id=i.journey_id AND a.item_id=i.id AND a.removed_at IS NULL),0) AS party_size,"+
+        "COALESCE((SELECT string_agg(t.traveller_reference,', ' ORDER BY a.sort_order,t.traveller_reference) FROM sjm_itinerary_item_travellers a JOIN sjm_travellers t ON t.id=a.traveller_id AND t.org_id=a.org_id AND t.journey_id=a.journey_id AND t.deleted_at IS NULL WHERE a.org_id=i.org_id AND a.journey_id=i.journey_id AND a.item_id=i.id AND a.removed_at IS NULL),'') AS party_reference "+
+        "FROM sjm_itinerary_items i LEFT JOIN LATERAL (SELECT ev.id FROM sjm_itinerary_item_events ev WHERE ev.org_id=i.org_id AND ev.journey_id=i.journey_id AND ev.day_id=i.day_id AND ev.item_id=i.id AND ev.action='EXECUTION_COMPLETED' ORDER BY ev.observed_at DESC,ev.id DESC LIMIT 1) completion ON TRUE WHERE i.org_id=$1 AND i.journey_id=$2 AND i.id=ANY($3::uuid[]) AND i.deleted_at IS NULL",
+        [org,current.journey.id,sourceIds],
+      );
+      const byId=new Map(sources.rows.map(row=>[row.id,row]));
+      const missionTimezone=current.journey.timezone||'Africa/Nairobi';
+      const localTime=value=>{
+        const parts=new Intl.DateTimeFormat('en-GB',{timeZone:missionTimezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value));
+        const hour=parts.find(part=>part.type==='hour')?.value||'';
+        const minute=parts.find(part=>part.type==='minute')?.value||'';
+        return hour+':'+minute;
+      };
+      for(const entry of programmeEntries){
+        const source=byId.get(entry.programme_item_id);
+        const sourceDetails=source?[source.title,source.description].filter(Boolean).join(' — '):'';
+        const sourcePartySize=source&&Number(source.party_size)>0?Number(source.party_size):null;
+        if(!source||String(source.execution_status||'').toUpperCase()!=='COMPLETED'||
+          !source.actual_start_at||!source.actual_end_at||!source.completion_event_id||
+          entry.source_event_id!==source.completion_event_id||
+          Date.parse(source.actual_start_at)!==Date.parse(entry.actual_start_at)||
+          Date.parse(source.actual_end_at)!==Date.parse(entry.actual_end_at)||
+          dateInTimezone(source.actual_start_at,missionTimezone)!==reportDate||
+          dateInTimezone(source.actual_end_at,missionTimezone)!==reportDate||
+          localTime(source.actual_start_at)!==entry.event_time||
+          localTime(source.actual_end_at)!==entry.end_time||
+          String(source.location_label||'').trim()!==entry.location.trim()||
+          String(sourceDetails).trim()!==entry.details.trim()||
+          (entry.party_size??null)!==sourcePartySize||
+          String(entry.party_reference||'')!==String(source.party_reference||'')){
+          return {error:'programme_activity_source_not_verified'};
+        }
+      }
+    }
+        const latest=await db('SELECT COALESCE(MAX(revision),0)::int AS revision FROM sjm_daily_report_revisions WHERE org_id=$1 AND journey_id=$2 AND report_date=$3::date',[org,current.journey.id,reportDate]);
     const revision=Number(latest.rows[0]?.revision||0)+1;
     const referenceBase=String(current.journey.reference||'SJM').replace(/[^A-Za-z0-9-]/g,'-').slice(0,60);
     const reportReference='SJM-DTR-'+referenceBase+'-'+reportDate.replaceAll('-','')+'-R'+revision;
@@ -569,6 +625,8 @@ router.post('/daily-reports',asyncHandler(async(req,res)=>{
   if(outcome?.error==='report_date_in_future')return inputError(res,'report_date_in_future','A Daily Task Report cannot be dated in the future in the mission timezone.',422);
   if(outcome?.error==='report_date_outside_task_order')return inputError(res,'report_date_outside_task_order','The report date must fall within the authorised task-order dates.',422);
   if(outcome?.error==='daily_report_day_number_mismatch')return inputError(res,'daily_report_day_number_mismatch','The day number must match the report date counted from the authorised task start date.',422);
+  if(outcome?.error==='duplicate_programme_activity_source')return inputError(res,'duplicate_programme_activity_source','Each completed programme activity can be imported only once into a DTR revision.',422);
+  if(outcome?.error==='programme_activity_source_not_verified')return inputError(res,'programme_activity_source_not_verified','An imported DTR activity must match a completed programme item, its actual timestamps, venue and completion event for the selected mission-local date.',422);
   res.status(201).json({data:outcome.data});
 }));
 

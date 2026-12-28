@@ -144,8 +144,35 @@ function itemInput(body, timezone) {
   if (body.responsible_user_id != null && body.responsible_user_id !== '' && !UUID.test(String(body.responsible_user_id))) return { error: 'invalid_responsible_user' };
   if (body.traveller_id != null && body.traveller_id !== '' && !UUID.test(String(body.traveller_id))) return { error: 'traveller_not_found' };
   if (body.flight_segment_id != null && body.flight_segment_id !== '' && !UUID.test(String(body.flight_segment_id))) return { error: 'flight_segment_not_found' };
+  const normaliseIds = (value, fallback) => {
+    if (value === undefined) return fallback;
+    if (!Array.isArray(value) || value.length > 30) return null;
+    const ids = value.map(entry => String(entry || ''));
+    if (ids.some(id => !UUID.test(id)) || new Set(ids).size !== ids.length) return null;
+    return ids;
+  };
+  const travellerIds = normaliseIds(body.traveller_ids, body.traveller_id ? [String(body.traveller_id)] : []);
+  const journeyAssetIds = normaliseIds(body.journey_asset_ids, []);
+  if (!travellerIds || !journeyAssetIds) return { error: 'invalid_itinerary_item_allocations' };
+  const rawStaff = body.staff_assignments === undefined
+    ? (body.responsible_user_id && body.responsible_role ? [{ user_id: body.responsible_user_id, duty_role: body.responsible_role }] : [])
+    : body.staff_assignments;
+  if (!Array.isArray(rawStaff) || rawStaff.length > 30) return { error: 'invalid_itinerary_item_staff' };
+  const staffAssignments = rawStaff.map(item => ({
+    user_id: String(item?.user_id || ''),
+    duty_role: txt(item?.duty_role, 48),
+  }));
   const responsibleRole = txt(body.responsible_role, 48) || null;
   if (responsibleRole && !DUTY_ROLES.has(responsibleRole)) return { error: 'invalid_responsible_role' };
+  if (body.responsible_user_id && responsibleRole &&
+      !staffAssignments.some(item => item.user_id === String(body.responsible_user_id) && item.duty_role === responsibleRole)) {
+    if (staffAssignments.length >= 30) return { error: 'invalid_itinerary_item_staff' };
+    staffAssignments.push({ user_id: String(body.responsible_user_id), duty_role: responsibleRole });
+  }
+  const staffKeys = staffAssignments.map(item => item.user_id + ':' + item.duty_role);
+  if (staffAssignments.some(item => !UUID.test(item.user_id) || !DUTY_ROLES.has(item.duty_role)) || new Set(staffKeys).size !== staffKeys.length) {
+    return { error: 'invalid_itinerary_item_staff' };
+  }
   return { value: {
     title, item_type: type, description: txt(body.description, 2000) || null,
     location_label: txt(body.location_label, 240) || null,
@@ -153,12 +180,81 @@ function itemInput(body, timezone) {
     planned_start_at: new Date(start).toISOString(), planned_end_at: new Date(end).toISOString(),
     responsible_user_id: body.responsible_user_id || null,
     responsible_role: responsibleRole,
-    traveller_id: body.traveller_id || null,
+    traveller_id: travellerIds.length === 1 ? travellerIds[0] : null,
+    traveller_ids: travellerIds,
+    journey_asset_ids: journeyAssetIds,
+    staff_assignments: staffAssignments,
+    host_name: txt(body.host_name, 160) || null,
+    host_organisation: txt(body.host_organisation, 160) || null,
+    expected_outcome: txt(body.expected_outcome, 2000) || null,
     flight_segment_id: body.flight_segment_id || null,
     sequence: body.sequence || null,
   } };
 }
 
+async function validateItemAllocations(db, orgId, journeyId, values) {
+  if (values.traveller_ids.length) {
+    const found = await db('SELECT id FROM sjm_travellers WHERE org_id=$1 AND journey_id=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL', [orgId,journeyId,values.traveller_ids]);
+    if (found.rows.length !== values.traveller_ids.length) return 'traveller_not_found';
+  }
+  if (values.journey_asset_ids.length) {
+    const found = await db('SELECT id FROM sjm_journey_assets WHERE org_id=$1 AND journey_id=$2 AND id=ANY($3::uuid[]) AND removed_at IS NULL', [orgId,journeyId,values.journey_asset_ids]);
+    if (found.rows.length !== values.journey_asset_ids.length) return 'journey_asset_not_found';
+  }
+  if (values.responsible_user_id) {
+    const accountable = await db(
+      "SELECT p.user_id,p.duty_role FROM sjm_journey_participants p JOIN users u ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE p.org_id=$1 AND p.journey_id=$2 AND p.user_id=$3 AND p.removed_at IS NULL AND ($4::text IS NULL OR p.duty_role=$4)",
+      [orgId,journeyId,values.responsible_user_id,values.responsible_role],
+    );
+    if (!accountable.rows.length) return 'staff_assignment_not_found';
+  }
+  if (values.staff_assignments.length) {
+    const userIds = [...new Set(values.staff_assignments.map(item => item.user_id))];
+    const roles = [...new Set(values.staff_assignments.map(item => item.duty_role))];
+    const found = await db(
+      "SELECT p.user_id,p.duty_role FROM sjm_journey_participants p JOIN users u ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE p.org_id=$1 AND p.journey_id=$2 AND p.user_id=ANY($3::uuid[]) AND p.duty_role=ANY($4::text[]) AND p.removed_at IS NULL",
+      [orgId,journeyId,userIds,roles],
+    );
+    const foundPairs = new Set(found.rows.map(item => item.user_id + ':' + item.duty_role));
+    if (values.staff_assignments.some(item => !foundPairs.has(item.user_id + ':' + item.duty_role))) return 'staff_assignment_not_found';
+  }
+  return null;
+}
+
+async function syncItemAllocations(db, req, journeyId, dayId, itemId, values) {
+  const orgId = req.user.org_id;
+  const [travellers, assets, staff] = await Promise.all([
+    values.traveller_ids.length
+      ? db('SELECT id,traveller_type FROM sjm_travellers WHERE org_id=$1 AND journey_id=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL', [orgId,journeyId,values.traveller_ids])
+      : Promise.resolve({ rows: [] }),
+    values.journey_asset_ids.length
+      ? db('SELECT id,asset_type FROM sjm_journey_assets WHERE org_id=$1 AND journey_id=$2 AND id=ANY($3::uuid[]) AND removed_at IS NULL', [orgId,journeyId,values.journey_asset_ids])
+      : Promise.resolve({ rows: [] }),
+    values.staff_assignments.length
+      ? db("SELECT p.user_id,p.duty_role,u.name AS user_name FROM sjm_journey_participants p JOIN users u ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE p.org_id=$1 AND p.journey_id=$2 AND p.user_id=ANY($3::uuid[]) AND p.duty_role=ANY($4::text[]) AND p.removed_at IS NULL", [orgId,journeyId,[...new Set(values.staff_assignments.map(item=>item.user_id))],[...new Set(values.staff_assignments.map(item=>item.duty_role))]])
+      : Promise.resolve({ rows: [] }),
+  ]);
+  await db('UPDATE sjm_itinerary_item_travellers SET removed_at=NOW(),removed_by=$5 WHERE org_id=$1 AND journey_id=$2 AND item_id=$3 AND removed_at IS NULL AND NOT (traveller_id=ANY($4::uuid[]))', [orgId,journeyId,itemId,values.traveller_ids,req.user.id]);
+  await db('UPDATE sjm_itinerary_item_assets SET removed_at=NOW(),removed_by=$5 WHERE org_id=$1 AND journey_id=$2 AND item_id=$3 AND removed_at IS NULL AND NOT (journey_asset_id=ANY($4::uuid[]))', [orgId,journeyId,itemId,values.journey_asset_ids,req.user.id]);
+  const staffKeys = values.staff_assignments.map(item => item.user_id + ':' + item.duty_role);
+  await db(
+    "UPDATE sjm_itinerary_item_staff SET removed_at=NOW(),removed_by=$5 WHERE org_id=$1 AND journey_id=$2 AND item_id=$3 AND removed_at IS NULL AND NOT ((user_id::text || ':' || assignment_role)=ANY($4::text[]))",
+    [orgId,journeyId,itemId,staffKeys,req.user.id],
+  );
+  for (const [index, traveller] of travellers.rows.entries()) {
+    const role = ['principal','accompanying','assistant','dependent','other'].includes(traveller.traveller_type) ? traveller.traveller_type : 'traveller';
+    await db('INSERT INTO sjm_itinerary_item_travellers (org_id,journey_id,day_id,item_id,traveller_id,assignment_role,sort_order,assigned_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (org_id,journey_id,item_id,traveller_id) WHERE removed_at IS NULL DO NOTHING', [orgId,journeyId,dayId,itemId,traveller.id,role,index,req.user.id]);
+  }
+  for (const [index, assignment] of staff.rows.entries()) {
+    if (!staffKeys.includes(assignment.user_id + ':' + assignment.duty_role)) continue;
+    await db('INSERT INTO sjm_itinerary_item_staff (org_id,journey_id,day_id,item_id,user_id,assignment_role,sort_order,assigned_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (org_id,journey_id,item_id,user_id,assignment_role) WHERE removed_at IS NULL DO NOTHING', [orgId,journeyId,dayId,itemId,assignment.user_id,assignment.duty_role,index,req.user.id]);
+  }
+  let vehicleIndex = 0;
+  for (const asset of assets.rows) {
+    const role = asset.asset_type === 'guardian_device' ? 'tracking_device' : vehicleIndex++ === 0 ? 'primary_vehicle' : 'support_vehicle';
+    await db('INSERT INTO sjm_itinerary_item_assets (org_id,journey_id,day_id,item_id,journey_asset_id,assignment_role,sort_order,assigned_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (org_id,journey_id,item_id,journey_asset_id) WHERE removed_at IS NULL DO NOTHING', [orgId,journeyId,dayId,itemId,asset.id,role,values.journey_asset_ids.indexOf(asset.id),req.user.id]);
+  }
+}
 async function access(db, req, lock = 'FOR SHARE') {
   const id = String(req.params.id || '');
   if (!UUID.test(id)) return { error: 'journey_not_found' };
@@ -178,6 +274,8 @@ function responseError(res, result) {
   if (!result?.error) return false;
   if (result.error === 'journey_not_found') res.status(404).json({ error: 'journey_not_found' });
   else if (result.error === 'traveller_not_found') res.status(404).json({ error: 'traveller_not_found' });
+  else if (result.error === 'journey_asset_not_found') res.status(404).json({ error: 'journey_asset_not_found', message: 'One or more selected movement resources are no longer assigned to this journey.' });
+  else if (result.error === 'staff_assignment_not_found') res.status(404).json({ error: 'staff_assignment_not_found', message: 'A selected crew member is no longer an active member of this journey in that duty role.' });
   else if (result.error === 'flight_segment_not_found') res.status(404).json({ error: 'flight_segment_not_found' });
   else if (result.error === 'flight_segment_immutable') res.status(409).json({ error: 'flight_segment_immutable', message: 'Flight schedule details are locked after boarding, departure, landing, cancellation or diversion. Record status observations separately.' });
   else if (result.error === 'activity_already_started') res.status(409).json({ error: 'activity_already_started', message: 'The original plan is locked after execution begins. Preserve it and create a new activity for revised work.' });
@@ -295,22 +393,65 @@ router.get('/', asyncHandler(async (req, res) => {
       [org, id],
     );
     const itemResult = await db(
-      'SELECT i.id,i.day_id,i.sequence,i.item_type,i.title,i.description,i.location_label,i.location_lat,i.location_lng,i.planned_start_at,i.planned_end_at,i.responsible_user_id,i.responsible_role,i.traveller_id,t.display_name AS traveller_display_name,i.flight_segment_id,i.execution_status,i.actual_start_at,i.actual_end_at,i.execution_note,u.name AS responsible_name ' +
-      'FROM sjm_itinerary_items i LEFT JOIN users u ON u.id=i.responsible_user_id AND u.org_id=i.org_id AND u.deleted_at IS NULL AND u.status=\'active\' AND EXISTS (SELECT 1 FROM sjm_journey_participants p WHERE p.org_id=i.org_id AND p.journey_id=i.journey_id AND p.user_id=i.responsible_user_id AND p.removed_at IS NULL) LEFT JOIN LATERAL (SELECT concat_ws(\' \',tr.title,tr.given_name,tr.family_name) AS display_name FROM sjm_travellers tr WHERE tr.id=i.traveller_id AND tr.org_id=i.org_id AND tr.journey_id=i.journey_id AND tr.deleted_at IS NULL LIMIT 1) t ON TRUE ' +
+      'SELECT i.id,i.day_id,i.sequence,i.item_type,i.title,i.description,i.location_label,i.location_lat,i.location_lng,i.planned_start_at,i.planned_end_at,i.host_name,i.host_organisation,i.expected_outcome,i.responsible_user_id,i.responsible_role,i.traveller_id,t.display_name AS traveller_display_name,i.flight_segment_id,i.execution_status,i.actual_start_at,i.actual_end_at,i.execution_note,u.name AS responsible_name,completion.id AS completion_event_id ' +
+      'FROM sjm_itinerary_items i LEFT JOIN users u ON u.id=i.responsible_user_id AND u.org_id=i.org_id AND u.deleted_at IS NULL AND u.status=\'active\' AND EXISTS (SELECT 1 FROM sjm_journey_participants p WHERE p.org_id=i.org_id AND p.journey_id=i.journey_id AND p.user_id=i.responsible_user_id AND p.removed_at IS NULL) LEFT JOIN LATERAL (SELECT concat_ws(\' \',tr.title,tr.given_name,tr.family_name) AS display_name FROM sjm_travellers tr WHERE tr.id=i.traveller_id AND tr.org_id=i.org_id AND tr.journey_id=i.journey_id AND tr.deleted_at IS NULL LIMIT 1) t ON TRUE LEFT JOIN LATERAL (SELECT ev.id FROM sjm_itinerary_item_events ev WHERE ev.org_id=i.org_id AND ev.journey_id=i.journey_id AND ev.day_id=i.day_id AND ev.item_id=i.id AND ev.action=\'EXECUTION_COMPLETED\' ORDER BY ev.observed_at DESC,ev.id DESC LIMIT 1) completion ON TRUE ' +
       'WHERE i.org_id=$1 AND i.journey_id=$2 AND i.deleted_at IS NULL ORDER BY i.day_id,i.planned_start_at,i.sequence,i.id',
       [org, id],
     );
-    const byDay = new Map();
-    for (const item of itemResult.rows) {
+    const itemIds = itemResult.rows.map(item => item.id);
+    const [travellerAllocationResult, assetAllocationResult, staffAllocationResult] = itemIds.length
+      ? await Promise.all([
+          db('SELECT a.item_id,a.traveller_id,a.assignment_role,a.sort_order,t.traveller_reference,t.traveller_type,concat_ws(\' \',t.title,t.given_name,t.family_name) AS display_name FROM sjm_itinerary_item_travellers a JOIN sjm_travellers t ON t.id=a.traveller_id AND t.org_id=a.org_id AND t.journey_id=a.journey_id AND t.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.item_id=ANY($3::uuid[]) AND a.removed_at IS NULL ORDER BY a.item_id,a.sort_order,a.id', [org,id,itemIds]),
+          db('SELECT a.item_id,a.journey_asset_id,a.assignment_role,a.sort_order,j.asset_type,j.vehicle_id,j.guardian_device_id,v.registration,v.make,v.model,v.color FROM sjm_itinerary_item_assets a JOIN sjm_journey_assets j ON j.id=a.journey_asset_id AND j.org_id=a.org_id AND j.journey_id=a.journey_id AND j.removed_at IS NULL LEFT JOIN vehicles v ON v.id=j.vehicle_id AND v.org_id=j.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.item_id=ANY($3::uuid[]) AND a.removed_at IS NULL ORDER BY a.item_id,a.sort_order,a.id', [org,id,itemIds]),
+          db("SELECT a.item_id,a.user_id,a.assignment_role,a.sort_order,u.name AS user_name FROM sjm_itinerary_item_staff a JOIN users u ON u.id=a.user_id AND u.org_id=a.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE a.org_id=$1 AND a.journey_id=$2 AND a.item_id=ANY($3::uuid[]) AND a.removed_at IS NULL AND EXISTS (SELECT 1 FROM sjm_journey_participants p WHERE p.org_id=a.org_id AND p.journey_id=a.journey_id AND p.user_id=a.user_id AND p.duty_role=a.assignment_role AND p.removed_at IS NULL) ORDER BY a.item_id,a.sort_order,a.id", [org,id,itemIds]),
+        ])
+      : [{ rows: [] },{ rows: [] },{ rows: [] }];
+    const journeyAssetResult = await db('SELECT a.id,a.asset_type,a.assignment_role,a.vehicle_id,a.guardian_device_id,v.registration,v.make,v.model,v.color FROM sjm_journey_assets a LEFT JOIN vehicles v ON v.id=a.vehicle_id AND v.org_id=a.org_id AND v.deleted_at IS NULL WHERE a.org_id=$1 AND a.journey_id=$2 AND a.removed_at IS NULL ORDER BY a.sort_order,a.id', [org,id]);
+    const travellersByItem = new Map(), assetsByItem = new Map(), staffByItem = new Map();
+    for (const allocation of travellerAllocationResult.rows) {
+      const list = travellersByItem.get(allocation.item_id) || [];
+      list.push({ id: allocation.traveller_id, reference: allocation.traveller_reference, type: allocation.traveller_type, role: allocation.assignment_role, display_name: allocation.display_name });
+      travellersByItem.set(allocation.item_id, list);
+    }
+    for (const allocation of assetAllocationResult.rows) {
+      const list = assetsByItem.get(allocation.item_id) || [];
+      list.push({
+        id: allocation.journey_asset_id, asset_type: allocation.asset_type, role: allocation.assignment_role,
+        vehicle_id: allocation.vehicle_id, guardian_device_id: allocation.guardian_device_id,
+        registration: allocation.registration, make: allocation.make, model: allocation.model, color: allocation.color,
+      });
+      assetsByItem.set(allocation.item_id, list);
+    }
+    for (const allocation of staffAllocationResult.rows) {
+      const list = staffByItem.get(allocation.item_id) || [];
+      list.push({ user_id: allocation.user_id, duty_role: allocation.assignment_role, user_name: allocation.user_name });
+      staffByItem.set(allocation.item_id, list);
+    }
+        const byDay = new Map();
+    for (const sourceItem of itemResult.rows) {
+      const assignedTravellers = travellersByItem.get(sourceItem.id) || (sourceItem.traveller_id ? [{
+        id: sourceItem.traveller_id, role: 'traveller', display_name: sourceItem.traveller_display_name,
+      }] : []);
+      const assignedAssets = assetsByItem.get(sourceItem.id) || [];
+      const item = {
+        ...sourceItem,
+        assigned_travellers: assignedTravellers,
+        traveller_ids: assignedTravellers.map(person => person.id),
+        assigned_assets: assignedAssets,
+        journey_asset_ids: assignedAssets.map(asset => asset.id),
+        assigned_staff: staffByItem.get(sourceItem.id) || [],
+        staff_assignments: (staffByItem.get(sourceItem.id) || []).map(person => ({ user_id: person.user_id, duty_role: person.duty_role })),
+      };
       const list = byDay.get(item.day_id) || [];
       list.push(item);
       byDay.set(item.day_id, list);
     }
-    const readiness = await loadTravelReadiness(db, current.journey, 'departure');
+        const readiness = await loadTravelReadiness(db, current.journey, 'departure');
     return { data: {
       travellers, documents,
       flights: flightResult.rows.map(flight => ({ ...flight, allowed_next_statuses: flightStatusOptions(flight.status) })),
       days: dayResult.rows.map(day => ({ ...day, items: byDay.get(day.id) || [] })),
+      assigned_assets: journeyAssetResult.rows,
       readiness,
       access: { manager: isManager, user_id: req.user.id, duty_roles: current.roles },
       legacy_flight_reference: {
@@ -320,7 +461,7 @@ router.get('/', asyncHandler(async (req, res) => {
         flight_number: current.journey.flight_number || null,
         scheduled_at: current.journey.flight_scheduled_at || null,
       },
-      provenance: { traveller_records: 'SJM traveller register; personal details manager-only', travel_documents: isManager ? 'Private SJM evidence objects; requires dedicated private SJM R2 configuration' : 'Not exposed to field roles', flight_status: 'Operator-entered unless a separately identified provider observation is returned', itinerary_execution: 'Operator-recorded execution events; not device or GPS proof' },
+      provenance: { traveller_records: 'SJM traveller register; personal details manager-only', travel_documents: isManager ? 'Private SJM evidence objects; requires dedicated private SJM R2 configuration' : 'Not exposed to field roles', flight_status: 'Operator-entered unless a separately identified provider observation is returned', itinerary_execution: 'Operator-recorded execution events; not device or GPS proof', movement_allocations: 'Multiple travellers and movement resources are linked to each programme item; assignment changes are retained as history.' },
     } };
   });
   if (responseError(res, result)) return;
@@ -742,10 +883,8 @@ router.post('/days/:dayId/items', managerOnly, asyncHandler(async (req, res) => 
     if (normalized.error) return normalized;
     const v = normalized.value;
     if (localDate(v.planned_start_at, day.timezone) !== String(day.journey_date).slice(0,10)) return { error: 'itinerary_item_day_mismatch' };
-    if (v.traveller_id) {
-      const traveller = await db('SELECT id FROM sjm_travellers WHERE id=$1 AND org_id=$2 AND journey_id=$3 AND deleted_at IS NULL', [v.traveller_id,req.user.org_id,current.journey.id]);
-      if (!traveller.rows.length) return { error: 'traveller_not_found' };
-    }
+    const allocationError = await validateItemAllocations(db, req.user.org_id, current.journey.id, v);
+    if (allocationError) return { error: allocationError };
     if (v.responsible_user_id) {
       if (!UUID.test(String(v.responsible_user_id))) return { error: 'invalid_responsible_user' };
       const assigned = await db("SELECT 1 FROM sjm_journey_participants p JOIN users u ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE p.org_id=$1 AND p.journey_id=$2 AND p.user_id=$3 AND p.removed_at IS NULL LIMIT 1", [req.user.org_id,current.journey.id,v.responsible_user_id]);
@@ -759,11 +898,12 @@ router.post('/days/:dayId/items', managerOnly, asyncHandler(async (req, res) => 
     const sequenceResult = await db('SELECT COALESCE(MAX(sequence),0)+1 AS sequence FROM sjm_itinerary_items WHERE org_id=$1 AND journey_id=$2 AND day_id=$3 AND deleted_at IS NULL', [req.user.org_id,current.journey.id,day.id]);
     const sequence = v.sequence || sequenceResult.rows[0].sequence;
     const saved = await db(
-      'INSERT INTO sjm_itinerary_items (org_id,journey_id,day_id,traveller_id,sequence,item_type,title,description,location_label,location_lat,location_lng,planned_start_at,planned_end_at,responsible_user_id,responsible_role,flight_segment_id,created_by,updated_by) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17) RETURNING *',
-      [req.user.org_id,current.journey.id,day.id,v.traveller_id,sequence,v.item_type,v.title,v.description,v.location_label,v.location_lat,v.location_lng,v.planned_start_at,v.planned_end_at,v.responsible_user_id,v.responsible_role,v.flight_segment_id,req.user.id],
+      'INSERT INTO sjm_itinerary_items (org_id,journey_id,day_id,traveller_id,sequence,item_type,title,description,location_label,location_lat,location_lng,planned_start_at,planned_end_at,host_name,host_organisation,expected_outcome,responsible_user_id,responsible_role,flight_segment_id,created_by,updated_by) ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20) RETURNING *',
+      [req.user.org_id,current.journey.id,day.id,v.traveller_id,sequence,v.item_type,v.title,v.description,v.location_label,v.location_lat,v.location_lng,v.planned_start_at,v.planned_end_at,v.host_name,v.host_organisation,v.expected_outcome,v.responsible_user_id,v.responsible_role,v.flight_segment_id,req.user.id],
     );
-    await db("INSERT INTO sjm_itinerary_item_events (org_id,journey_id,day_id,item_id,actor_id,action,detail) VALUES ($1,$2,$3,$4,$5,'PLAN_CREATED',$6)", [req.user.org_id,current.journey.id,day.id,saved.rows[0].id,req.user.id,JSON.stringify({ sequence, item_type: v.item_type })]);
+    await syncItemAllocations(db, req, current.journey.id, day.id, saved.rows[0].id, v);
+    await db("INSERT INTO sjm_itinerary_item_events (org_id,journey_id,day_id,item_id,actor_id,action,detail) VALUES ($1,$2,$3,$4,$5,'PLAN_CREATED',$6)", [req.user.org_id,current.journey.id,day.id,saved.rows[0].id,req.user.id,JSON.stringify({ sequence, item_type: v.item_type, traveller_count: v.traveller_ids.length, asset_count: v.journey_asset_ids.length })]);
     await audit(db, req, current.journey.id, 'PLAN_ITEM_CREATED', saved.rows[0].id, { day_id: day.id, sequence });
     return { data: saved.rows[0] };
   });
@@ -790,10 +930,8 @@ router.patch('/items/:itemId', managerOnly, asyncHandler(async (req, res) => {
     if (normalized.error) return normalized;
     const v = normalized.value;
     if (localDate(v.planned_start_at, existing.rows[0].timezone) !== String(existing.rows[0].journey_date).slice(0,10)) return { error: 'itinerary_item_day_mismatch' };
-    if (v.traveller_id) {
-      const traveller = await db('SELECT id FROM sjm_travellers WHERE id=$1 AND org_id=$2 AND journey_id=$3 AND deleted_at IS NULL', [v.traveller_id,req.user.org_id,current.journey.id]);
-      if (!traveller.rows.length) return { error: 'traveller_not_found' };
-    }
+    const allocationError = await validateItemAllocations(db, req.user.org_id, current.journey.id, v);
+    if (allocationError) return { error: allocationError };
     if (v.responsible_user_id) {
       const assigned = await db("SELECT 1 FROM sjm_journey_participants p JOIN users u ON u.id=p.user_id AND u.org_id=p.org_id AND u.deleted_at IS NULL AND u.status='active' WHERE p.org_id=$1 AND p.journey_id=$2 AND p.user_id=$3 AND p.removed_at IS NULL LIMIT 1", [req.user.org_id,current.journey.id,v.responsible_user_id]);
       if (!assigned.rows.length) return { error: 'responsible_user_not_assigned' };
@@ -806,10 +944,11 @@ router.patch('/items/:itemId', managerOnly, asyncHandler(async (req, res) => {
     const sequenceConflict = await db('SELECT id FROM sjm_itinerary_items WHERE org_id=$1 AND journey_id=$2 AND day_id=$3 AND sequence=$4 AND id<>$5 AND deleted_at IS NULL LIMIT 1', [req.user.org_id,current.journey.id,existing.rows[0].day_id,sequence,req.params.itemId]);
     if (sequenceConflict.rows.length) return { error: 'conflict', message: 'That programme sequence is already occupied. Choose a different position.' };
     const saved = await db(
-      'UPDATE sjm_itinerary_items SET sequence=$1,item_type=$2,title=$3,description=$4,location_label=$5,location_lat=$6,location_lng=$7,planned_start_at=$8,planned_end_at=$9,responsible_user_id=$10,responsible_role=$11,traveller_id=$12,flight_segment_id=$13,sequence_revision=sequence_revision+1,updated_by=$14,updated_at=NOW() WHERE id=$15 AND org_id=$16 AND journey_id=$17 RETURNING *',
-      [sequence,v.item_type,v.title,v.description,v.location_label,v.location_lat,v.location_lng,v.planned_start_at,v.planned_end_at,v.responsible_user_id,v.responsible_role,v.traveller_id,v.flight_segment_id,req.user.id,req.params.itemId,req.user.org_id,current.journey.id],
+      'UPDATE sjm_itinerary_items SET sequence=$1,item_type=$2,title=$3,description=$4,location_label=$5,location_lat=$6,location_lng=$7,planned_start_at=$8,planned_end_at=$9,host_name=$10,host_organisation=$11,expected_outcome=$12,responsible_user_id=$13,responsible_role=$14,traveller_id=$15,flight_segment_id=$16,sequence_revision=sequence_revision+1,updated_by=$17,updated_at=NOW() WHERE id=$18 AND org_id=$19 AND journey_id=$20 RETURNING *',
+      [sequence,v.item_type,v.title,v.description,v.location_label,v.location_lat,v.location_lng,v.planned_start_at,v.planned_end_at,v.host_name,v.host_organisation,v.expected_outcome,v.responsible_user_id,v.responsible_role,v.traveller_id,v.flight_segment_id,req.user.id,req.params.itemId,req.user.org_id,current.journey.id],
     );
-    await db("INSERT INTO sjm_itinerary_item_events (org_id,journey_id,day_id,item_id,actor_id,action,previous_status,new_status,detail) VALUES ($1,$2,$3,$4,$5,'PLAN_UPDATED',$6,$6,$7)", [req.user.org_id,current.journey.id,existing.rows[0].day_id,req.params.itemId,req.user.id,existing.rows[0].execution_status,JSON.stringify({ sequence_revision: saved.rows[0].sequence_revision })]);
+    await syncItemAllocations(db, req, current.journey.id, existing.rows[0].day_id, req.params.itemId, v);
+    await db("INSERT INTO sjm_itinerary_item_events (org_id,journey_id,day_id,item_id,actor_id,action,previous_status,new_status,detail) VALUES ($1,$2,$3,$4,$5,'PLAN_UPDATED',$6,$6,$7)", [req.user.org_id,current.journey.id,existing.rows[0].day_id,req.params.itemId,req.user.id,existing.rows[0].execution_status,JSON.stringify({ sequence_revision: saved.rows[0].sequence_revision, traveller_count: v.traveller_ids.length, asset_count: v.journey_asset_ids.length })]);
     await audit(db, req, current.journey.id, 'PLAN_ITEM_UPDATED', req.params.itemId, { sequence_revision: saved.rows[0].sequence_revision });
     return { data: saved.rows[0] };
   });
