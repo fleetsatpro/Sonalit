@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 const sources = [
-  { country: "TZ", name: "The Citizen Tanzania", url: "https://www.thecitizen.co.tz/tanzania/rss.xml" },
+  { country: "TZ", name: "Daily News Tanzania", url: "https://dailynews.co.tz/?format=feed&type=rss" },
   { country: "TZ", name: "TanzaniaInvest", url: "https://tanzaniainvest.com/feed" },
   { country: "RW", name: "The New Times Rwanda", url: "https://www.newtimes.co.rw/rssFeed/14" },
   { country: "RW", name: "TheUpdate Rwanda Security", url: "https://theupdate.co.rw/rss/category/security" },
