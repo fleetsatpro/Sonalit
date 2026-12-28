@@ -111,9 +111,9 @@ async function openThread(id){
  catch(e){$("reader").innerHTML='<div class="empty">Could not open conversation.<br>'+escapeHtml(e.message)+'</div>';}
 }
 function renderDetail(){
- const d=state.detail;if(!d)return;const t=d.thread||{};const messages=d.emails||[];
+ const d=state.detail;if(!d)return;const t=d.thread||{};const messages=d.emails||[];const headerSender=messages.length?messages[messages.length-1].from:"";
  const head=document.createElement("div");head.className="reader-head";
- head.innerHTML='<button class="icon-btn mobile-back" id="back-list" title="Back to list">←</button><div class="reader-title-wrap"><div class="reader-subject">'+escapeHtml(t.subject||"(no subject)")+'</div><div class="reader-from">'+escapeHtml(t.from||"")+' · '+messages.length+' message'+(messages.length===1?"":"s")+'</div></div><div class="reader-tools"><button class="icon-btn hide-mobile" id="mark-read" title="Mark read">✓</button><button class="icon-btn hide-mobile" id="archive-thread" title="Archive">⌑</button><button class="icon-btn hide-mobile" id="spam-thread" title="Move to spam">⊘</button></div>';
+ head.innerHTML='<button class="icon-btn mobile-back" id="back-list" title="Back to list">←</button><div class="reader-title-wrap"><div class="reader-subject">'+escapeHtml(t.subject||"(no subject)")+'</div><div class="reader-from">'+escapeHtml(headerSender)+' · '+messages.length+' message'+(messages.length===1?"":"s")+'</div></div><div class="reader-tools"><button class="icon-btn hide-mobile" id="mark-read" title="Mark read">✓</button><button class="icon-btn hide-mobile" id="archive-thread" title="Archive">⌑</button><button class="icon-btn hide-mobile" id="spam-thread" title="Move to spam">⊘</button></div>';
  const scroll=document.createElement("div");scroll.className="message-scroll";
  messages.forEach(e=>{
   const card=document.createElement("article");card.className="message";
@@ -123,7 +123,7 @@ function renderDetail(){
  });
  const reply=document.createElement("div");reply.className="reply-box";
  const last=messages[messages.length-1];
- reply.innerHTML='<div class="reply-inner"><div class="reply-to">Reply from '+escapeHtml(currentInbox())+' · to '+escapeHtml(last?address(last.reply_to||last.from):"sender")+'</div><textarea id="reply-text" placeholder="Write a reply…"></textarea><div class="reply-actions"><span class="hint">Replies stay in the original conversation.</span><button class="send-btn" id="send-reply" '+(!last?'disabled':'')+'>Send reply ↗</button></div></div>';
+ reply.innerHTML='<div class="reply-inner"><div class="reply-to">Reply from '+escapeHtml(currentInbox())+' · to '+escapeHtml(replyTarget)+'</div><textarea id="reply-text" placeholder="Write a reply…"></textarea><div class="reply-actions"><span class="hint">Replies stay in the original conversation.</span><button class="send-btn" id="send-reply" '+(!last?'disabled':'')+'>Send reply ↗</button></div></div>';
  $("reader").replaceChildren(head,scroll,reply);
  const back=$("back-list");if(back)back.addEventListener("click",()=>$("layout").classList.remove("show-reader"));
  $("mark-read").addEventListener("click",()=>threadAction({read:true}));
@@ -309,7 +309,7 @@ async function handleApi(request, env, url) {
       });
       return json({ sent: true, draftId: draftId, result: dataOf(sent) });
     } catch (error) {
-      return json({ sent: false, draftId: draftId, error: "Draft saved but sending failed: " + error.message }, 502);
+      return json({ sent: false, draftId: draftId, error: "Draft saved but sending failed (draft ID " + draftId + "): " + error.message }, 502);
     }
   }
 
