@@ -1,5 +1,20 @@
 # Sonalit Mail (staging)
 
+## Visual direction — Signal Room
+
+Sonalit Mail is presented as a private communications instrument rather than a
+generic webmail dashboard. The command rail, transmission stream and message
+record share a restrained graphite / machined-silver / ember-orange system.
+The navigation, central reader and Android splash use the original Sonalit
+chrome S artwork, embedded from the optimized source asset
+`apps/sonalit-mail-app/assets/sonalit-emblem.webp.b64`.
+
+Motion is tied to the visual identity: orbital tracking around the emblem,
+a travelling signal line, unread signal pulses, deliberate message arrival
+and a scanning light pass. The app honours `prefers-reduced-motion` and
+avoids continuous layout movement.
+
+
 A small, private webmail interface for Sonalit's existing Resend Inboxes.
 
 ## Staging architecture
