@@ -259,17 +259,41 @@ jobs:
           (github.event_name == 'pull_request' && github.head_ref == 'design/gps-live-operations-atelier-2026-12-27')
           )
         shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
         run: |
           set -euo pipefail
+          LOCKFILE_DIR="$(mktemp -d)"
+          cp apps/guardian-convoy/package-lock.json "$LOCKFILE_DIR/guardian-package-lock.json"
+          cp pnpm-lock.yaml "$LOCKFILE_DIR/pnpm-lock.yaml"
+
+          TARGET_BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
+          test -n "$TARGET_BRANCH"
+
+          # pull_request checkouts default to GitHub's synthetic merge commit.
+          # A child of that merge commit cannot be pushed to the PR head branch.
+          # Rebase only the generated lockfiles onto the exact PR head instead.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            test -n "$PR_HEAD_SHA"
+            git fetch origin "$TARGET_BRANCH"
+            FETCHED_HEAD="$(git rev-parse FETCH_HEAD)"
+            if [[ "$FETCHED_HEAD" != "$PR_HEAD_SHA" ]]; then
+              echo "PR head advanced during CI (expected $PR_HEAD_SHA, found $FETCHED_HEAD); refusing to overwrite concurrent changes."
+              exit 1
+            fi
+            git checkout --detach "$PR_HEAD_SHA"
+            cp "$LOCKFILE_DIR/guardian-package-lock.json" apps/guardian-convoy/package-lock.json
+            cp "$LOCKFILE_DIR/pnpm-lock.yaml" pnpm-lock.yaml
+          fi
+
           if git diff --quiet -- apps/guardian-convoy/package-lock.json pnpm-lock.yaml; then
             echo "Security lockfiles already match the reviewed dependency ranges."
             exit 0
           fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apps/guardian-convoy/package-lock.json pnpm-lock.yaml
           git commit -m "chore(deps): refresh pnpm security lockfile"
-          TARGET_BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
-          test -n "$TARGET_BRANCH"
           git push origin "HEAD:$TARGET_BRANCH"
 
