@@ -24,3 +24,5 @@ assert.ok(worker.includes(".rail-channel small{display:block"), "desktop mailbox
 assert.ok(worker.includes(".rail-folder .folder-name{display:block"), "desktop folder navigation must show labels");
 assert.ok(worker.includes(".message-body{padding:22px 3px 4px;font-size:16px;line-height:1.8}"), "desktop reader body typography must remain readable");
 assert.ok(worker.includes("DESKTOP REJUVENATION — labelled navigation"), "desktop redesign stylesheet must be present");
+assert.ok(worker.includes(".app{height:100dvh;min-height:0}"), "compact desktop heights must not be clipped by the mobile-sized minimum height");
+assert.ok(worker.includes(".rail-channel .channel-count:empty{display:none}"), "empty mailbox counts must not render blank badges");
