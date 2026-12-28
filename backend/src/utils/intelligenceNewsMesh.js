@@ -35,7 +35,7 @@ const NAMED_LOCAL_SOURCES={
 };
 const DIRECT_LOCAL_SOURCES={
   TZ:[
-    {name:'The Citizen Tanzania',url:'https://www.thecitizen.co.tz/tanzania/rss.xml',cred:82,language:'en'},
+    {name:'Daily News Tanzania',url:'https://dailynews.co.tz/?format=feed&type=rss',cred:80,language:'en'},
     {name:'TanzaniaInvest',url:'https://tanzaniainvest.com/feed',cred:65,language:'en'}
   ],
   RW:[
