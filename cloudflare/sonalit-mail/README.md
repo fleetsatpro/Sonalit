@@ -1,0 +1,48 @@
+# Sonalit Mail (staging)
+
+A small, private webmail interface for Sonalit's existing Resend Inboxes.
+
+## Staging architecture
+
+- Cloudflare Worker: `sonalit-mail-staging`
+- Staging origin: `https://sonalit-mail-staging.griffinonyari.workers.dev`
+- Cloudflare Access: OTP sign-in restricted to the account's approved email.
+- Resend Inbox API: operations and support mailboxes.
+- No MX, SPF, DKIM, DMARC, Email Routing, or application sender DNS changes.
+- No messages are copied to D1/R2; the UI fetches thread data live from Resend.
+
+## Configure the Resend API key
+
+The Worker needs a **Full access** Resend API key because Inbox thread list/read and message detail endpoints require Full access. This credential remains server-side and is never sent to the browser.
+
+In Cloudflare Dashboard:
+1. Workers & Pages → `sonalit-mail-staging` → Settings → Variables and Secrets.
+2. Add a secret named `RESEND_API_KEY`.
+3. Paste the Full access key created specifically for this integration.
+4. Save and redeploy if the dashboard prompts you.
+
+Do not put the API key in source code, Vite variables, browser storage, GitHub, or the user interface.
+
+## Capabilities in this staging build
+
+- Switch between Operations and Support mailboxes.
+- Inbox, Sent, Archive, Spam and Trash folders.
+- Unread filtering and local search over the currently loaded page.
+- Read full thread messages.
+- Reply to a selected message in-thread.
+- Compose a new message through a draft then send flow.
+- Mark read, archive or move a thread to spam.
+
+Email HTML is rendered in a sandboxed iframe with a restrictive CSP. The app does not download remote images or run scripts inside message HTML.
+
+## Security notes
+
+The Worker verifies the Cloudflare Access JWT signature, audience, issuer, expiry and approved email before returning the app or any API response. API routes accept only fixed inbox aliases (not arbitrary Resend inbox IDs), and browser requests are same-origin only.
+
+## Limits / follow-ups
+
+- This is a staging application, not a conventional IMAP/POP mailbox.
+- Resend's free plan has shared monthly and daily email quotas and retention limits; verify the account plan before depending on it for business-critical correspondence.
+- Attachment download/compose upload and advanced inbox labels are not included in this first staging pass.
+- The root domain MX records and existing Cloudflare Email Routing destinations remain as-is.
+- Do not attach `mail.sonalit.com` or merge to main until end-to-end QA and a separate promotion approval.
