@@ -2288,3 +2288,34 @@
 @media (max-width:390px) {
   .gps-console__header .gps-console__actions {max-width:none}
 }
+
+
+/* The feed is status-only content. Keep its copy inside the grid track so it
+   cannot cover neighbouring action controls when the status string is long. */
+.gps-console__feed {
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+}
+.gps-console__feed-copy {
+  flex:1 1 auto;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+}
+.gps-console__feed-copy b,
+.gps-console__feed-copy small {
+  display:block;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+@media (min-width:1120px) and (max-width:1439px) {
+  .gps-console__header {
+    grid-template-columns:minmax(165px,1fr) auto minmax(0,220px) auto;
+    gap:12px;
+    padding:0 16px;
+  }
+  .gps-console__feed {min-width:0;max-width:220px}
+}
