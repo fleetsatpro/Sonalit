@@ -10,6 +10,7 @@ interface PanicData {
   response_time_avg_s: number;
   last_event_days_ago: number;
   response_teams: Array<{ name: string; type: string; eta_min: number; location: string; status: string }>;
+  data_quality?: { state: 'complete' | 'partial'; failed_sources: string[]; snapshot_at: string };
 }
 
 const PanicCenter = React.memo(function PanicCenter() {
@@ -45,6 +46,15 @@ const PanicCenter = React.memo(function PanicCenter() {
           {isActive ? '🚨 PANIC — ACTIVE' : '✓ PANIC CENTER'}
         </span>
       </div>
+
+      {data?.data_quality?.state === 'partial' && (
+        <div role='status' style={{ marginBottom: 12, padding: '9px 11px', borderRadius: 7, border: '1px solid var(--d-warn)', background: 'var(--d-well)', color: 'var(--d-warn)', fontSize: 11, lineHeight: 1.45 }}>
+          <strong>PARTIAL RESPONSE DATA</strong>
+          <div style={{ marginTop: 3, color: 'var(--d-t2)' }}>
+            Active panic status is verified; supporting data is incomplete ({data.data_quality.failed_sources.join(', ')}).
+          </div>
+        </div>
+      )}
 
       {!isActive ? (
         <>
