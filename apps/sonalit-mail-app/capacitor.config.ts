@@ -29,6 +29,12 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: '#070a11',
   },
+  plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_stat_sonalit',
+      iconColor: '#FF9A3D',
+    },
+  },
 };
 
 export default config;
