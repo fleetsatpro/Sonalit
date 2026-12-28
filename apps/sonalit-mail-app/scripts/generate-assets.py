@@ -37,10 +37,13 @@ def gradient(size, base=(4, 7, 12), glow=(26, 48, 64), center=(0.5, 0.42)):
 def composite_original_mark(canvas, box):
     x0, y0, x1, y1 = box
     mark = logo.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
-    under = canvas.crop(box)
+    under = canvas.crop(box).convert("RGB")
     # The source has a black field. Screen blending lets that field disappear
     # into the app's own black surface while preserving the real chrome and ember.
-    canvas.paste(ImageChops.screen(under, mark), box)
+    blended = ImageChops.screen(under, mark)
+    if canvas.mode == "RGBA":
+        blended = blended.convert("RGBA")
+    canvas.paste(blended, box)
 
 # Adaptive Android launcher asset. The original supplied mark remains the hero.
 size = 1024
