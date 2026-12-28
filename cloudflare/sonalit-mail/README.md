@@ -27,6 +27,10 @@ In Cloudflare Dashboard:
 
 Do not put the API key in source code, Vite variables, browser storage, GitHub, or the user interface.
 
+## Deployment
+
+From the repository root, deploy the staging Worker with `npx wrangler deploy --config cloudflare/sonalit-mail/wrangler.jsonc`. Before deploying to a new account, set `RESEND_API_KEY` with `npx wrangler secret put RESEND_API_KEY --config cloudflare/sonalit-mail/wrangler.jsonc` or add it in the Cloudflare dashboard.
+
 ## Capabilities in this staging build
 
 - Switch between Operations and Support mailboxes.
