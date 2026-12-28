@@ -3,6 +3,9 @@
 from base64 import b64decode
 from io import BytesIO
 from pathlib import Path
+import math
+import struct
+import wave
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
@@ -16,7 +19,32 @@ if not SOURCE.is_file():
     raise SystemExit("Original Sonalit emblem source is missing.")
 raw = b64decode(SOURCE.read_text(encoding="ascii").strip(), validate=True)
 logo = Image.open(BytesIO(raw)).convert("RGB")
+
 logo.save(WWW / "sonalit-emblem.webp", "WEBP", quality=90, method=6)
+
+def write_notification_tone(path, notes, sample_rate=44100):
+    """Write a short, original notification cue as a mono PCM WAV file."""
+    frames = []
+    for frequency, duration in notes:
+        count = int(sample_rate * duration)
+        for index in range(count):
+            t = index / sample_rate
+            fade_in = min(1.0, t / 0.012)
+            fade_out = min(1.0, (duration - t) / 0.045)
+            envelope = max(0.0, min(fade_in, fade_out))
+            fundamental = math.sin(2.0 * math.pi * frequency * t)
+            harmonic = math.sin(2.0 * math.pi * frequency * 2.0 * t) * 0.16
+            sample = int(32767 * 0.28 * envelope * (fundamental + harmonic))
+            frames.append(struct.pack("<h", max(-32767, min(32767, sample))))
+    with wave.open(str(path), "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(sample_rate)
+        output.writeframes(b"".join(frames))
+
+# Different, recognisable cues for the two operational mailboxes.
+write_notification_tone(ROOT / "sonalit_ops.wav", [(520, 0.105), (760, 0.105), (980, 0.16)])
+write_notification_tone(ROOT / "sonalit_support.wav", [(880, 0.13), (660, 0.22)])
 
 def gradient(size, base=(4, 7, 12), glow=(26, 48, 64), center=(0.5, 0.42)):
     width, height = size
