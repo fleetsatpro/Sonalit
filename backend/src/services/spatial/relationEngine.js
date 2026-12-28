@@ -39,7 +39,7 @@ function isApproaching(currentDistanceM, previousDistanceM, toleranceM = 50) {
   return null;
 }
 
-function routeRelation(position, route, corridorKm, scheduleTolKm, elapsedMs, avgSpeedKmh) {
+function routeRelation(position, route, corridorKm, scheduleTolKm, elapsedMs, avgSpeedKmh, scheduleKnown) {
   if (!position || !route || route.length < 2) {
     return { relation: 'UNKNOWN', spatialState: 'UNKNOWN', scheduleState: 'UNKNOWN', evidence: [], projection: null };
   }
@@ -52,14 +52,17 @@ function routeRelation(position, route, corridorKm, scheduleTolKm, elapsedMs, av
     avgSpeedKmh,
     corridorKm,
     scheduleTolKm,
+    scheduleKnown,
   });
 
   const spatialState = verdict.status === 'off_route' ? 'OFF_ROUTE' : 'ON_ROUTE';
-  const scheduleState = verdict.status === 'behind'
-    ? 'BEHIND_SCHEDULE'
-    : verdict.status === 'ahead'
-      ? 'AHEAD_OF_SCHEDULE'
-      : 'ON_SCHEDULE';
+  const scheduleState = verdict.expected_along_km == null || verdict.schedule_delta_km == null
+    ? 'UNKNOWN'
+    : verdict.status === 'behind'
+      ? 'BEHIND_SCHEDULE'
+      : verdict.status === 'ahead'
+        ? 'AHEAD_OF_SCHEDULE'
+        : 'ON_SCHEDULE';
 
   return {
     relation: spatialState,

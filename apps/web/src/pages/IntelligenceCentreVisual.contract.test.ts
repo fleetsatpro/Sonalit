@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const clarity = read('../styles/intelligence-centre-clarity.css');
-const mainEntry = read('../main.tsx');
+const applicationStyles = read('../styles/application.css');
 
 function hexToken(name: string): string {
   const match = clarity.match(new RegExp(name + ':\\s*(#[0-9a-f]{6});', 'i'));
@@ -24,8 +24,8 @@ function contrastRatio(foreground: string, background: string): number {
 
 describe('Intel Hub crystalline clarity contract', () => {
   it('loads after the existing Intel Hub visual layers as the final cascade', () => {
-    const craft = mainEntry.indexOf("import './styles/intelligence-centre-craft.css'");
-    const clarityImport = mainEntry.indexOf("import './styles/intelligence-centre-clarity.css'");
+    const craft = applicationStyles.indexOf("@import './intelligence-centre-craft.css';");
+    const clarityImport = applicationStyles.indexOf("@import './intelligence-centre-clarity.css';");
     expect(craft).toBeGreaterThanOrEqual(0);
     expect(clarityImport).toBeGreaterThan(craft);
   });

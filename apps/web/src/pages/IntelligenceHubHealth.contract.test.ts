@@ -12,6 +12,7 @@ const deep = read('./IntelligenceCentreDeep.tsx');
 const sourceControl = read('./IntelligenceSourceCommand.tsx');
 const router = read('../router.tsx');
 const mainEntry = read('../main.tsx');
+const applicationStyles = read('../styles/application.css');
 const visualSystem = read('../styles/intelligence-centre-premium.css');
 const signatureSystem = read('../styles/intelligence-centre-signature.css');
 const craftSystem = read('../styles/intelligence-centre-craft.css');
@@ -20,7 +21,8 @@ describe('Intel Hub product and evidence-truth contract', () => {
   it('exposes one command, analysis, collection and dissemination shell', () => {
     for (const module of ['command', 'analysis', 'alerts', 'newsroom', 'collection', 'publications']) expect(shell).toContain("id: '" + module + "'");
     expect(shell).toContain("value === 'core') return 'analysis'");
-    expect(mainEntry).toContain("import './styles/intelligence-centre-workspace.css'");
+    expect(mainEntry).toContain("await import('./styles/application.css')");
+    expect(applicationStyles).toContain("@import './intelligence-centre-workspace.css';");
     expect(shell).toContain('function IntelligenceGlyph');
     expect(shell).not.toContain('NavArtwork');
     for (const glyph of ['command', 'analysis', 'incident', 'newsroom', 'collection', 'publications']) expect(shell).toContain("glyph: '" + glyph + "'");
@@ -93,7 +95,7 @@ describe('Intel Hub product and evidence-truth contract', () => {
 
   it('ships a unified high-legibility command visual system and genuine basemap selection', () => {
     expect(shell).toContain('<h1>INTEL HUB</h1>');
-    expect(mainEntry).toContain("import './styles/intelligence-centre-premium.css'");
+    expect(applicationStyles).toContain("@import './intelligence-centre-premium.css';");
     expect(visualSystem).toContain('.sonalit-intelligence-workspace .icv-metric strong');
     expect(visualSystem).toContain('prefers-reduced-motion: reduce');
     expect(visualSystem).toContain('.sonalit-intelligence-workspace .icd-nav button b');

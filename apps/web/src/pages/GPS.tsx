@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, AlertTriangle, Bookmark, List, LocateFixed, Map, MapPin, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
+import { getSnapshot as getConnectivitySnapshot, subscribe as subscribeConnectivity } from '../lib/offline/connectivity.js'
+import { Activity, AlertTriangle, Bookmark, Crosshair, List, LocateFixed, Map, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
 import '../features/live-fleet/styles/gps-command.css'
 import { useLiveFleet } from '../features/live-fleet/hooks/useLiveFleet.js'
-import StatusStrip from '../features/live-fleet/components/StatusStrip.js'
 import VehiclePanel from '../features/live-fleet/components/VehiclePanel.js'
 import FleetMap, { type FleetMapSettings, type FleetMapViewportSnapshot } from '../features/live-fleet/components/FleetMap.js'
 import DetailCard from '../features/live-fleet/components/DetailCard.js'
+import GpsOperationalAlertRail, { getGpsAlertCoordinate, type GpsOperationalAlert } from '../features/live-fleet/components/GpsOperationalAlertRail.js'
+import ConvoyIntegrityPanel, { type ConvoyMemberPosition, type ConvoyReplayPosition, type ConvoyRoutePoint } from '../features/live-fleet/components/ConvoyIntegrityPanel.js'
 import type { LiveVehicle, LiveStatus } from '../features/live-fleet/types/fleet.js'
 import { buildRegionalFleetSummaries } from '../features/live-fleet/utils/fleetViewportModel.js'
 import type { FleetRegionSummary } from '../features/live-fleet/utils/fleetViewportModel.js'
@@ -83,6 +85,12 @@ function readSavedGpsWorkspaces(): SavedGpsWorkspace[] {
 }
 
 export default function GPS() {
+  const [realtimeConnected, setRealtimeConnected] = useState(() => getConnectivitySnapshot().realtimeConnected)
+  useEffect(() => {
+    const update = (snapshot: ReturnType<typeof getConnectivitySnapshot>) => setRealtimeConnected(snapshot.realtimeConnected)
+    update(getConnectivitySnapshot())
+    return subscribeConnectivity(update)
+  }, [])
   const {
     groups, counts, refresh, gpsLastSyncAt, gpsError, auxiliaryError,
     isInitialLoading, isDegraded,
@@ -106,6 +114,55 @@ export default function GPS() {
   const [workspaceDraft, setWorkspaceDraft] = useState('')
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
+  const [convoyRoute, setConvoyRoute] = useState<ConvoyRoutePoint[]>([])
+  const [convoyReplayPositions, setConvoyReplayPositions] = useState<ConvoyReplayPosition[] | null>(null)
+
+  const handleConvoyOverlayChange = useCallback((route: ConvoyRoutePoint[], positions: ConvoyReplayPosition[] | null) => {
+    setConvoyRoute(current => {
+      if (current.length === route.length && current.every((point, index) =>
+        point.lat === route[index]?.lat && point.lng === route[index]?.lng)) return current
+      return route
+    })
+    setConvoyReplayPositions(current => {
+      if (current === null && positions === null) return current
+      if (current && positions && current.length === positions.length && current.every((point, index) => {
+        const incoming = positions[index]
+        return point.id === incoming?.id &&
+          point.lat === incoming?.lat &&
+          point.lng === incoming?.lng &&
+          point.status === incoming?.status &&
+          point.position_state === incoming?.position_state &&
+          point.position_confidence === incoming?.position_confidence
+      })) return current
+      return positions
+    })
+  }, [])
+
+  const handleLocateConvoyMember = useCallback((member: ConvoyMemberPosition) => {
+    if (member.lat == null || member.lng == null ||
+      !Number.isFinite(member.lat) || !Number.isFinite(member.lng) ||
+      member.lat < -90 || member.lat > 90 || member.lng < -180 || member.lng > 180) return
+    setCameraRequest(current => ({
+      center: [member.lng!, member.lat!],
+      zoom: Math.max(mapViewport?.zoom ?? 0, 12),
+      revision: (current?.revision ?? 0) + 1,
+    }))
+  }, [mapViewport])
+
+  const handleFitConvoyRoute = useCallback((route: ConvoyRoutePoint[]) => {
+    if (route.length < 2) return
+    const longitudes = route.map(point => point.lng)
+    const latitudes = route.map(point => point.lat)
+    const west = Math.min(...longitudes), east = Math.max(...longitudes)
+    const south = Math.min(...latitudes), north = Math.max(...latitudes)
+    const xPad = Math.max(0.002, (east - west) * 0.08)
+    const yPad = Math.max(0.002, (north - south) * 0.08)
+    setFocusBoundsRequest(current => ({
+      bounds: [[Math.max(-180, west - xPad), Math.max(-90, south - yPad)], [Math.min(180, east + xPad), Math.min(90, north + yPad)]],
+      revision: (current?.revision ?? 0) + 1,
+    }))
+  }, [])
+
   const handleVisibleVehiclesChange = useCallback((snapshot: FleetMapViewportSnapshot) => {
     setMapViewport(current => {
       if (current && current.zoom === snapshot.zoom &&
@@ -235,11 +292,6 @@ export default function GPS() {
     return buildRegionalFleetSummaries(inMapArea, mapViewport.zoom)
   }, [syncListToMap, mapVisibleIdSet, mapViewport, filteredVehicles])
 
-  const positionedCount = useMemo(
-    () => allVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
-    [allVehicles],
-  )
-  const noFixCount = allVehicles.length - positionedCount
   const visiblePositionedCount = useMemo(
     () => filteredVehicles.reduce((total, vehicle) => total + (validPosition(vehicle) ? 1 : 0), 0),
     [filteredVehicles],
@@ -253,6 +305,36 @@ export default function GPS() {
   }, [filteredVehicles, selectedId, trackedId])
 
   const handleSelect = (vehicle: LiveVehicle) => setSelectedId(current => current === vehicle.id ? null : vehicle.id)
+
+  useEffect(() => {
+    if (!selected?.convoy_id) {
+      setConvoyRoute([])
+      setConvoyReplayPositions(null)
+    }
+  }, [selected?.convoy_id])
+
+  const handleLocateAlert = useCallback((alert: GpsOperationalAlert) => {
+    const target = allVehicles.find(vehicle =>
+      (!!alert.vehicle_id && vehicle.id === alert.vehicle_id) ||
+      (!!alert.vehicle_reg && vehicle.registration.toLowerCase() === alert.vehicle_reg.toLowerCase())
+    )
+    if (target) {
+      setStatusFilter('all')
+      setSearch('')
+      setSelectedId(target.id)
+    }
+
+    const alertCoordinate = getGpsAlertCoordinate(alert)
+    const targetCoordinate = target && validPosition(target) ? [target.lng!, target.lat!] as [number, number] : null
+    const center = alertCoordinate ?? targetCoordinate
+    if (center) {
+      setCameraRequest(current => ({
+        center,
+        zoom: Math.max(mapViewport?.zoom ?? 0, 12),
+        revision: (current?.revision ?? 0) + 1,
+      }))
+    }
+  }, [allVehicles, mapViewport])
   const gpsSyncAgeSeconds = gpsLastSyncAt
     ? Math.max(0, Math.floor((Date.now() - gpsLastSyncAt) / 1000))
     : null
@@ -264,115 +346,113 @@ export default function GPS() {
     : 'Awaiting first sync'
   const feedState = gpsError ? 'error' : gpsSyncStale || isDegraded || auxiliaryError ? 'warning' : gpsLastSyncAt ? 'available' : 'waiting'
   const feedLabel = gpsError
-    ? 'GPS FEED DEGRADED'
+    ? 'GPS feed degraded'
     : gpsSyncStale
-      ? 'GPS SNAPSHOT STALE'
+      ? 'GPS snapshot is stale'
       : isDegraded || auxiliaryError
-        ? 'GPS ACTIVE · SUPPORTING FEED DEGRADED'
-        : feedState === 'waiting' ? 'AWAITING FIRST GPS SYNC' : 'GPS SYNC HEALTHY'
+        ? 'GPS active · supporting feed degraded'
+        : feedState === 'waiting' ? 'Waiting for first GPS sync' : 'GPS snapshot current'
   const issueText = gpsError
     ? 'The primary position feed is unavailable. Last confirmed fixes remain visible and are not presented as current.'
     : gpsSyncStale
       ? 'No successful GPS poll has completed within 45 seconds. Last confirmed positions remain visible with their individual fix ages.'
       : 'A supporting fleet service is degraded. GPS positions remain the authoritative map input.'
-  const metrics = [
-    { label: 'FLEET UNITS', value: counts.all, note: counts.officers + ' field officers', tone: 'neutral' },
-    { label: 'MOVING', value: counts.move, note: 'Reported in motion', tone: 'positive' },
-    { label: 'STATIONARY', value: counts.idle + counts.stop, note: 'Idle or stopped', tone: 'amber' },
-    { label: 'ACTIVE SOS', value: counts.sos, note: counts.sos > 0 ? 'Requires attention' : 'No active emergency', tone: 'critical' },
-  ]
-
+  const mapScaleLabel = !mapViewport ? 'Auto frame' : mapViewport.zoom < 6.5 ? 'Global' : mapViewport.zoom < 9.5 ? 'Regional' : mapViewport.zoom < 13.5 ? 'Local' : 'Street'
+  const mapLayerLabel = mapSettings.mapMode === 'dark' ? 'Streetwise' : mapSettings.mapMode === 'satellite' ? 'Hybrid' : mapSettings.mapMode === 'earth' ? 'Earth observation' : 'Latest imagery'
   return (
-    <section className="gps-console" aria-label="Sonalit live fleet tracking">
+    <section className="gps-console gps-atlas" aria-label="Sonalit GPS Live field control workspace">
       <header className="gps-console__header">
-        <div className="gps-console__identity">
-          <div className="gps-console__mark" aria-hidden="true"><MapPin size={20} strokeWidth={1.9} /></div>
-          <div className="gps-console__heading-copy">
-            <span className="gps-console__eyebrow">SONALIT <i /> FIELD OPERATIONS</span>
-            <h1 className="gps-console__title">Fleet command</h1>
-            <p className="gps-console__subtitle">Live position picture across vehicles and Guardian field units</p>
+        <div className="gps-console__brand">
+          <div className="gps-console__mark" aria-hidden="true">
+            <Crosshair size={22} strokeWidth={1.6} />
+            <span />
+          </div>
+          <div className="gps-console__brand-copy">
+            <span className="gps-console__eyebrow">SONALIT <i /> MOVEMENT INTELLIGENCE</span>
+            <h1 className="gps-console__title">GPS <em>LIVE</em></h1>
           </div>
         </div>
+
+        <div className="gps-console__metrics" aria-label="Fleet movement summary">
+          <div data-metric="assets"><strong>{counts.all}</strong><span>Assets</span></div>
+          <div data-metric="motion"><strong>{counts.move}</strong><span>In motion</span></div>
+          <div data-metric="field"><strong>{counts.officers}</strong><span>Field links</span></div>
+        </div>
+
+        <div className="gps-console__feed" data-state={feedState} role="status" aria-live="polite">
+          <span className="gps-console__feed-mark" aria-hidden="true"><i /></span>
+          <span className="gps-console__feed-copy">
+            <b>{feedLabel}</b>
+            <small>REST snapshot <strong>{syncLabel}</strong> <i aria-hidden="true">·</i> PUSH {realtimeConnected ? 'CONNECTED' : 'DISCONNECTED · POLL ACTIVE'}</small>
+          </span>
+        </div>
+
         <div className="gps-console__actions">
-          <div className="gps-console__feed" data-state={feedState} role="status" aria-live="polite">
-            <span className="gps-console__feed-dot" aria-hidden="true" />
-            <span className="gps-console__feed-copy"><b>{feedLabel}</b><small>LAST GPS SYNC <strong>{syncLabel}</strong></small></span>
-          </div>
           {counts.sos > 0 && (
-            <div className="gps-console__alert-count" role="status" aria-label={counts.sos + ' active SOS alerts'}>
-              <ShieldAlert size={15} aria-hidden="true" /><strong>{counts.sos}</strong><span>ACTIVE SOS</span>
-            </div>
+            <button type="button" className="gps-console__alert-count"
+              onClick={() => { setStatusFilter('sos'); if (isMobile) setMobileTab('list') }}
+              aria-label={counts.sos + ' active SOS alerts. Show them in the unit manifest.'}>
+              <ShieldAlert size={15} aria-hidden="true" />
+              <strong>{counts.sos}</strong>
+              <span>Emergency</span>
+            </button>
           )}
+          <button type="button" className="gps-console__workspace-trigger"
+            aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen(open => !open)}
+            title="Open saved map workspaces">
+            <Bookmark size={15} aria-hidden="true" />
+            <span>Views</span><b>{savedWorkspaces.length}</b>
+          </button>
           <button type="button" className="gps-console__retry" onClick={() => { void refresh() }}
-            disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest fleet and GPS snapshot">
-            <RefreshCw size={14} aria-hidden="true" /><span>{isInitialLoading ? 'SYNCING' : 'REFRESH'}</span>
+            disabled={isInitialLoading} aria-label="Refresh GPS and fleet feeds" title="Fetch the latest confirmed GPS and fleet snapshot">
+            <RefreshCw size={15} aria-hidden="true" /><span>{isInitialLoading ? 'Refreshing' : 'Refresh'}</span>
           </button>
           <button type="button" className="gps-console__fit" onClick={handleFitFleet}
-            aria-label="Clear filters and show the whole fleet" title="Clear search and status filters, then fit the entire fleet on the map">
-            <LocateFixed size={14} aria-hidden="true" /><span>FIT FLEET</span>
+            aria-label="Clear filters and frame all positioned units" title="Clear filters and frame the entire fleet">
+            <LocateFixed size={15} aria-hidden="true" /><span>Frame all</span>
           </button>
           <div className="gps-console__mobile-switch" role="group" aria-label="GPS workspace view">
-            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}><Map size={14} aria-hidden="true" /> MAP</button>
-            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}><List size={14} aria-hidden="true" /> UNITS</button>
+            <button type="button" aria-pressed={mobileTab === 'map'} onClick={() => setMobileTab('map')}>
+              <Map size={15} aria-hidden="true" /><span>Map</span>
+            </button>
+            <button type="button" aria-pressed={mobileTab === 'list'} onClick={() => setMobileTab('list')}>
+              <List size={15} aria-hidden="true" /><span>Units</span>
+            </button>
           </div>
         </div>
       </header>
-      <div className="gps-console__workspace-bar" role="group" aria-label="Saved operational workspaces" data-expanded={workspaceOpen}>
-        <button type="button" className="gps-console__workspace-intro"
-          aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen(open => !open)}
-          title={workspaceOpen ? 'Hide saved operational workspaces' : 'Show saved operational workspaces'}>
-          <Bookmark size={15} aria-hidden="true" />
-          <span><strong>WORKSPACES</strong><small>Saved views · this browser</small></span>
-          <b className="gps-console__workspace-count">{savedWorkspaces.length}</b>
-          <span className="gps-console__workspace-chevron" aria-hidden="true">⌄</span>
-        </button>
-        <div className="gps-console__workspace-controls">
-          <input value={workspaceDraft} maxLength={48} onChange={event => setWorkspaceDraft(event.target.value)}
-            aria-label="Workspace name" placeholder="Name this map, filters and scope" />
-          <button type="button" className="gps-console__workspace-save" onClick={saveWorkspace}
-            disabled={!mapViewport || !workspaceDraft.trim()} title="Save current map position, zoom, search, status filter and map-area scope">
-            <Bookmark size={13} aria-hidden="true" /> SAVE VIEW
-          </button>
-          <select value={selectedWorkspaceId} onChange={event => setSelectedWorkspaceId(event.target.value)}
-            aria-label="Choose a saved workspace">
-            <option value="">Saved workspaces ({savedWorkspaces.length})</option>
-            {savedWorkspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
-          </select>
-          <button type="button" className="gps-console__workspace-load" onClick={loadWorkspace}
-            disabled={!selectedWorkspaceId} title="Restore the saved map, zoom and filters">LOAD</button>
-          <button type="button" className="gps-console__workspace-delete" onClick={deleteWorkspace}
-            disabled={!selectedWorkspaceId} aria-label="Delete selected saved workspace" title="Delete selected workspace">
-            <Trash2 size={13} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      <section className="gps-console__metrics" aria-label="Fleet status summary">
-        {metrics.map(metric => (
-          <div className="gps-console__metric" data-tone={metric.tone} key={metric.label}>
-            <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small>
-          </div>
-        ))}
-        <div className="gps-console__coverage">
-          <span className="gps-console__coverage-mark" aria-hidden="true"><Activity size={15} /></span>
-          <div><b>{positionedCount} <i>/</i> {allVehicles.length}</b><span>WITH VALID COORDINATES</span></div>
-          <div className="gps-console__coverage-track" aria-hidden="true">
-            <span style={{ width: (allVehicles.length ? positionedCount / allVehicles.length * 100 : 0) + '%' }} />
-          </div>
-          {noFixCount > 0 && <small>{noFixCount} without fix</small>}
-        </div>
-      </section>
-      {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
-        <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
-          {gpsError ? <AlertTriangle size={16} aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
-          <div className="gps-console__degraded-copy">
-            <b>{gpsError ? 'PRIMARY GPS TELEMETRY DEGRADED' : gpsSyncStale ? 'GPS SNAPSHOT OLDER THAN 45 SECONDS' : 'SUPPORTING SERVICE DEGRADED'}</b><span>{issueText}</span>
-          </div>
-        </div>
-      )}
-      <div className="gps-console__status-wrap"><StatusStrip counts={counts} active={statusFilter} onFilter={setStatusFilter} /></div>
+
       <div className="gps-console__body">
+        {workspaceOpen && (
+          <section className="gps-console__workspace-popover" aria-label="Saved operational workspaces">
+            <div className="gps-console__workspace-popover-head">
+              <div><strong>Saved views</strong><small>Map extent, filters and layers</small></div>
+              <button type="button" onClick={() => setWorkspaceOpen(false)} aria-label="Close saved views">×</button>
+            </div>
+            <div className="gps-console__workspace-controls">
+              <input value={workspaceDraft} maxLength={48} onChange={event => setWorkspaceDraft(event.target.value)}
+                aria-label="Workspace name" placeholder="Name this view" />
+              <button type="button" className="gps-console__workspace-save" onClick={saveWorkspace}
+                disabled={!mapViewport || !workspaceDraft.trim()} title="Save the current map position, zoom, filters and layers">
+                <Bookmark size={13} aria-hidden="true" /><span>Save view</span>
+              </button>
+              <select value={selectedWorkspaceId} onChange={event => setSelectedWorkspaceId(event.target.value)}
+                aria-label="Choose a saved workspace">
+                <option value="">Choose saved view ({savedWorkspaces.length})</option>
+                {savedWorkspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+              </select>
+              <button type="button" className="gps-console__workspace-load" onClick={loadWorkspace}
+                disabled={!selectedWorkspaceId} title="Restore the saved map, zoom and filters">Restore</button>
+              <button type="button" className="gps-console__workspace-delete" onClick={deleteWorkspace}
+                disabled={!selectedWorkspaceId} aria-label="Delete selected saved workspace" title="Delete selected workspace">
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+        )}
         <aside className="gps-console__sidebar" data-mobile-visible={isMobile && mobileTab === 'list' ? 'true' : 'false'} aria-label="Fleet units">
-          <VehiclePanel groups={manifestGroups} selectedId={selectedId}
+          <VehiclePanel groups={manifestGroups} counts={counts} activeStatus={statusFilter}
+            onStatusFilter={setStatusFilter} selectedId={selectedId}
             collapsed={isMobile ? false : !panelOpen}
             onToggleCollapse={() => setPanelOpen(open => !open)}
             onSelect={vehicle => { handleSelect(vehicle); if (isMobile) setMobileTab('map') }}
@@ -381,34 +461,65 @@ export default function GPS() {
             onToggleSyncToMap={() => setSyncListToMap(enabled => !enabled)}
             regionalSummaries={regionalSummaries} onZoomToRegion={handleZoomToRegion} />
         </aside>
-        <main className="gps-console__map-region" aria-label="Live operational map">
+
+        <main className="gps-console__map-region" aria-label="Live movement map">
           <div className="gps-console__map">
             <FleetMap vehicles={filteredVehicles} selectedId={selectedId} onSelect={handleSelect} trackedId={trackedId}
               onVisibleVehiclesChange={handleVisibleVehiclesChange} fitToFleetRevision={fitToFleetRevision}
               cameraRequest={cameraRequest} focusBoundsRequest={focusBoundsRequest}
-              mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange} />
-            <div className="gps-console__map-meta" aria-label="Map position coverage">
-              <div className="gps-console__map-meta-copy">
-                <span className="gps-console__map-meta-title">LIVE POSITION MAP</span>
-                <span className="gps-console__map-meta-sub">Manifest and map filters are synchronised</span>
-              </div>
-              <span className="gps-console__map-meta-divider" aria-hidden="true" />
-              <div className="gps-console__map-meta-stat"><b>{visiblePositionedCount}</b><span>ON MAP</span></div>
-              <span className="gps-console__map-meta-divider" aria-hidden="true" />
-              <div className="gps-console__map-meta-stat"><b>{visibleNoFixCount}</b><span>NO FIX</span></div>
-            </div>
-            {visibleNoFixCount > 0 && (
-              <div className="gps-console__empty-state">
-                {visibleNoFixCount} {visibleNoFixCount === 1 ? 'UNIT HAS' : 'UNITS HAVE'} NO VALID COORDINATE · NOT PLACED ON MAP
+              mapSettingsRequest={mapSettingsRequest} onMapSettingsChange={handleMapSettingsChange}
+              convoyRoute={convoyRoute} convoyReplayPositions={convoyReplayPositions} />
+            {!selected && <GpsOperationalAlertRail onLocate={handleLocateAlert} />}
+            {selected?.convoy_id && <ConvoyIntegrityPanel convoyId={selected.convoy_id}
+              onOverlayChange={handleConvoyOverlayChange} onFitRoute={handleFitConvoyRoute}
+              onLocateMember={handleLocateConvoyMember} />}
+            {(gpsError || gpsSyncStale || isDegraded || auxiliaryError) && (
+              <div className="gps-console__degraded" data-state={gpsError ? 'error' : 'warning'} role="alert">
+                {gpsError ? <AlertTriangle size={15} aria-hidden="true" /> : <Activity size={15} aria-hidden="true" />}
+                <div className="gps-console__degraded-copy">
+                  <b>{gpsError ? 'GPS feed unavailable' : gpsSyncStale ? 'GPS snapshot is stale' : 'Supporting service degraded'}</b>
+                  <span>{issueText}</span>
+                </div>
               </div>
             )}
+
+            <div className="gps-console__map-meta" aria-label="Current map frame and position quality">
+              <div className="gps-console__map-meta-copy">
+                <span className="gps-console__map-meta-kicker">LIVE GEOSPATIAL / 01</span>
+                <strong className="gps-console__map-meta-title">{mapLayerLabel}</strong>
+                <span className="gps-console__map-meta-sub">{mapScaleLabel} frame <i /> {syncListToMap ? 'Visible area' : 'Full manifest'}</span>
+              </div>
+              <div className="gps-console__map-meta-readout">
+                <span><b>{visiblePositionedCount}</b><small>FIXED</small></span>
+                <span><b>{visibleNoFixCount}</b><small>UNPLACED</small></span>
+              </div>
+            </div>
+
+            {!selected && (
+            <aside className="gps-console__map-legend" aria-label="Map status legend">
+              <span className="gps-console__map-legend-title">SIGNAL KEY</span>
+              <span data-status="move"><i /> Motion</span>
+              <span data-status="idle"><i /> Idle</span>
+              <span data-status="stop"><i /> Stationary</span>
+              <span data-status="offline"><i /> Offline</span>
+              <span data-status="sos"><i /> SOS</span>
+            </aside>
+            )}
+
+            {visibleNoFixCount > 0 && (
+              <div className="gps-console__empty-state">
+                {visibleNoFixCount} {visibleNoFixCount === 1 ? 'unit has' : 'units have'} no valid coordinate and are not plotted
+              </div>
+            )}
+
             <DetailCard vehicle={selected} onClose={() => setSelectedId(null)} trackedId={trackedId}
               onToggleTrack={vehicle => setTrackedId(current => current === vehicle.id ? null : vehicle.id)} />
           </div>
         </main>
+
         {isInitialLoading && (
           <div className="gps-console__loading">
-            <div className="gps-console__loading-chip"><RefreshCw size={14} aria-hidden="true" /> LOADING CONFIRMED GPS POSITIONS</div>
+            <div className="gps-console__loading-chip"><RefreshCw size={14} aria-hidden="true" /> ACQUIRING CONFIRMED POSITIONS</div>
           </div>
         )}
       </div>

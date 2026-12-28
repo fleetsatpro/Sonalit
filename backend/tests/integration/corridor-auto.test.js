@@ -208,15 +208,24 @@ dRouter('the real routing engine', () => {
     expect(best.exposed_km).toBe(minExposure);
   });
 
-  test('a no-go closure on the shorter road makes the system take the longer one', async () => {
-    // The two real OSRM alternatives diverge west of Nakuru. Closing that leg
-    // is the sharpest possible test of the product rule: the blocked road here
-    // is the SHORTER one, so distance alone would have picked it.
+  test('a no-go closure on a real candidate road is blocked and never preferred over a viable alternative', async () => {
+    // Base the fixture on the live provider's shortest candidate rather than a
+    // fixed map coordinate. OSRM/Mapbox can revise their alternatives, so a
+    // hard-coded closure may drift away from every returned road over time.
+    const shortestIndex = candidates.reduce((bestIndex, candidate, index) =>
+      candidate.distance_km < candidates[bestIndex].distance_km ? index : bestIndex, 0);
+    const shortest = candidates[shortestIndex];
+    const closurePoint = shortest.route[Math.floor(shortest.route.length / 2)];
+    expect(closurePoint).toBeDefined();
+
     await pool.query(
       `INSERT INTO risk_zones (id, name, risk_level, zone_type, lat, lng, radius_km, active, org_id)
-       VALUES ($1, 'ITEST Salgaa closure', 'no_go', 'road_closed', -0.40, 36.10, 60, true, $2)
-       ON CONFLICT (id) DO UPDATE SET risk_level = 'no_go', radius_km = 60`,
-      [SALGAA, ORG],
+       VALUES ($1, 'ITEST no-go closure on live route', 'no_go', 'road_closed', $3, $4, 3, true, $2)
+       ON CONFLICT (id) DO UPDATE
+         SET name = EXCLUDED.name, risk_level = EXCLUDED.risk_level,
+             zone_type = EXCLUDED.zone_type, lat = EXCLUDED.lat, lng = EXCLUDED.lng,
+             radius_km = EXCLUDED.radius_km, active = true, org_id = EXCLUDED.org_id`,
+      [SALGAA, ORG, closurePoint.lat, closurePoint.lng],
     );
     const { rows: zones } = await pool.query(
       `SELECT id, name, risk_level, zone_type, lat, lng, radius_km
@@ -224,16 +233,23 @@ dRouter('the real routing engine', () => {
       [ORG],
     );
 
-    const { best, ranked } = rankRoutes(candidates, zones);
-    const blocked = ranked.filter(r => r.blocked);
+    const { best, ranked, all_blocked } = rankRoutes(candidates, zones);
+    const blockedShortest = ranked.find(route => route.index === shortestIndex);
+    expect(blockedShortest?.blocked).toBe(true);
+    expect(blockedShortest?.exposures.some(e => e.risk_level === 'no_go')).toBe(true);
 
-    expect(blocked.length).toBeGreaterThan(0);
-    expect(blocked.some(r => r.exposures.some(e => e.risk_level === 'no_go'))).toBe(true);
-
-    // The chosen road is not blocked...
-    expect(best.blocked).toBe(false);
-    // ...even though a blocked one was shorter.
-    expect(Math.min(...blocked.map(r => r.distance_km))).toBeLessThan(best.distance_km);
+    const viable = ranked.filter(route => !route.blocked);
+    if (viable.length > 0) {
+      // A safe candidate exists: it must outrank the no-go road.
+      expect(all_blocked).toBe(false);
+      expect(best.blocked).toBe(false);
+      expect(viable.map(route => route.index)).toContain(best.index);
+    } else {
+      // No safe alternative exists: the least-bad route is still returned,
+      // but the API must preserve the explicit all-blocked signal.
+      expect(all_blocked).toBe(true);
+      expect(best.blocked).toBe(true);
+    }
   });
 });
 

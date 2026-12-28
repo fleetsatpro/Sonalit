@@ -17,10 +17,10 @@ function fmtNoteAge(iso: string): string {
 }
 
 const STATUS_COLOR: Record<LiveStatus, string> = {
-  move: '#16c784', idle: '#f59e0b', stop: '#475569', offline: '#3e4252', sos: '#ef4444',
+  move: '#43d5a2', idle: '#f0b95f', stop: '#a2afbd', offline: '#758597', sos: '#ff6677',
 }
 const STATUS_LABEL: Record<LiveStatus, string> = {
-  move: 'MOVING', idle: 'IDLE', stop: 'STOPPED', offline: 'OFFLINE', sos: 'SOS ACTIVE',
+  move: 'Moving', idle: 'Idle', stop: 'Stopped', offline: 'Offline', sos: 'SOS active',
 }
 
 function fmtHeading(h: number | null): string {
@@ -43,20 +43,32 @@ function pct(v: number | null | undefined): number | null {
 
 const HEALTH_STALE_AFTER_MS = 30 * 60_000
 
-function fmtHealthAge(ts: string | null): string | null {
+export function isHealthTimestampStale(ts: string | null, now = Date.now()): boolean {
+  if (!ts) return true
+  const recordedAt = Date.parse(ts)
+  if (!Number.isFinite(recordedAt)) return true
+  const ageMs = now - recordedAt
+  return ageMs > HEALTH_STALE_AFTER_MS || ageMs < -60_000
+}
+
+export function fmtHealthAge(ts: string | null, now = Date.now()): string | null {
   if (!ts) return null
-  const secs = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
-  if (secs < 60) return 'just now'
-  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`
-  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`
-  return `${Math.floor(secs / 86400)}d ago`
+  const recordedAt = Date.parse(ts)
+  if (!Number.isFinite(recordedAt)) return 'timestamp invalid'
+  const secs = Math.floor((now - recordedAt) / 1000)
+  if (secs < -60) return 'clock skew'
+  const ageSeconds = Math.max(0, secs)
+  if (ageSeconds < 60) return 'just now'
+  if (ageSeconds < 3600) return `${Math.floor(ageSeconds / 60)}m ago`
+  if (ageSeconds < 86400) return `${Math.floor(ageSeconds / 3600)}h ago`
+  return `${Math.floor(ageSeconds / 86400)}d ago`
 }
 
 function HealthBar({ label, value }: { label: string; value: number | null }) {
-  const color = value == null ? '#3e4252' : value < 20 ? '#ef4444' : value < 50 ? '#f59e0b' : '#16c784'
+  const color = value == null ? '#758597' : value < 20 ? '#ff3b5c' : value < 50 ? '#ffc93f' : '#29ffb0'
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, color: '#7a7e8a', width: 24, flexShrink: 0 }}>{label}</span>
+      <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#7a7e8a', width: 24, flexShrink: 0 }}>{label}</span>
       <div style={{ flex: 1, height: 5, background: 'rgba(255,255,255,.06)', borderRadius: 2, overflow: 'hidden' }}>
         <div style={{ width: `${value ?? 0}%`, height: '100%', background: color, borderRadius: 2 }} />
       </div>
@@ -179,7 +191,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
   const onMsg = () => { setMsgOpen(o => !o); setAction({ kind: 'idle' }) }
   const onCapture = () => {
-    void sendCommand('capture_photo', null, 'Capture requested — photo will appear below shortly').then(ok => {
+    void sendCommand('capture_photo', null, 'Capture command accepted by service — awaiting device upload').then(ok => {
       if (!ok) return
       // The device uploads a moment after receiving the command; poll the
       // captures list a few times so the new still surfaces without a reload.
@@ -192,13 +204,13 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
   const onAlert = () => {
     if (window.confirm(`Sound an alert on ${v.registration}'s device?`)) {
-      void sendCommand('trigger_siren', null, 'Alert sent to device')
+      void sendCommand('trigger_siren', null, 'Alert command accepted by service — device acknowledgement pending')
     }
   }
   const sendMsg = () => {
     const text = msgText.trim()
     if (!text) return
-    void sendCommand('show_message', { text }, 'Message delivered to device').then(ok => {
+    void sendCommand('show_message', { text }, 'Message command accepted by service — device acknowledgement pending').then(ok => {
       if (ok) { setMsgText(''); setMsgOpen(false) }
     })
   }
@@ -243,7 +255,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
   }
 
   return (
-    <div className="gps-detail-card" style={{
+    <div className="gps-detail-card" data-status={v.status} style={{
       position: 'absolute', right: 18, top: 18, zIndex: 800,
       width: 'min(372px, calc(100% - 36px))', maxHeight: 'calc(100% - 36px)', overflowY: 'auto',
       background: 'rgba(9,20,34,.97)',
@@ -257,7 +269,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
       <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: color }} />
 
       {/* header */}
-      <div style={{ padding: '12px 14px 10px 17px', display: 'flex', alignItems: 'flex-start', gap: 10, borderBottom: '1px solid rgba(255,255,255,.07)' }}>
+      <div className="gps-detail-card__header" style={{ padding: '12px 14px 10px 17px', display: 'flex', alignItems: 'flex-start', gap: 10, borderBottom: '1px solid rgba(255,255,255,.07)' }}>
         <div style={{ width: 36, height: 36, borderRadius: v.kind === 'guardian' ? 18 : 8, background: isSos ? 'rgba(239,68,68,.1)' : 'rgba(255,255,255,.04)', border: `1.5px solid ${color}55`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           {v.kind === 'guardian' ? (
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2">
@@ -275,10 +287,10 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 17, fontWeight: 700, letterSpacing: '.03em', color: '#dfe0db' }}>{v.registration}</div>
-          <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, color: '#7a7e8a', marginTop: 2 }}>
+          <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#7a7e8a', marginTop: 2 }}>
             {v.kind === 'guardian' ? 'Field Officer · Guardian Device' : (v.convoy_name ?? 'Standalone')}
           </div>
-          <div style={{ marginTop: 4, display: 'inline-flex', fontFamily: 'IBM Plex Mono, monospace', fontSize: 9, fontWeight: 700, letterSpacing: '.08em', padding: '2px 7px', borderRadius: 3, color, background: `${color}18`, border: `1px solid ${color}44` }}>
+          <div style={{ marginTop: 4, display: 'inline-flex', fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, fontWeight: 700, letterSpacing: '.08em', padding: '2px 7px', borderRadius: 3, color, background: `${color}18`, border: `1px solid ${color}44` }}>
             {STATUS_LABEL[v.status]}
           </div>
         </div>
@@ -286,16 +298,16 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
       </div>
 
       {/* metrics */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderBottom: '1px solid rgba(255,255,255,.07)' }}>
+      <div className="gps-detail-card__metrics" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderBottom: '1px solid rgba(255,255,255,.07)' }}>
         {[
-          { label: 'Speed', value: `${Math.round(v.speed_kmh)}`, unit: 'km/h', color: v.status === 'move' ? '#16c784' : v.status === 'sos' ? '#ef4444' : '#dfe0db' },
-          { label: 'Heading', value: fmtHeading(v.heading), unit: '', color: '#e8a830' },
-          { label: 'Last ping', value: fmtAgo(v.secondsAgo), unit: '', color: v.secondsAgo > 1800 ? '#ef4444' : '#dfe0db' },
+          { label: 'Speed', value: `${Math.round(v.speed_kmh)}`, unit: 'km/h', color: v.status === 'move' ? '#29ffb0' : v.status === 'sos' ? '#ff3b5c' : '#eaf2ff' },
+          { label: 'Heading', value: fmtHeading(v.heading), unit: '', color: '#f97316' },
+          { label: 'Last ping', value: fmtAgo(v.secondsAgo), unit: '', color: v.secondsAgo > 1800 ? '#ff3b5c' : '#eaf2ff' },
         ].map(m => (
           <div key={m.label} style={{ padding: '10px 12px', borderRight: '1px solid rgba(255,255,255,.07)' }}>
-            <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 3 }}>{m.label}</div>
+            <div style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 3 }}>{m.label}</div>
             <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: m.value.length > 6 ? 12 : 17, fontWeight: 600, color: m.color, lineHeight: 1.2 }}>
-              {m.value}{m.unit && <span style={{ fontSize: 9, color: '#3e4252', fontWeight: 400 }}> {m.unit}</span>}
+              {m.value}{m.unit && <span style={{ fontSize: 11, color: '#3e4252', fontWeight: 400 }}> {m.unit}</span>}
             </div>
           </div>
         ))}
@@ -306,14 +318,13 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           can be far older than "Last ping" above — showing it with no age would make
           a long-stale reading look like live telemetry for a device that's OFFLINE. */}
       {v.kind === 'guardian' && (() => {
-        const ageMs = v.health_recorded_at ? Date.now() - new Date(v.health_recorded_at).getTime() : null
-        const stale = ageMs == null || ageMs > HEALTH_STALE_AFTER_MS
+        const stale = isHealthTimestampStale(v.health_recorded_at)
         const ageLabel = fmtHealthAge(v.health_recorded_at)
         return (
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column', gap: 6, opacity: stale ? 0.55 : 1 }}>
+          <div className="gps-detail-card__health" style={{ padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column', gap: 6, opacity: stale ? 0.55 : 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>Device Health</span>
-              <span style={{ fontSize: 9, fontFamily: 'IBM Plex Mono, monospace', color: stale ? '#ef4444' : '#3e4252' }}>
+              <span style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>Device Health</span>
+              <span style={{ fontSize: 11, fontFamily: 'IBM Plex Mono, monospace', color: stale ? '#ff3b5c' : '#3e4252' }}>
                 {ageLabel ? `as of ${ageLabel}` : 'never reported'}
               </span>
             </div>
@@ -325,7 +336,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
 
       {/* location */}
       {v.lat != null && (
-        <div style={{ padding: '8px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#7a7e8a' }}>
+        <div className="gps-detail-card__location" style={{ padding: '8px 12px', borderBottom: '1px solid rgba(255,255,255,.07)', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#7a7e8a' }}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#e8a830" strokeWidth="2"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5" fill="#e8a830" stroke="none"/></svg>
           {v.lat.toFixed(5)}, {v.lng!.toFixed(5)}
         </div>
@@ -334,7 +345,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
       {!isGuardian && <SpatialContextCard vehicleId={v.id} />}
 
       {/* actions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6, padding: '9px 10px' }}>
+      <div className="gps-detail-card__actions" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6, padding: '9px 10px' }}>
         {[
           // Call rings the linked field officer's phone; Msg/Alert/Capture are
           // device commands, so they need a guardian device on the other end.
@@ -344,7 +355,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           { label: 'Track', icon: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z', danger: false, onClick: () => onToggleTrack(v), disabled: v.lat == null, active: tracking, title: tracking ? 'Stop following' : 'Follow on map' },
           { label: 'Alert', icon: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01', danger: true, onClick: onAlert, disabled: !isGuardian, active: false, title: isGuardian ? 'Sound an alert on the device' : 'Alerts are only available for Guardian devices' },
         ].map(a => (
-          <button key={a.label} onClick={a.onClick} disabled={a.disabled || action.kind === 'busy'} title={a.title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '7px 4px', borderRadius: 7, cursor: a.disabled ? 'not-allowed' : 'pointer', opacity: a.disabled ? 0.35 : 1, background: a.active ? 'rgba(232,168,48,.14)' : a.danger ? 'rgba(239,68,68,.07)' : 'rgba(255,255,255,.04)', border: `1px solid ${a.active ? 'rgba(232,168,48,.45)' : a.danger ? 'rgba(239,68,68,.2)' : 'rgba(255,255,255,.06)'}`, color: a.active ? '#e8a830' : a.danger ? '#fca5a5' : '#7a7e8a', fontSize: 10, fontFamily: 'inherit', transition: 'all .12s' }}>
+          <button className="gps-detail-card__action" data-danger={a.danger} data-active={a.active} key={a.label} onClick={a.onClick} disabled={a.disabled || action.kind === 'busy'} title={a.title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '7px 4px', borderRadius: 7, cursor: a.disabled ? 'not-allowed' : 'pointer', opacity: a.disabled ? 0.35 : 1, background: a.active ? 'rgba(249,115,22,.14)' : a.danger ? 'rgba(239,68,68,.07)' : 'rgba(255,255,255,.04)', border: `1px solid ${a.active ? 'rgba(249,115,22,.45)' : a.danger ? 'rgba(239,68,68,.2)' : 'rgba(255,255,255,.06)'}`, color: a.active ? '#f97316' : a.danger ? '#fca5a5' : '#7a7e8a', fontSize: 10, fontFamily: 'inherit', transition: 'all .12s' }}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={a.icon}/></svg>
             {a.label === 'Track' && tracking ? 'Following' : a.label}
           </button>
@@ -353,8 +364,9 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
 
       {/* message composer */}
       {msgOpen && (
-        <div style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="gps-detail-card__composer" style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
           <textarea
+            className="gps-detail-card__composer-input"
             value={msgText}
             onChange={e => setMsgText(e.target.value)}
             placeholder={`Message to ${v.officer_name ?? v.registration}…`}
@@ -377,11 +389,11 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
               </button>
             ) : (
               <>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#ef4444' }}>
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', animation: 'lf-ldot 1s ease-in-out infinite' }} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#ff3b5c' }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ff3b5c', animation: 'lf-ldot 1s ease-in-out infinite' }} />
                   {Math.floor(recElapsed / 1000)}s / 60s
                 </span>
-                <button onClick={() => stopRecorder('send')} style={{ padding: '5px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(22,199,132,.12)', border: '1px solid rgba(22,199,132,.4)', color: '#16c784', fontSize: 11, fontWeight: 600, fontFamily: 'inherit' }}>
+                <button onClick={() => stopRecorder('send')} style={{ padding: '5px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(41,255,176,.12)', border: '1px solid rgba(22,199,132,.4)', color: '#29ffb0', fontSize: 11, fontWeight: 600, fontFamily: 'inherit' }}>
                   Send voice
                 </button>
                 <button onClick={() => stopRecorder('discard')} style={{ padding: '5px 8px', borderRadius: 6, cursor: 'pointer', background: 'none', border: '1px solid rgba(255,255,255,.1)', color: '#7a7e8a', fontSize: 11, fontFamily: 'inherit' }}>
@@ -392,7 +404,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
             <button
               onClick={sendMsg}
               disabled={!msgText.trim() || action.kind === 'busy' || recording}
-              style={{ marginLeft: 'auto', padding: '5px 14px', borderRadius: 6, cursor: msgText.trim() ? 'pointer' : 'not-allowed', background: 'rgba(232,168,48,.14)', border: '1px solid rgba(232,168,48,.4)', color: '#e8a830', fontSize: 11, fontWeight: 600, fontFamily: 'inherit', opacity: msgText.trim() && !recording ? 1 : 0.4 }}
+              style={{ marginLeft: 'auto', padding: '5px 14px', borderRadius: 6, cursor: msgText.trim() ? 'pointer' : 'not-allowed', background: 'rgba(249,115,22,.14)', border: '1px solid rgba(232,168,48,.4)', color: '#f97316', fontSize: 11, fontWeight: 600, fontFamily: 'inherit', opacity: msgText.trim() && !recording ? 1 : 0.4 }}
             >
               {action.kind === 'busy' ? 'Sending…' : 'Send to device'}
             </button>
@@ -404,8 +416,8 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           reverse direction of the "Voice" recorder above, which sends dispatch's
           own clip down to play on the device. */}
       {isGuardian && !!voiceNotes?.length && (
-        <div style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
+        <div className="gps-detail-card__voice-notes" style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
             Voice notes from device
           </div>
           {voiceNotes.slice(0, 5).map(note => (
@@ -413,7 +425,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
               <button
                 onClick={() => void playNote(note.id)}
                 title={playingId === note.id ? 'Pause' : 'Play'}
-                style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: playingId === note.id ? 'rgba(232,168,48,.18)' : 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: playingId === note.id ? '#e8a830' : '#7a7e8a' }}
+                style={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: playingId === note.id ? 'rgba(232,168,48,.18)' : 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: playingId === note.id ? '#f97316' : '#7a7e8a' }}
               >
                 {playingId === note.id ? (
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
@@ -424,7 +436,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
               <span style={{ fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: '#9a9890' }}>
                 {note.duration_ms != null ? `${Math.round(note.duration_ms / 1000)}s` : '—'}
               </span>
-              <span style={{ marginLeft: 'auto', fontSize: 9, color: '#6e6c64', fontFamily: 'IBM Plex Mono, monospace' }}>
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: '#6e6c64', fontFamily: 'IBM Plex Mono, monospace' }}>
                 {fmtNoteAge(note.created_at)}
               </span>
             </div>
@@ -436,8 +448,8 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
           (the lightweight "remote eyes" substitute for Knox screen share).
           R2 public URLs, so they render directly; tap to open full-size. */}
       {isGuardian && !!captures?.length && (
-        <div style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 9, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
+        <div className="gps-detail-card__captures" style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 11, color: '#3e4252', textTransform: 'uppercase', letterSpacing: '.08em' }}>
             Captured photos
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
@@ -472,7 +484,7 @@ export default function DetailCard({ vehicle: v, onClose, trackedId, onToggleTra
 
       {/* action feedback */}
       {(action.kind === 'done' || action.kind === 'error') && (
-        <div style={{ padding: '0 12px 10px', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: action.kind === 'done' ? '#16c784' : '#ef4444' }}>
+        <div className="gps-detail-card__feedback" style={{ padding: '0 12px 10px', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: action.kind === 'done' ? '#29ffb0' : '#ff3b5c' }}>
           {action.note}
         </div>
       )}

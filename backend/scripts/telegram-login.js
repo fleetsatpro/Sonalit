@@ -1,5 +1,5 @@
 /**
- * One-time interactive login for the Telegram MTProto client (GramJS) used
+ * One-time interactive login for the Telegram MTProto client (Teleproto) used
  * by the Risk Intel OSINT sweep to read public channels that don't expose
  * the https://t.me/s/<channel> web preview. This logs in as a real Telegram
  * user account, so it needs a phone number and the login code Telegram
@@ -22,9 +22,9 @@
  */
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 const readline = require('readline');
-const { TelegramClient } = require('telegram');
-const { StringSession } = require('telegram/sessions');
-const { ConnectionTCPObfuscated } = require('telegram/network/connection/TCPObfuscated');
+const { TelegramClient } = require('teleproto');
+const { StringSession } = require('teleproto/sessions');
+const { ConnectionTCPObfuscated } = require('teleproto/network/connection/TCPObfuscated');
 
 function ask(question) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });

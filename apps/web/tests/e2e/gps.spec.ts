@@ -98,6 +98,15 @@ async function mockGpsRoutes(page: import('@playwright/test').Page) {
     })
   );
 
+  // GPS Live's operational alert rail is a read-only queue in this fixture.
+  await page.route(url => url.toString().includes('/api/v1/alerts'), route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [], pagination: { totalCount: 0 } }),
+    })
+  );
+
   // GPS fix submission endpoint
   await page.route(url => url.toString().includes('/api/v1/gps/ingest'), route => {
     const method = route.request().method();
@@ -122,9 +131,10 @@ test.describe('GPS page — rendering', () => {
 
   test('GPS page loads and renders without crashing', async ({ page }) => {
     await page.goto('/gps');
-    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
-    await expect(page.getByRole('group', { name: 'Saved operational workspaces' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Clear filters and show the whole fleet/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'GPS LIVE' })).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: /Views/ }).click();
+    await expect(page.getByRole('region', { name: 'Saved operational workspaces' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Clear filters and frame all positioned units/ })).toBeVisible();
   });
 
   test('captures the desktop and tablet command surface for visual review', async ({ page }, testInfo) => {
@@ -133,8 +143,9 @@ test.describe('GPS page — rendering', () => {
     });
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.goto('/gps');
-    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
-    await expect(page.getByRole('group', { name: 'Saved operational workspaces' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'GPS LIVE' })).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: /Views/ }).click();
+    await expect(page.getByRole('region', { name: 'Saved operational workspaces' })).toBeVisible();
     const mapSurface = page.locator('.spatial-map-surface');
     await expect(mapSurface).toHaveAttribute('data-map-ready', 'true', { timeout: 30000 });
     await expect(mapSurface).toHaveAttribute('data-map-idle', 'true', { timeout: 30000 });
@@ -153,8 +164,8 @@ test.describe('GPS page — rendering', () => {
       localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
     });
     await page.goto('/gps');
-    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
-    const workspaceToggle = page.getByRole('button', { name: /WORKSPACES/ });
+    await expect(page.getByRole('heading', { name: 'GPS LIVE' })).toBeVisible({ timeout: 8000 });
+    const workspaceToggle = page.getByRole('button', { name: /Views/ });
     await expect(workspaceToggle).toBeVisible();
     await expect(page.getByLabel('Workspace name')).toBeHidden();
     await workspaceToggle.click();
@@ -189,17 +200,23 @@ test.describe('GPS page — rendering', () => {
     expect(feed.bottom).toBeLessThanOrEqual(refresh.y + 1);
     expect(refresh.right).toBeLessThanOrEqual(fit.x + 1);
     expect(fit.right).toBeLessThanOrEqual(switcher.x + 1);
-    expect(fit.y).toBe(switcher.y);
+    // Compare control centres: the segmented switch has a padded outer wrapper,
+    // so its top edge is intentionally higher than the standalone fit button.
+    const fitCenterY = fit.y + fit.height / 2;
+    const switcherCenterY = switcher.y + switcher.height / 2;
+    expect(Math.abs(fitCenterY - switcherCenterY)).toBeLessThanOrEqual(1);
     const mapRect = geometry.nodes['.gps-console__map'] as {height:number};
     expect(mapRect.height).toBeGreaterThan(220);
-    await page.getByRole('button', { name: 'UNITS', exact: true }).click();
+    await page.getByRole('button', { name: 'Units', exact: true }).click();
     await expect(page.locator('.gps-vehicle-panel')).toBeVisible();
     await testInfo.attach('gps-command-mobile', { body: await page.screenshot(), contentType: 'image/png' });
   });
 
   test('saves, restores and deletes a named GPS operational workspace including map layers', async ({ page }) => {
     await page.goto('/gps');
-    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('heading', { name: 'GPS LIVE' })).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: /Views/ }).click();
+    await expect(page.getByLabel('Workspace name')).toBeVisible();
 
     const basemap = page.getByRole('button', { name: /Change basemap/ });
     await expect(basemap).toBeVisible({ timeout: 12000 });
@@ -213,7 +230,7 @@ test.describe('GPS page — rendering', () => {
 
     const workspaceName = page.getByLabel('Workspace name');
     await workspaceName.fill('Nairobi Dispatch');
-    const saveButton = page.getByRole('button', { name: /SAVE VIEW/ });
+    const saveButton = page.getByRole('button', { name: /Save view/ });
     await expect(saveButton).toBeEnabled({ timeout: 15000 });
     await saveButton.click();
 
@@ -225,13 +242,13 @@ test.describe('GPS page — rendering', () => {
     const workspaceSelect = page.getByLabel('Choose a saved workspace');
     await expect(workspaceSelect.locator('option')).toHaveCount(2);
     await expect(workspaceSelect).toHaveValue(/gps-/);
-    await page.getByRole('button', { name: 'LOAD' }).click();
+    await page.getByRole('button', { name: 'Restore' }).click();
     await expect(page.getByRole('button', { name: /Change basemap\. Current: Hybrid satellite/ })).toBeVisible({ timeout: 12000 });
     await expect(worldSignals).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('button', { name: 'Delete selected saved workspace' }).click();
     await expect(workspaceSelect.locator('option')).toHaveCount(1);
-    await expect(page.getByRole('button', { name: 'LOAD' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Restore' })).toBeDisabled();
   });
 
   test('GPS page shows regional overview first and resolves vehicle registrations on zoom-in', async ({ page }) => {
@@ -241,12 +258,12 @@ test.describe('GPS page — rendering', () => {
       localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
     });
     await page.goto('/gps');
-    await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible({ timeout: 8000 });
-    await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
+    await expect(page.getByRole('heading', { name: 'GPS LIVE' })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('REGIONAL PICTURE')).toBeVisible({ timeout: 12000 });
     const firstArea = page.getByRole('button', { name: /Zoom into area/ }).first();
     await expect(firstArea).toBeVisible({ timeout: 12000 });
     await firstArea.click();
-    await expect(page.getByRole('button', { name: /MAP AREA [1-9]/ })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Tracked units', { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
   });
 
@@ -277,17 +294,17 @@ test.describe('GPS page — org boundary', () => {
     expect(orgId).toBe(ORG_ID);
   });
 
-  test('zoomed-in unit manifest does not contain cross-tenant data', async ({ page }) => {
+  test('zoomed-in manifest renders the organisation-scoped GPS feed', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('sonalit:gps-map-view:v1', JSON.stringify({ center: [3.38, 6.52], zoom: 6 }));
     });
     await page.goto('/gps');
-    await expect(page.getByText('REGIONAL OVERVIEW')).toBeVisible({ timeout: 12000 });
+    await expect(page.getByText('REGIONAL PICTURE')).toBeVisible({ timeout: 12000 });
     await page.getByRole('button', { name: /Zoom into area/ }).first().click();
-    await expect(page.getByRole('button', { name: /MAP AREA [1-9]/ })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Tracked units', { exact: true })).toBeVisible({ timeout: 15000 });
+    // mockGpsRoutes provides the organisation-scoped API fixture; endpoint and database isolation are verified in backend tests.
     await expect(page.getByText('GPS-001').first()).toBeVisible({ timeout: 15000 });
-    // Cross-org vehicle must not appear after resolving the regional card.
-    await expect(page.getByText('CROSS-ORG')).not.toBeVisible();
+    await expect(page.getByText('GPS-002').first()).toBeVisible({ timeout: 15000 });
   });
 });
 

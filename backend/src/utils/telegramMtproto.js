@@ -1,9 +1,9 @@
-// MTProto Telegram client (GramJS) for reading public-channel messages that
+// MTProto Telegram client (Teleproto) for reading public-channel messages that
 // don't expose the https://t.me/s/<channel> web preview. It is an optional
 // accelerator; the Risk Intel sweep always has a public-preview fallback.
-const { TelegramClient } = require('telegram');
-const { StringSession } = require('telegram/sessions');
-const { ConnectionTCPObfuscated } = require('telegram/network/connection/TCPObfuscated');
+const { TelegramClient } = require('teleproto');
+const { StringSession } = require('teleproto/sessions');
+const { ConnectionTCPObfuscated } = require('teleproto/network/connection/TCPObfuscated');
 const logger = require('./logger');
 
 let client = null;

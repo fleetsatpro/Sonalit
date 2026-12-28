@@ -149,7 +149,9 @@ router.get('/:id/corridor/replay', asyncHandler(async (req, res) => {
   }
 
   const cfg = { avgSpeedKmh: clampNum(req.query.avg_speed_kmh, 45, 5, 120), corridorKm: clampNum(req.query.corridor_km, Number(corridor.rows[0].width_km) || 2, 0.2, 50), scheduleTolKm: clampNum(req.query.schedule_tol_km, 8, 1, 100) };
-  const departedAt = cv.rows[0].departure_time ? new Date(cv.rows[0].departure_time).getTime() : since.getTime();
+  const departureTime = cv.rows[0].departure_time ? new Date(cv.rows[0].departure_time) : null;
+  const scheduleKnown = Boolean(departureTime && Number.isFinite(departureTime.getTime()));
+  const departedAt = scheduleKnown ? departureTime.getTime() : since.getTime();
   const step = (until.getTime() - since.getTime()) / (frames - 1);
   const cursors = new Map([...byDevice.keys()].map(k => [k, -1]));
   const out = [];
@@ -162,12 +164,12 @@ router.get('/:id/corridor/replay', asyncHandler(async (req, res) => {
       cursors.set(key, i);
       const fix = dev.fixes[i];
       if (!fix || fix.t > t) continue;
-      const verdict = evaluateCorridor({ route, lat: fix.lat, lng: fix.lng, elapsedMs: Math.max(0, t - departedAt), ...cfg });
+      const verdict = evaluateCorridor({ route, lat: fix.lat, lng: fix.lng, elapsedMs: Math.max(0, t - departedAt), scheduleKnown, ...cfg });
       members.push({ id: dev.id, name: dev.name, officer_name: dev.officer_name, lat: fix.lat, lng: fix.lng, observed_lat: fix.observed_lat, observed_lng: fix.observed_lng, fix_age_ms: t - fix.t, position_state: fix.position_state, position_confidence: fix.position_confidence, position_uncertainty_m: fix.position_uncertainty_m, position_reason: fix.position_reason, ...verdict });
     }
     out.push({ t: new Date(t).toISOString(), members });
   }
-  res.json({ data: { route, width_km: cfg.corridorKm, since: since.toISOString(), until: until.toISOString(), frames: out, device_count: byDevice.size, fix_count: fixes.rows.length } });
+  res.json({ data: { route, width_km: cfg.corridorKm, schedule_known: scheduleKnown, since: since.toISOString(), until: until.toISOString(), frames: out, device_count: byDevice.size, fix_count: fixes.rows.length } });
 }));
 
 function clampNum(v, def, lo, hi) { const n = parseFloat(v); const chosen = Number.isFinite(n) ? n : parseFloat(def); return Number.isFinite(chosen) ? Math.max(lo, Math.min(hi, chosen)) : def; }

@@ -26,7 +26,7 @@ const NAMED_LOCAL_SOURCES={
   SO:['garoweonline.com','hiiraan.com','somaliguardian.com'],
   ET:['addisstandard.com','thereporterethiopia.com'],
   UG:['monitor.co.ug','newvision.co.ug'],
-  TZ:['thecitizen.co.tz','ippmedia.com'],
+  TZ:['dailynews.co.tz','thecitizen.co.tz','ippmedia.com'],
   RW:['newtimes.co.rw'],
   SS:['radiotamazuj.org'],
   SD:['sudantribune.com'],
@@ -35,7 +35,6 @@ const NAMED_LOCAL_SOURCES={
 };
 const DIRECT_LOCAL_SOURCES={
   TZ:[
-    {name:'The Citizen Tanzania',url:'https://www.thecitizen.co.tz/tanzania/rss.xml',cred:82,language:'en'},
     {name:'TanzaniaInvest',url:'https://tanzaniainvest.com/feed',cred:65,language:'en'}
   ],
   RW:[
@@ -79,7 +78,7 @@ async function collectForOrg(orgId){
   const tasks=[];
   for(const [code,name] of selected){
     for(const family of QUERY_FAMILIES.slice(0,2))tasks.push({code,name,q:`${name} (${family})`,url:googleNewsUrl(`${name} ${family}`,code),cred:58,discovery:'google-news-rss'});
-    for(const domain of (NAMED_LOCAL_SOURCES[code]||[]).slice(0,2))tasks.push({code,name,q:`site:${domain} ${name}`,url:googleSourceUrl(domain,code),cred:64,discovery:'google-news-rss'});
+    for(const domain of (NAMED_LOCAL_SOURCES[code]||[]).slice(0,3))tasks.push({code,name,q:`site:${domain} ${name}`,url:googleSourceUrl(domain,code),cred:64,discovery:'google-news-rss'});
     for(const feed of DIRECT_LOCAL_SOURCES[code]||[])tasks.push({
       code,name,q:feed.name,url:feed.url,cred:feed.cred,
       language:feed.language||'en',discovery:'publisher-rss'

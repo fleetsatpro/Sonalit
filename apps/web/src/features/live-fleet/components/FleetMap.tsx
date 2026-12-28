@@ -13,6 +13,7 @@ import {
   bboxFromMap, useTrafficIncidents, useTrafficStatus,
 } from '../../../lib/trafficLayer.js'
 import type { LiveVehicle } from '../types/fleet.js'
+import type { ConvoyReplayPosition, ConvoyRoutePoint } from './ConvoyIntegrityPanel.js'
 import { selectDetailedGpsMarkerCandidates } from '../utils/fleetViewportModel.js'
 import '../../../styles/spatial-command.css'
 
@@ -516,6 +517,8 @@ function ensureGpsMapGlyphs(map: maplibregl.Map): void {
 
 interface Props {
   vehicles: LiveVehicle[];
+  convoyRoute?: ConvoyRoutePoint[];
+  convoyReplayPositions?: ConvoyReplayPosition[] | null;
   selectedId: string | null;
   onSelect: (v: LiveVehicle) => void;
   trackedId?: string | null;
@@ -535,6 +538,8 @@ interface Props {
 
 export default function FleetMap({
   vehicles,
+  convoyRoute = [],
+  convoyReplayPositions = null,
   selectedId,
   onSelect,
   trackedId = null,
@@ -1574,6 +1579,129 @@ export default function FleetMap({
 
   const geoCount = geofences?.length ?? 0
   const riskCount = riskZones?.length ?? 0
+
+
+  // Selected convoy route + historical replay are separate spatial datasets.
+  // Historical fixes use their own symbol treatment and never replace live device markers.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+
+    const routeSourceId = 'gps-selected-convoy-route'
+    const validRoute = convoyRoute.filter(point =>
+      Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
+      point.lat >= -90 && point.lat <= 90 && point.lng >= -180 && point.lng <= 180
+    )
+    const routeData: GeoJSON.FeatureCollection<GeoJSON.LineString, Record<string, string>> = {
+      type: 'FeatureCollection',
+      features: validRoute.length >= 2 ? [{
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: validRoute.map(point => [point.lng, point.lat]) },
+        properties: { kind: 'planned_convoy_route' },
+      }] : [],
+    }
+    const routeSource = map.getSource(routeSourceId) as maplibregl.GeoJSONSource | undefined
+    if (routeSource) routeSource.setData(routeData)
+    else map.addSource(routeSourceId, { type: 'geojson', data: routeData })
+
+    const routeBeforeLayer = map.getLayer('lf-operational-device-points') ? 'lf-operational-device-points' : undefined
+    if (!map.getLayer('gps-selected-convoy-route-shadow')) {
+      map.addLayer({
+        id: 'gps-selected-convoy-route-shadow',
+        type: 'line',
+        source: routeSourceId,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#020711', 'line-width': 10, 'line-opacity': 0.82, 'line-blur': 1.1 },
+      }, routeBeforeLayer)
+    }
+    if (!map.getLayer('gps-selected-convoy-route-line')) {
+      map.addLayer({
+        id: 'gps-selected-convoy-route-line',
+        type: 'line',
+        source: routeSourceId,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#8be7f4', 'line-width': 4, 'line-opacity': 0.96, 'line-dasharray': [2.2, 1.1] },
+      }, routeBeforeLayer)
+    }
+
+    const replaySourceId = 'gps-convoy-replay-positions'
+    const validReplay = (convoyReplayPositions ?? []).filter(point =>
+      Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
+      point.lat >= -90 && point.lat <= 90 && point.lng >= -180 && point.lng <= 180
+    )
+    const replayData: GeoJSON.FeatureCollection<GeoJSON.Point, Record<string, string>> = {
+      type: 'FeatureCollection',
+      features: validReplay.map(point => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [point.lng, point.lat] },
+        properties: {
+          id: point.id,
+          label: point.officer_name || point.name || 'Convoy escort',
+          position_state: point.position_state || 'recorded',
+          status: point.status || 'recorded',
+        },
+      })),
+    }
+    const replaySource = map.getSource(replaySourceId) as maplibregl.GeoJSONSource | undefined
+    if (replaySource) replaySource.setData(replayData)
+    else map.addSource(replaySourceId, { type: 'geojson', data: replayData })
+
+    if (!map.getLayer('gps-convoy-replay-glow')) {
+      map.addLayer({
+        id: 'gps-convoy-replay-glow',
+        type: 'circle',
+        source: replaySourceId,
+        paint: {
+          'circle-radius': 15,
+          'circle-color': '#58d8f0',
+          'circle-opacity': 0.24,
+          'circle-blur': 0.8,
+        },
+      })
+    }
+    const replayTone: maplibregl.ExpressionSpecification = ['match', ['get', 'status'],
+      'off_route', '#fb7185',
+      'behind', '#fbbf24',
+      'ahead', '#a78bfa',
+      'on_track', '#58d8f0',
+      '#8bd5e8',
+    ]
+    if (!map.getLayer('gps-convoy-replay-points')) {
+      map.addLayer({
+        id: 'gps-convoy-replay-points',
+        type: 'circle',
+        source: replaySourceId,
+        paint: {
+          'circle-radius': 6,
+          'circle-color': '#081522',
+          'circle-stroke-color': replayTone,
+          'circle-stroke-width': 2.5,
+          'circle-opacity': 0.98,
+        },
+      })
+    }
+    if (!map.getLayer('gps-convoy-replay-labels')) {
+      map.addLayer({
+        id: 'gps-convoy-replay-labels',
+        type: 'symbol',
+        source: replaySourceId,
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 10,
+          'text-offset': [0, 1.35],
+          'text-anchor': 'top',
+          'text-max-width': 14,
+          'text-optional': true,
+        },
+        paint: {
+          'text-color': '#e4f7ff',
+          'text-halo-color': 'rgba(3,9,18,.96)',
+          'text-halo-width': 1.6,
+        },
+      })
+    }
+  }, [mapReady, convoyRoute, convoyReplayPositions])
 
   return (
     <div className="spatial-map-surface" data-spatial-surface="fleet-2d"

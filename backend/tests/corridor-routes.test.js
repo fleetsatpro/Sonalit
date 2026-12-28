@@ -141,6 +141,45 @@ describe('GET /api/v1/convoys/:id/corridor', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.route).toHaveLength(ROAD.length);
     expect(res.body.data.config.corridor_km).toBe(1.5);
+    expect(res.body.data.risk.available).toBe(true);
+    expect(res.body.data.risk.exposed_km).toBe(0);
+  });
+
+  test('does not infer ahead-of-schedule when departure time is not recorded', async () => {
+    const at = new Date().toISOString();
+    stubQueries({
+      corridor: [{ route_line: ROAD, width_km: '1.5' }],
+      members: [{
+        id: 'device-schedule-unknown',
+        name: 'LK-SCHEDULE',
+        officer_name: 'Officer Schedule',
+        history_lat: 0.28,
+        history_lng: 34.75,
+        live_heading: 90,
+        live_speed: 42,
+        live_accuracy: 12,
+        live_ts: at,
+        prev_lat: null,
+        prev_lng: null,
+        prev_heading: null,
+        prev_speed: null,
+        prev_ts: null,
+        cache_lat: null,
+        cache_lng: null,
+        cache_speed: null,
+        cache_fix_at: null,
+        cache_seen: null,
+      }],
+    });
+
+    const res = await request(buildApp()).get(`/api/v1/convoys/${CONVOY}/corridor`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.config.schedule_known).toBe(false);
+    expect(res.body.data.members[0].status).toBe('schedule_unknown');
+    expect(res.body.data.members[0].expected_along_km).toBeNull();
+    expect(res.body.data.members[0].schedule_delta_km).toBeNull();
+    expect(res.body.data.members[0].schedule_delta_min).toBeNull();
   });
 
   test('an explicit ?corridor_km still overrides the stored width', async () => {
@@ -148,6 +187,25 @@ describe('GET /api/v1/convoys/:id/corridor', () => {
     const res = await request(buildApp()).get(`/api/v1/convoys/${CONVOY}/corridor?corridor_km=5`);
     expect(res.body.data.config.corridor_km).toBe(5);
   });
+
+  test('reports unavailable risk scoring instead of inventing zero route exposure', async () => {
+    mockQuery.mockImplementation(async (sql) => {
+      if (/FROM convoys\b/.test(sql)) return { rows: [{ id: CONVOY, name: 'PE13', departure_time: null, status: 'planned' }] };
+      if (/convoy_route_corridors/.test(sql)) return { rows: [{ route_line: ROAD, width_km: '1.5' }] };
+      if (/convoy_route_waypoints/.test(sql)) return { rows: [] };
+      if (/convoy_cfos/.test(sql)) return { rows: [] };
+      if (/risk_zones/.test(sql)) throw new Error('risk-zone store unavailable');
+      return { rows: [] };
+    });
+
+    const res = await request(buildApp()).get(`/api/v1/convoys/${CONVOY}/corridor`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.risk.available).toBe(false);
+    expect(res.body.data.risk.exposed_km).toBeNull();
+    expect(res.body.data.risk.blocked).toBeNull();
+  });
+
 
   test('falls back to dispatcher route waypoints when no corridor is planned', async () => {
     stubQueries({
@@ -213,6 +271,41 @@ describe('GET /api/v1/convoys/:id/corridor', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.route).toHaveLength(2);
   });
+});
+
+test('historical replay keeps pace unknown when convoy departure time is absent', async () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  mockOrgQuery.mockImplementation(async (sql) => {
+    if (/SELECT id, departure_time FROM convoys/.test(sql)) {
+      return { rows: [{ id: CONVOY, departure_time: null }] };
+    }
+    if (/FROM convoy_route_corridors/.test(sql)) {
+      return { rows: [{ route_line: ROAD, width_km: '1.5' }] };
+    }
+    if (/FROM device_locations dl/.test(sql)) {
+      return { rows: [{
+        device_id: 'device-replay-unknown',
+        lat: 0.28,
+        lng: 34.75,
+        heading: 90,
+        speed: 42,
+        accuracy: 12,
+        timestamp: at,
+        name: 'LK-REPLAY',
+        officer_name: 'Officer Replay',
+      }] };
+    }
+    return { rows: [] };
+  });
+
+  const res = await request(buildApp()).get(`/api/v1/convoys/${CONVOY}/corridor/replay?hours=6&frames=24`);
+
+  expect(res.status).toBe(200);
+  expect(res.body.data.schedule_known).toBe(false);
+  const lastFrame = res.body.data.frames.at(-1);
+  expect(lastFrame.members).toHaveLength(1);
+  expect(lastFrame.members[0].status).toBe('schedule_unknown');
+  expect(lastFrame.members[0].schedule_delta_km).toBeNull();
 });
 
 // The original failure was purely a missing mount, which no router-level test

@@ -75,6 +75,7 @@ function projectOntoRoute(route, lat, lng) {
  * @param {number} [p.avgSpeedKmh=45] expected average progress speed
  * @param {number} [p.corridorKm=2] allowed distance off the route line
  * @param {number} [p.scheduleTolKm=8] allowed schedule slip before flagged
+ * @param {boolean} [p.scheduleKnown] false when no authoritative departure time is recorded
  */
 function evaluateCorridor(p) {
   const avgSpeedKmh = p.avgSpeedKmh ?? 45;
@@ -82,12 +83,15 @@ function evaluateCorridor(p) {
   const scheduleTolKm = p.scheduleTolKm ?? 8;
 
   const proj = projectOntoRoute(p.route, p.lat, p.lng);
-  const expectedAlongKm = Math.max(0, Math.min(proj.routeLenKm,
-    (Math.max(0, p.elapsedMs) / 3600000) * avgSpeedKmh));
-  const scheduleDeltaKm = proj.alongKm - expectedAlongKm; // + ahead, - behind
+  const scheduleKnown = p.scheduleKnown !== false && Number.isFinite(p.elapsedMs);
+  const expectedAlongKm = scheduleKnown
+    ? Math.max(0, Math.min(proj.routeLenKm, (Math.max(0, p.elapsedMs) / 3600000) * avgSpeedKmh))
+    : null;
+  const scheduleDeltaKm = scheduleKnown ? proj.alongKm - expectedAlongKm : null; // + ahead, - behind
 
   let status, severity;
   if (proj.crossTrackKm > corridorKm) { status = 'off_route'; severity = 'high'; }
+  else if (!scheduleKnown) { status = 'schedule_unknown'; severity = 'low'; }
   else if (scheduleDeltaKm < -scheduleTolKm) { status = 'behind'; severity = 'medium'; }
   else if (scheduleDeltaKm > scheduleTolKm) { status = 'ahead'; severity = 'low'; }
   else { status = 'on_track'; severity = 'ok'; }
@@ -99,7 +103,7 @@ function evaluateCorridor(p) {
     expected_along_km: round(expectedAlongKm),
     schedule_delta_km: round(scheduleDeltaKm),
     // Minutes ahead(+)/behind(-) at the expected pace.
-    schedule_delta_min: avgSpeedKmh > 0 ? Math.round((scheduleDeltaKm / avgSpeedKmh) * 60) : 0,
+    schedule_delta_min: scheduleKnown && avgSpeedKmh > 0 ? Math.round((scheduleDeltaKm / avgSpeedKmh) * 60) : null,
     route_len_km: round(proj.routeLenKm),
   };
 }
