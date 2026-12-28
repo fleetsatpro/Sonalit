@@ -1,0 +1,34 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+
+/**
+ * Sonalit Mail native shell.
+ *
+ * The mail experience is served by the separately deployed, Cloudflare Access
+ * protected Sonalit Mail Worker. Keeping the application remote means UI and
+ * interaction improvements ship without rebuilding the APK.
+ *
+ * The login domain is allow-listed so the Cloudflare Access OTP flow can finish
+ * inside the Android WebView. Access policy remains the authority for mailbox
+ * authorization; the APK does not contain a Resend credential.
+ */
+const MAIL_URL = 'https://sonalit-mail-staging.griffinonyari.workers.dev';
+
+const config: CapacitorConfig = {
+  appId: 'io.sonalit.mail',
+  appName: 'Sonalit Mail',
+  webDir: 'www',
+  backgroundColor: '#070a11',
+  server: {
+    url: MAIL_URL,
+    androidScheme: 'https',
+    allowNavigation: [
+      'sonalit-mail-staging.griffinonyari.workers.dev',
+      'griffinonyari.cloudflareaccess.com',
+    ],
+  },
+  android: {
+    backgroundColor: '#070a11',
+  },
+};
+
+export default config;
