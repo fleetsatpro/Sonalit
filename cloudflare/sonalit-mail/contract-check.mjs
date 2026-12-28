@@ -13,9 +13,14 @@ const required = ["/threads/search?", "params.set(\"query\", query)", "params.se
 for (const token of required) assert.ok(worker.includes(token) || app.includes(token), "missing feature contract: " + token);
 console.log("Sonalit Mail syntax and feature contracts passed.");
 
-assert.ok(worker.includes("const key=\\\"sonalit-mail-splitter-width-v2\\\""), "missing wider reading layout contract: const key=\\\"sonalit-mail-splitter-width-v2\\\"");
-assert.ok(worker.includes("const defaultWidth=390"), "missing wider reading layout contract: const defaultWidth=390");
-assert.ok(worker.includes("layout.clientWidth-rail-divider-reader"), "missing wider reading layout contract: layout.clientWidth-rail-divider-reader");
-assert.ok(worker.includes("grid-template-columns:78px minmax(320px,var(--mail-list-width,390px)) 12px minmax(420px,1fr)"), "missing wider reading layout contract: grid-template-columns:78px minmax(320px,var(--mail-list-width,390px)) 12px minmax(420px,1fr)");
-assert.ok(worker.includes("grid-template-columns:68px minmax(300px,var(--mail-list-width,390px)) 12px minmax(340px,1fr)"), "missing wider reading layout contract: grid-template-columns:68px minmax(300px,var(--mail-list-width,390px)) 12px minmax(340px,1fr)");
-assert.ok(worker.includes("grid-template-columns:58px minmax(260px,var(--mail-list-width,330px)) 12px minmax(260px,1fr)"), "missing wider reading layout contract: grid-template-columns:58px minmax(260px,var(--mail-list-width,330px)) 12px minmax(260px,1fr)");
+assert.ok(worker.includes("const key=\\\"sonalit-mail-splitter-width-v3\\\""), "missing desktop layout contract: splitter storage v3");
+assert.ok(worker.includes("const defaultWidth=420"), "missing desktop layout contract: default list width 420");
+assert.ok(worker.includes("layout.clientWidth-rail-divider-reader"), "missing desktop layout contract: splitter width clamps to actual pane geometry");
+assert.ok(worker.includes("grid-template-columns:248px minmax(340px,var(--mail-list-width,420px)) 10px minmax(420px,1fr)"), "missing desktop layout contract: full navigation and reader widths");
+assert.ok(worker.includes("grid-template-columns:212px minmax(300px,var(--mail-list-width,390px)) 10px minmax(300px,1fr)"), "missing desktop layout contract: medium desktop panes");
+assert.ok(worker.includes("grid-template-columns:66px minmax(260px,var(--mail-list-width,320px)) 8px minmax(260px,1fr)"), "missing desktop layout contract: compact tablet panes");
+assert.ok(worker.includes(".mailbox-selector,.folder-strip{display:none!important}"), "desktop must remove duplicated mailbox and folder controls");
+assert.ok(worker.includes(".rail-channel small{display:block"), "desktop mailbox rail must show mailbox addresses");
+assert.ok(worker.includes(".rail-folder .folder-name{display:block"), "desktop folder navigation must show labels");
+assert.ok(worker.includes(".message-body{padding:22px 3px 4px;font-size:16px;line-height:1.8}"), "desktop reader body typography must remain readable");
+assert.ok(worker.includes("DESKTOP REJUVENATION — labelled navigation"), "desktop redesign stylesheet must be present");
