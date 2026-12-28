@@ -84,7 +84,26 @@ const APPS = [
     minimumAndroidFallback: "Android 10+",
     order: 4
   }
-];
+,
+  {
+    id: "mail",
+    filterKey: "communications",
+    name: "Sonalit Mail",
+    shortName: "Mail",
+    category: "COMMUNICATIONS",
+    audience: "Operations & support teams",
+    description: "A secure, focused mailbox for the Operations and Support teams, with threaded conversations and replies.",
+    capabilities: ["Operations & Support inboxes", "Threaded conversations", "Secure mobile communication"],
+    packageName: "io.sonalit.mail",
+    tagPrefix: "sonalit-mail-v",
+    assetNames: ["sonalit-mail.apk"],
+    downloadPath: null,
+    icon: "mail",
+    accent: "violet",
+    minimumSdkFallback: 24,
+    minimumAndroidFallback: "Android 7.0+",
+    order: 5
+  }];
 
 let _releasesCache = null;
 let _releasesCacheAt = 0;
