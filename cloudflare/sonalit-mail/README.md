@@ -35,6 +35,17 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 - No MX, SPF, DKIM, DMARC, Email Routing, or application sender DNS changes.
 - No messages are copied to D1/R2; the UI fetches thread data live from Resend.
 
+## Production release checklist
+
+1. Upload the Worker with `wrangler.production.jsonc`; this keeps the production Access audience and origin separate from staging.
+2. In Cloudflare, open **Workers & Pages → sonalit-mail → Settings → Variables and Secrets** and add `RESEND_API_KEY` as a **secret**. Use a dedicated Resend **Full access** key for the two inboxes; do not commit it or paste it into chat.
+3. Confirm the production Worker can read both Operations and Support inboxes through the Resend Inbox API while protected by the `Sonalit Mail` Access application.
+4. Attach `mail.sonalit.com` only after the secret is installed and the authenticated smoke checks pass. The Access application is already provisioned with an allow policy for the authorised operator.
+5. Release the signed Android build from `main` only after the production mailbox passes end-to-end checks. The GitHub Actions signing secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` are required for the official APK release.
+6. Verify the download-hub catalogue and existing SJM canary before any guarded hub promotion.
+
+Do not point production at the staging Worker. Do not change MX, SPF, DKIM, DMARC or Email Routing as part of this release.
+
 ## Mailbox notifications
 
 The Android companion uses `@capacitor/local-notifications` and creates four
