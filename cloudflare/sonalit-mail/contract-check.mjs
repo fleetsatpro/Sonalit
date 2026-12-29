@@ -72,3 +72,13 @@ assert.ok(app.includes("default-src 'none'; img-src data:; style-src 'unsafe-inl
 assert.ok(app.includes("message-plain"), "plain-text emails must use the matching readable body treatment");
 assert.ok(app.includes("readerCss") && app.includes("blockquote") && app.includes("table{max-width:100%!important}"), "rich email typography must cover quotations and responsive tables");
 assert.ok(worker.includes("Message reading canvas — consistent body typography"), "message body reading canvas stylesheet must be present");
+
+assert.ok(worker.includes('url.pathname === "/api/bulk-action"'), "bulk actions must use a protected Worker API route");
+assert.ok(worker.includes("threadIds.length > 20") && worker.includes("new Set(threadIds).size !== threadIds.length"), "bulk actions must bound and deduplicate the selection");
+assert.ok(worker.includes("Promise.allSettled") && worker.includes("successCount") && worker.includes("failed"), "bulk actions must return per-thread partial failure results");
+assert.ok(app.includes("function parseSearchQuery") && app.includes("function matchesSearch"), "advanced search must parse and apply structured Gmail-style operators");
+assert.ok(app.includes("from:") && app.includes("subject:") && app.includes("has:attachment") && app.includes("is:unread") && app.includes("after:"), "advanced search must expose sender, subject, attachment, read-state and date operators");
+assert.ok(app.includes("function runBulkAction") && app.includes('api("/bulk-action"'), "bulk selection controls must call the Worker action API");
+assert.ok(app.includes("preserveSelection:true") && app.includes("Failed conversations remain selected"), "failed bulk actions must remain selected for retry");
+assert.ok(worker.includes('id="bulk-toolbar"') && worker.includes('id="select-visible"') && worker.includes("data-bulk-action"), "bulk toolbar must be present in the accessible page template");
+assert.ok(worker.includes('id="search-help-panel"') && worker.includes("Search operators"), "search syntax help must be discoverable in the page");
