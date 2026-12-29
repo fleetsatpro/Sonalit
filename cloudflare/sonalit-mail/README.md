@@ -1,18 +1,8 @@
 # Sonalit Mail
 
-## Visual direction — Signal Room
+## Visual direction — Atelier
 
-Sonalit Mail is presented as a private communications instrument rather than a
-generic webmail dashboard. The command rail, transmission stream and message
-record share a restrained graphite / machined-silver / ember-orange system.
-The navigation, central reader and Android splash use the original Sonalit
-chrome S artwork, embedded from the optimized source asset
-`apps/sonalit-mail-app/assets/sonalit-emblem.webp.b64`.
-
-Motion is tied to the visual identity: orbital tracking around the emblem,
-a travelling signal line, unread signal pulses, deliberate message arrival
-and a scanning light pass. The app honours `prefers-reduced-motion` and
-avoids continuous layout movement.
+Sonalit Mail uses a restrained editorial workspace: warm paper surfaces, a deep forest navigation rail, natural charcoal typography and a small terracotta accent. The original Sonalit emblem remains the only prominent brand graphic. Motion is limited to state changes and brief transitions; the app honours `prefers-reduced-motion`.
 
 
 A small, private webmail interface for Sonalit's existing Resend Inboxes.
