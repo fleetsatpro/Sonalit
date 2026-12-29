@@ -22,7 +22,7 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 - Staging origin: https://sonalit-mail-staging.griffinonyari.workers.dev
 - Cloudflare Access: OTP sign-in restricted to the approved operator identity.
 - Resend Inbox API: Operations and Support mailboxes; Resend remains authoritative for provider messages, folders and delivery.
-- Cloudflare D1: EU-jurisdiction database sonalit-mail-staging is provisioned and the initial schema is applied. The draft branch declares it as MAIL_DB; the active staging Worker has not yet been upgraded to the D1-bound version. It stores Sonalit metadata only: stars, pins, follow-up flags, snooze state, internal-note schema, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
+- Cloudflare D1: EU-jurisdiction database `sonalit-mail-staging` is provisioned, migrated and bound to the active staging Worker as `MAIL_DB` (active staging version 24). It stores Sonalit metadata only: stars, pins, follow-up flags, snooze state, private internal notes, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
 - Message bodies and provider attachments are not copied into D1 or R2. They are fetched live from Resend.
 - No MX, SPF, DKIM, DMARC, Email Routing or application sender DNS changes.
 - The staging database and binding must never be attached to the production sonalit-mail Worker.
@@ -105,33 +105,32 @@ From the repository root, deploy the staging Worker with `npx wrangler deploy --
 
 Sonalit Mail's Atelier system uses warm ivory reading surfaces, deep forest navigation, charcoal type and a restrained terracotta action colour. The original Sonalit emblem is the primary brand mark. Motion is purposeful, limited to interaction/state changes and respects reduced-motion preferences.
 
-## Capabilities in the current draft branch (pending staging rollout)
+## Capabilities and release boundaries
 
-The following items are implemented in source on PR #790 but are not live on the staging hostname until the D1-bound Worker version passes validation and is activated.
+This section separates **what is active on the protected staging Worker** from **what is committed in the branch but not yet deployed**. The staging hostname requires Cloudflare Access authentication.
 
-
-**Provider-backed mail**
-- Switch between Operations and Support shared inboxes.
-- Inbox, Sent, Drafts, Archive, Spam and Trash.
-- Provider-side full-content search across message body, subject, sender, recipients and attachment names.
-- Cursor pagination.
-- Native Resend labels, including create, apply/remove and filter.
-- Thread reading, reply, reply-all, forward and authenticated attachment downloads.
+**Active on staging version 24**
+- Operations and Support shared mailboxes; Inbox, Sent, Drafts, Archive, Spam and Trash.
+- Provider-side full-content search, cursor pagination, native labels and label filtering.
+- Thread reading, reply, reply-all, forward, authenticated attachment downloads.
 - Compose with To/Cc/Bcc, attachments, saved drafts, reopen/update/discard and send.
-- Read/unread, archive, spam, trash and restore actions.
+- Read/unread, archive, spam, trash and restore.
+- D1-backed star/unstar, flag/follow-up, pin and snooze; Starred, Flagged, Pinned and Snoozed views.
+- Private internal notes in the reader, stored in staging D1 and audited. Notes are not included in outbound email and are currently visible only to the authorised Cloudflare Access identity.
+- Desktop resizable reading pane and collapsible navigation; responsive mobile mailbox/folder controls.
+- Command palette, keyboard search/compose/navigation, density control and opt-in browser/Android notifications with separate Operations/Support tones.
 
-**Sonalit-managed thread state (D1)**
-- Star/unstar, pin/unpin and flag/unflag.
-- Snooze until a chosen preset time; snoozed conversations appear in the Snoozed view and return to the Inbox view after their due time.
-- Starred, Flagged, Pinned and Snoozed views are derived from D1 metadata, not invented Resend folders.
-- Metadata is scoped to the verified Cloudflare Access email and mailbox alias and is written to an audit trail.
-- Internal-note, provider-account, sync-cursor, webhook-deduplication, rule and scheduled-action tables are provisioned as the foundation; those modules are not yet exposed as finished UI features.
+**Committed in the staging branch, not yet deployed to version 24**
+- Multi-select conversation rows and a bulk toolbar for mark read, mark unread, archive, spam and trash. The protected Worker endpoint accepts up to 20 unique threads per request, performs bounded concurrent provider actions and returns partial failure details so unsuccessful rows remain selected.
+- Gmail-style structured search operators: `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Free-text terms continue to use Resend full-content search. Structured qualifiers are currently evaluated against the returned thread page; continue with **Load more** to scan older pages. This is not yet a global indexed search or a visual query builder.
+- Regression contract assertions for the bulk endpoint, selection handling, partial failures and search operators.
 
-**Workspace**
-- Desktop resizable reading pane and collapsible navigation.
-- Responsive mobile mailbox/folder controls.
-- Command palette, keyboard search/compose/navigation and density control.
-- Opt-in browser/Android notification settings and separate Operations/Support tones.
+**Still not implemented**
+- Google Gmail and Microsoft Outlook/Microsoft 365 account OAuth, multi-account unified inbox or IMAP/Exchange adapters.
+- Calendar, contacts/people and task management integrations.
+- Full rules/Quick Steps/Sweep execution, saved search views, label/star/snooze bulk operations and range/select-all-matching.
+- Full rich editor, signatures, templates, undo-send and scheduled send.
+- Event-driven background push, offline outbox/sync, team-wide assignments/mentions/collaboration and AI-assisted mail intelligence.
 
 Email HTML is rendered in a sandboxed iframe with restrictive CSP. Remote resources are blocked by default; email scripts are not executed.
 
