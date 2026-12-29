@@ -107,9 +107,9 @@ Sonalit Mail's Atelier system uses warm ivory reading surfaces, deep forest navi
 
 ## Capabilities and release boundaries
 
-This section separates **what is active on the protected staging Worker** from **what is committed in the branch but not yet deployed**. The staging hostname requires Cloudflare Access authentication.
+This section separates active staging functionality from modules that are still not implemented. The staging hostname requires Cloudflare Access authentication. The staging hostname requires Cloudflare Access authentication.
 
-**Active on staging version 24**
+**Active on staging version 25**
 - Operations and Support shared mailboxes; Inbox, Sent, Drafts, Archive, Spam and Trash.
 - Provider-side full-content search, cursor pagination, native labels and label filtering.
 - Thread reading, reply, reply-all, forward, authenticated attachment downloads.
@@ -120,7 +120,7 @@ This section separates **what is active on the protected staging Worker** from *
 - Desktop resizable reading pane and collapsible navigation; responsive mobile mailbox/folder controls.
 - Command palette, keyboard search/compose/navigation, density control and opt-in browser/Android notifications with separate Operations/Support tones.
 
-**Committed in the staging branch, not yet deployed to version 24**
+**New in staging version 25**
 - Multi-select conversation rows and a bulk toolbar for mark read, mark unread, archive, spam and trash. The protected Worker endpoint accepts up to 20 unique threads per request, performs bounded concurrent provider actions and returns partial failure details so unsuccessful rows remain selected.
 - Gmail-style structured search operators: `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Free-text terms continue to use Resend full-content search. Structured qualifiers are currently evaluated against the returned thread page; continue with **Load more** to scan older pages. This is not yet a global indexed search or a visual query builder.
 - Regression contract assertions for the bulk endpoint, selection handling, partial failures and search operators.
