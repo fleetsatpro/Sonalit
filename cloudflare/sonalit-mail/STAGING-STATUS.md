@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 25
-- **Version ID:** `6caae4bd-834e-453f-b9d3-77bab518f0f7`
-- **Deployment:** `14bf0884-37ce-4cb5-83b7-c679ae120050`
+- **Active version:** 26
+- **Version ID:** `9ec6a219-9d1a-4ba4-b6d4-7f031bf70d7b`
+- **Deployment:** `4cd3ecb6-cdee-4016-8d19-bcfd197347af`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,16 +31,16 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 25 — active
+## Staging version 26 — active
 
-- Commits `9da2f7423a899a219a04862655a3db6104df0f96` and `b00d535517d297f8e8874ee57605795d1f8ed75e` add bounded bulk triage actions and structured search operators to `worker.mjs`, including a follow-up fix for whitespace tokenisation and label-ID matching.
-- Bulk triage supports select-visible and per-thread selection, mark read/unread, archive, spam and trash. The Worker validates 1–20 unique thread IDs, uses bounded provider concurrency and returns partial failures.
+- Commits `9da2f7423a899a219a04862655a3db6104df0f96`, `b00d535517d297f8e8874ee57605795d1f8ed75e` and `b9907b15a04cc3b7956c3698f8b00a920e9f6a25` add bounded provider bulk actions, D1-audited star/flag/pin/snooze bulk actions and structured search operators to `worker.mjs`, including a follow-up fix for whitespace tokenisation and label-ID matching.
+- Bulk triage supports select-visible and per-thread selection, mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin and snooze/unsnooze. The Worker validates 1–20 unique thread IDs; provider actions use bounded concurrency and both provider and D1 operations return partial failures.
 - Search supports `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Structured qualifiers are local to the fetched page; free text remains Resend provider search. This is not yet cross-provider or full-mailbox indexed search.
-- These features are deployed to staging version 25 at 100% traffic. Cloudflare’s version readback confirms the D1 `MAIL_DB` binding and the existing `RESEND_API_KEY` secret binding are both retained.
+- These features are deployed to staging version 26 at 100% traffic. Cloudflare’s version readback confirms the D1 `MAIL_DB` binding and the existing `RESEND_API_KEY` secret binding are both retained.
 
 ## Validation boundary
 
-- Worker module and embedded client JavaScript parsing passed after the bulk/search changes. A focused parser check passed sender, recipient, quoted subject, date bounds, attachment, unread, label ID and free-text phrase cases. Cloudflare accepted version 25 upload and returned a 4 ms startup time; a deployment readback confirms version 25 is active at 100% staging traffic with D1 and Resend secret bindings.
+- Worker module and embedded client JavaScript parsing passed after the bulk/search changes. A focused parser check passed sender, recipient, quoted subject, date bounds, attachment, unread, label ID and free-text phrase cases. Cloudflare accepted version 26 upload and returned a 6 ms startup time; a deployment readback confirms version 26 is active at 100% staging traffic with D1 and Resend secret bindings.
 - Cloudflare Worker Build Validation, standalone Mail contract tests, tenant-isolation/AI-routing tests, Android debug APK and Standby Backend checks passed for the earlier version-22 source baseline.
 - The latest notes/pinned and bulk/search source changes did not get a fresh completed GitHub Actions run in the connector. Do not treat the earlier green result as CI approval for version 25.
 - No authenticated browser smoke test of the new state/note actions has been completed in this session. The staging page remains protected by Access; do not bypass or weaken that gate.
