@@ -22,7 +22,7 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 - Staging origin: https://sonalit-mail-staging.griffinonyari.workers.dev
 - Cloudflare Access: OTP sign-in restricted to the approved operator identity.
 - Resend Inbox API: Operations and Support mailboxes; Resend remains authoritative for provider messages, folders and delivery.
-- Cloudflare D1: EU-jurisdiction database sonalit-mail-staging, bound as MAIL_DB. It stores Sonalit metadata only: stars, pins, follow-up flags, snooze state, internal-note schema, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
+- Cloudflare D1: EU-jurisdiction database sonalit-mail-staging is provisioned and the initial schema is applied. The draft branch declares it as MAIL_DB; the active staging Worker has not yet been upgraded to the D1-bound version. It stores Sonalit metadata only: stars, pins, follow-up flags, snooze state, internal-note schema, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
 - Message bodies and provider attachments are not copied into D1 or R2. They are fetched live from Resend.
 - No MX, SPF, DKIM, DMARC, Email Routing or application sender DNS changes.
 - The staging database and binding must never be attached to the production sonalit-mail Worker.
@@ -105,7 +105,10 @@ From the repository root, deploy the staging Worker with `npx wrangler deploy --
 
 Sonalit Mail's Atelier system uses warm ivory reading surfaces, deep forest navigation, charcoal type and a restrained terracotta action colour. The original Sonalit emblem is the primary brand mark. Motion is purposeful, limited to interaction/state changes and respects reduced-motion preferences.
 
-## Capabilities in this staging build
+## Capabilities in the current draft branch (pending staging rollout)
+
+The following items are implemented in source on PR #790 but are not live on the staging hostname until the D1-bound Worker version passes validation and is activated.
+
 
 **Provider-backed mail**
 - Switch between Operations and Support shared inboxes.
