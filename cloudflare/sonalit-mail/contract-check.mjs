@@ -82,3 +82,6 @@ assert.ok(app.includes("function runBulkAction") && app.includes('api("/bulk-act
 assert.ok(app.includes("preserveSelection:true") && app.includes("Failed conversations remain selected"), "failed bulk actions must remain selected for retry");
 assert.ok(worker.includes('id="bulk-toolbar"') && worker.includes('id="select-visible"') && worker.includes("data-bulk-action"), "bulk toolbar must be present in the accessible page template");
 assert.ok(worker.includes('id="search-help-panel"') && worker.includes("Search operators"), "search syntax help must be discoverable in the page");
+
+assert.ok(app.includes('|\\S+)/g'), "advanced search tokenisation must preserve whitespace and quoted phrases");
+assert.ok(app.includes('(item.id||item.name||"")'), "structured label filters must prefer stable provider label IDs");
