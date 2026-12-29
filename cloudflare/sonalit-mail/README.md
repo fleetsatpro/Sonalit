@@ -109,7 +109,7 @@ Sonalit Mail's Atelier system uses warm ivory reading surfaces, deep forest navi
 
 This section separates active staging functionality from modules that are still not implemented. The staging hostname requires Cloudflare Access authentication. The staging hostname requires Cloudflare Access authentication.
 
-**Active on staging version 25**
+**Active on staging version 26**
 - Operations and Support shared mailboxes; Inbox, Sent, Drafts, Archive, Spam and Trash.
 - Provider-side full-content search, cursor pagination, native labels and label filtering.
 - Thread reading, reply, reply-all, forward, authenticated attachment downloads.
@@ -120,15 +120,16 @@ This section separates active staging functionality from modules that are still 
 - Desktop resizable reading pane and collapsible navigation; responsive mobile mailbox/folder controls.
 - Command palette, keyboard search/compose/navigation, density control and opt-in browser/Android notifications with separate Operations/Support tones.
 
-**New in staging version 25**
+**Expanded in staging versions 25–26**
 - Multi-select conversation rows and a bulk toolbar for mark read, mark unread, archive, spam and trash. The protected Worker endpoint accepts up to 20 unique threads per request, performs bounded concurrent provider actions and returns partial failure details so unsuccessful rows remain selected.
+- Bulk Star/Unstar, Flag/Clear flag, Pin/Unpin and Snooze/Remove snooze. These changes are written to D1 per authorised Access identity and recorded in the audit table; snooze requires an explicit future deadline.
 - Gmail-style structured search operators: `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Free-text terms continue to use Resend full-content search. Structured qualifiers are currently evaluated against the returned thread page; continue with **Load more** to scan older pages. This is not yet a global indexed search or a visual query builder.
 - Regression contract assertions for the bulk endpoint, selection handling, partial failures and search operators.
 
 **Still not implemented**
 - Google Gmail and Microsoft Outlook/Microsoft 365 account OAuth, multi-account unified inbox or IMAP/Exchange adapters.
 - Calendar, contacts/people and task management integrations.
-- Full rules/Quick Steps/Sweep execution, saved search views, label/star/snooze bulk operations and range/select-all-matching.
+- Full rules/Quick Steps/Sweep execution, saved search views, bulk label/category operations and range/select-all-matching.
 - Full rich editor, signatures, templates, undo-send and scheduled send.
 - Event-driven background push, offline outbox/sync, team-wide assignments/mentions/collaboration and AI-assisted mail intelligence.
 
