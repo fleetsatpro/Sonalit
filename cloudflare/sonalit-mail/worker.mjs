@@ -2019,7 +2019,8 @@ async function verifyAccess(request, env = {}) {
     const jwk = (keySet.keys || []).find(k => k.kid === header.kid);
     if (!jwk) return false;
     const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    return await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, decodePart(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+    const verified = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, decodePart(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+    return verified ? { email: String(payload.email || "").toLowerCase(), subject: String(payload.sub || "") } : false;
   } catch (_) { return false; }
 }
 function inboxFor(value) {
@@ -2044,6 +2045,36 @@ async function resend(env, path, options) {
   return payload;
 }
 function dataOf(payload) { return payload && payload.data !== undefined ? payload.data : payload; }
+function normaliseThreadState(row) {
+  return {
+    starred: Boolean(row && row.starred),
+    starType: row && row.star_type || "yellow",
+    flagStatus: row && row.flag_status || "none",
+    flagDueAt: row && row.flag_due_at || null,
+    pinned: Boolean(row && row.pinned),
+    important: Boolean(row && row.important),
+    snoozedUntil: row && row.snoozed_until || null,
+    updatedAt: row && row.updated_at || null,
+    createdAt: row && row.created_at || null
+  };
+}
+async function getThreadState(env, ownerEmail, inboxKey, threadId) {
+  if (!env.MAIL_DB) throw new Error("The Sonalit Mail metadata store is not configured.");
+  const row = await env.MAIL_DB.prepare(
+    "SELECT * FROM mail_thread_state WHERE owner_email=?1 AND provider='resend' AND inbox_key=?2 AND thread_id=?3"
+  ).bind(ownerEmail, inboxKey, threadId).first();
+  return normaliseThreadState(row);
+}
+async function getThreadStates(env, ownerEmail, inboxKey, threadIds) {
+  if (!env.MAIL_DB) throw new Error("The Sonalit Mail metadata store is not configured.");
+  const ids = [...new Set((threadIds || []).filter(validId))].slice(0, 100);
+  if (!ids.length) return new Map();
+  const placeholders = ids.map((_, index) => "?" + (index + 3)).join(",");
+  const statement = "SELECT * FROM mail_thread_state WHERE owner_email=?1 AND provider='resend' AND inbox_key=?2 AND thread_id IN (" + placeholders + ")";
+  const result = await env.MAIL_DB.prepare(statement).bind(ownerEmail, inboxKey, ...ids).all();
+  return new Map((result.results || []).map(row => [row.thread_id, normaliseThreadState(row)]));
+}
+
 function validId(value) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || "")); }
 function validateAttachments(input) {
   if (input === undefined) return undefined;
@@ -2063,7 +2094,7 @@ function validateAttachments(input) {
   }
   return result;
 }
-async function handleApi(request, env, url) {
+async function handleApi(request, env, url, identityEmail) {
   const method = request.method;
   if (url.pathname === "/api/health" && method === "GET") return json({ ok: true, configured: Boolean(env.RESEND_API_KEY), service: "sonalit-mail" });
   if (url.pathname === "/api/inboxes" && method === "GET") return json({ data: Object.entries(INBOXES).map(([key, v]) => ({ key, email: v.email, name: v.name })) });
@@ -2095,12 +2126,16 @@ async function handleApi(request, env, url) {
   }
 
   if (url.pathname === "/api/threads" && method === "GET") {
-    const inbox = inboxFor(url.searchParams.get("inbox"));
+    const inboxKey = String(url.searchParams.get("inbox") || "").toLowerCase();
+    const inbox = inboxFor(inboxKey);
     if (!inbox) return json({ error: "Unknown inbox." }, 400);
     const folder = url.searchParams.get("folder") || "inbox";
-    if (!["inbox", "archive", "spam", "sent", "trash"].includes(folder)) return json({ error: "Invalid folder." }, 400);
+    const providerFolders = ["inbox", "archive", "spam", "sent", "trash"];
+    const localFolders = ["starred", "flagged", "pinned", "snoozed"];
+    if (!providerFolders.includes(folder) && !localFolders.includes(folder)) return json({ error: "Invalid folder." }, 400);
+    const providerFolder = localFolders.includes(folder) ? "inbox" : folder;
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 60)));
-    const params = new URLSearchParams({ folders: folder, limit: String(limit) });
+    const params = new URLSearchParams({ folders: providerFolder, limit: String(limit) });
     const read = url.searchParams.get("read");
     if (read === "true" || read === "false") params.set("read", read);
     const query = String(url.searchParams.get("query") || "").trim().slice(0, 256);
@@ -2113,7 +2148,21 @@ async function handleApi(request, env, url) {
     if (after) params.set("after", after);
     const endpoint = query ? "/inboxes/" + inbox.id + "/threads/search?" : "/inboxes/" + inbox.id + "/threads?";
     const result = await resend(env, endpoint + params.toString());
-    return json({ data: dataOf(result) || [], has_more: result.has_more === true });
+    const threads = dataOf(result) || [];
+    const states = await getThreadStates(env, identityEmail, inboxKey, threads.map(item => item && item.id));
+    const now = Date.now();
+    const enriched = threads.map(thread => ({ ...thread, mail_state: states.get(thread.id) || normaliseThreadState(null) }));
+    const filtered = enriched.filter(thread => {
+      const state = thread.mail_state;
+      const snoozed = state.snoozedUntil && Date.parse(state.snoozedUntil) > now;
+      if (folder === "inbox") return !snoozed;
+      if (folder === "snoozed") return Boolean(snoozed);
+      if (folder === "starred") return state.starred;
+      if (folder === "flagged") return state.flagStatus === "flagged";
+      if (folder === "pinned") return state.pinned;
+      return true;
+    });
+    return json({ data: filtered, has_more: result.has_more === true });
   }
 
   if (url.pathname === "/api/attachment" && method === "GET") {
@@ -2230,7 +2279,8 @@ async function handleApi(request, env, url) {
       const detail = await resend(env, root + "/emails/" + encodeURIComponent(item.id));
       return dataOf(detail);
     }));
-    return json({ thread: dataOf(threadResult), emails: emails });
+    const mailState = await getThreadState(env, identityEmail, inbox.email === INBOXES.ops.email ? "ops" : "support", threadId);
+    return json({ thread: dataOf(threadResult), emails: emails, mail_state: mailState });
   }
 
   if (url.pathname === "/api/thread-action" && method === "POST") {
@@ -2243,6 +2293,66 @@ async function handleApi(request, env, url) {
     if (!Object.keys(patch).length) return json({ error: "No valid thread action supplied." }, 400);
     const result = await resend(env, "/inboxes/" + inbox.id + "/threads/" + body.threadId, { method: "PATCH", body: patch });
     return json(dataOf(result));
+  }
+
+  if (url.pathname === "/api/thread-state" && method === "POST") {
+    const body = await request.json();
+    const inboxKey = String(body.inbox || "").toLowerCase();
+    const inbox = inboxFor(inboxKey);
+    const threadId = String(body.threadId || "");
+    if (!inbox || !validId(threadId)) return json({ error: "Invalid inbox or conversation." }, 400);
+    if (!env.MAIL_DB) return json({ error: "Mail metadata storage is not available." }, 503);
+    const current = await getThreadState(env, identityEmail, inboxKey, threadId);
+    const next = { ...current };
+    const changed = {};
+    if (Object.prototype.hasOwnProperty.call(body, "starred")) {
+      if (typeof body.starred !== "boolean") return json({ error: "Starred must be true or false." }, 400);
+      next.starred = body.starred; changed.starred = body.starred;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "starType")) {
+      if (!["yellow", "orange", "red", "purple", "blue", "green"].includes(body.starType)) return json({ error: "Invalid star type." }, 400);
+      next.starType = body.starType; changed.starType = body.starType;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "flagStatus")) {
+      if (!["none", "flagged", "completed"].includes(body.flagStatus)) return json({ error: "Invalid follow-up status." }, 400);
+      next.flagStatus = body.flagStatus; changed.flagStatus = body.flagStatus;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "flagDueAt")) {
+      if (body.flagDueAt === null || body.flagDueAt === "") next.flagDueAt = null;
+      else {
+        const due = Date.parse(body.flagDueAt);
+        if (!Number.isFinite(due)) return json({ error: "Invalid follow-up date." }, 400);
+        next.flagDueAt = new Date(due).toISOString();
+      }
+      changed.flagDueAt = next.flagDueAt;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "pinned")) {
+      if (typeof body.pinned !== "boolean") return json({ error: "Pinned must be true or false." }, 400);
+      next.pinned = body.pinned; changed.pinned = body.pinned;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "important")) {
+      if (typeof body.important !== "boolean") return json({ error: "Important must be true or false." }, 400);
+      next.important = body.important; changed.important = body.important;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "snoozedUntil")) {
+      if (body.snoozedUntil === null || body.snoozedUntil === "") next.snoozedUntil = null;
+      else {
+        const due = Date.parse(body.snoozedUntil);
+        if (!Number.isFinite(due) || due <= Date.now()) return json({ error: "Choose a future snooze time." }, 400);
+        next.snoozedUntil = new Date(due).toISOString();
+      }
+      changed.snoozedUntil = next.snoozedUntil;
+    }
+    if (!Object.keys(changed).length) return json({ error: "No thread-state changes supplied." }, 400);
+    const now = new Date().toISOString();
+    const row = env.MAIL_DB.prepare(
+      "INSERT INTO mail_thread_state (owner_email,provider,inbox_key,thread_id,starred,star_type,flag_status,flag_due_at,pinned,important,snoozed_until,updated_at,created_at) VALUES (?1,'resend',?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(owner_email,provider,inbox_key,thread_id) DO UPDATE SET starred=excluded.starred,star_type=excluded.star_type,flag_status=excluded.flag_status,flag_due_at=excluded.flag_due_at,pinned=excluded.pinned,important=excluded.important,snoozed_until=excluded.snoozed_until,updated_at=excluded.updated_at"
+    ).bind(identityEmail, inboxKey, threadId, next.starred ? 1 : 0, next.starType, next.flagStatus, next.flagDueAt, next.pinned ? 1 : 0, next.important ? 1 : 0, next.snoozedUntil, now, current.createdAt || now);
+    const audit = env.MAIL_DB.prepare(
+      "INSERT INTO mail_audit_events (id,owner_email,actor_email,provider,inbox_key,entity_type,entity_id,action,detail_json,created_at) VALUES (?1,?2,?2,'resend',?3,'thread',?4,'thread_state_updated',?5,?6)"
+    ).bind(crypto.randomUUID(), identityEmail, inboxKey, threadId, JSON.stringify(changed), now);
+    await env.MAIL_DB.batch([row, audit]);
+    return json({ data: { ...next, updatedAt: now, createdAt: current.createdAt || now } });
   }
 
   if (url.pathname === "/api/reply" && method === "POST") {
@@ -2295,13 +2405,14 @@ export default {
     const url = new URL(request.url);
     const appOrigin = String(env.APP_ORIGIN || APP_ORIGIN);
     if (url.origin !== appOrigin) return new Response("Not found", { status: 404 });
-    if (!await verifyAccess(request, env)) return url.pathname.startsWith("/api/") ? json({ error: "Unauthorised. Sign in through Cloudflare Access." }, 401) : new Response("Unauthorised", { status: 401 });
+    const accessIdentity = await verifyAccess(request, env);
+    if (!accessIdentity) return url.pathname.startsWith("/api/") ? json({ error: "Unauthorised. Sign in through Cloudflare Access." }, 401) : new Response("Unauthorised", { status: 401 });
     if (request.method !== "GET" && request.method !== "POST" && request.method !== "PATCH") return json({ error: "Method not allowed." }, 405);
     const origin = request.headers.get("origin");
     if (origin && origin !== appOrigin) return json({ error: "Cross-origin request denied." }, 403);
     try {
       if (url.pathname === "/app.js" && request.method === "GET") return new Response(APP_JS, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store, max-age=0", "x-content-type-options": "nosniff" } });
-      if (url.pathname.startsWith("/api/")) return await handleApi(request, env, url);
+      if (url.pathname.startsWith("/api/")) return await handleApi(request, env, url, accessIdentity.email);
       if (url.pathname === "/" || url.pathname === "/index.html") {
         return new Response(HTML, { headers: {
           "content-type": "text/html; charset=utf-8",
