@@ -2376,6 +2376,63 @@ async function handleApi(request, env, url, identityEmail) {
     return json({ data: { ...next, updatedAt: now, createdAt: current.createdAt || now } });
   }
 
+  if (url.pathname === "/api/thread-notes" && method === "GET") {
+    const inboxKey = String(url.searchParams.get("inbox") || "").toLowerCase();
+    const inbox = inboxFor(inboxKey);
+    const threadId = String(url.searchParams.get("threadId") || "");
+    if (!inbox || !validId(threadId)) return json({ error: "Invalid inbox or conversation." }, 400);
+    if (!env.MAIL_DB) return json({ error: "Mail metadata storage is not available." }, 503);
+    const result = await env.MAIL_DB.prepare(
+      "SELECT id,author_email,body,created_at,edited_at FROM mail_internal_notes WHERE owner_email=?1 AND provider='resend' AND inbox_key=?2 AND thread_id=?3 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100"
+    ).bind(identityEmail, inboxKey, threadId).all();
+    return json({ data: result.results || [] });
+  }
+
+  if (url.pathname === "/api/thread-notes" && method === "POST") {
+    const body = await request.json();
+    const inboxKey = String(body.inbox || "").toLowerCase();
+    const inbox = inboxFor(inboxKey);
+    const threadId = String(body.threadId || "");
+    const noteBody = String(body.body || "").trim();
+    if (!inbox || !validId(threadId) || !noteBody || noteBody.length > 10000) return json({ error: "A conversation and a note of up to 10,000 characters are required." }, 400);
+    if (!env.MAIL_DB) return json({ error: "Mail metadata storage is not available." }, 503);
+    const thread = dataOf(await resend(env, "/inboxes/" + inbox.id + "/threads/" + threadId));
+    if (!thread || thread.id !== threadId) return json({ error: "Conversation not found in this inbox." }, 404);
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+    const note = { id, author_email: identityEmail, body: noteBody, created_at: now, edited_at: null };
+    const insert = env.MAIL_DB.prepare(
+      "INSERT INTO mail_internal_notes (id,owner_email,provider,inbox_key,thread_id,author_email,body,created_at) VALUES (?1,?2,'resend',?3,?4,?2,?5,?6)"
+    ).bind(id, identityEmail, inboxKey, threadId, noteBody, now);
+    const audit = env.MAIL_DB.prepare(
+      "INSERT INTO mail_audit_events (id,owner_email,actor_email,provider,inbox_key,entity_type,entity_id,action,detail_json,created_at) VALUES (?1,?2,?2,'resend',?3,'internal_note',?4,'internal_note_created',?5,?6)"
+    ).bind(crypto.randomUUID(), identityEmail, inboxKey, id, JSON.stringify({threadId}), now);
+    await env.MAIL_DB.batch([insert, audit]);
+    return json({ data: note }, 201);
+  }
+
+  if (url.pathname === "/api/thread-note-delete" && method === "POST") {
+    const body = await request.json();
+    const inboxKey = String(body.inbox || "").toLowerCase();
+    const inbox = inboxFor(inboxKey);
+    const noteId = String(body.noteId || "");
+    if (!inbox || !validId(noteId)) return json({ error: "Invalid inbox or note." }, 400);
+    if (!env.MAIL_DB) return json({ error: "Mail metadata storage is not available." }, 503);
+    const existing = await env.MAIL_DB.prepare(
+      "SELECT id,thread_id FROM mail_internal_notes WHERE id=?1 AND owner_email=?2 AND provider='resend' AND inbox_key=?3 AND deleted_at IS NULL"
+    ).bind(noteId, identityEmail, inboxKey).first();
+    if (!existing) return json({ error: "Note not found." }, 404);
+    const now = new Date().toISOString();
+    const update = env.MAIL_DB.prepare(
+      "UPDATE mail_internal_notes SET deleted_at=?1 WHERE id=?2 AND owner_email=?3 AND provider='resend' AND inbox_key=?4 AND deleted_at IS NULL"
+    ).bind(now, noteId, identityEmail, inboxKey);
+    const audit = env.MAIL_DB.prepare(
+      "INSERT INTO mail_audit_events (id,owner_email,actor_email,provider,inbox_key,entity_type,entity_id,action,detail_json,created_at) VALUES (?1,?2,?2,'resend',?3,'internal_note',?4,'internal_note_deleted',?5,?6)"
+    ).bind(crypto.randomUUID(), identityEmail, inboxKey, noteId, JSON.stringify({threadId:existing.thread_id}), now);
+    await env.MAIL_DB.batch([update, audit]);
+    return json({ deleted: true, id: noteId });
+  }
+
   if (url.pathname === "/api/reply" && method === "POST") {
     const body = await request.json();
     const inbox = inboxFor(body.inbox);
