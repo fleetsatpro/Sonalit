@@ -1868,6 +1868,22 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  .mobile-label{border:1px solid #e7e5dd;border-radius:8px;background:#fbfaf6;color:#526057;font:650 10px "Manrope",sans-serif}
  .labels-none-mobile{color:#89948b;font:10px "Manrope",sans-serif}
 }
+
+/* Final harmonisation for the command palette and reader divider */
+.command-search-row{background:#fffefa}
+.command-search-row input{border:0;background:transparent;color:#26332d}
+.command-search-row kbd,.command-search-row button{border:1px solid #e4e3da;border-radius:7px;background:#f8f7f2;color:#65736a}
+.command-search-row kbd{font:700 10px "IBM Plex Mono",monospace}
+.command-palette-heading{padding:13px 17px;border-bottom:1px solid #ecebe4;background:#fffefa;color:#65736a;font:750 9px "Manrope",sans-serif;letter-spacing:.06em}
+.command-palette-heading small{color:#929b94;font:650 9px "Manrope",sans-serif;letter-spacing:0}
+.command-results{background:#fffefa}
+.command-result{border:1px solid transparent;color:#334139}
+.command-result:hover,.command-result.active{border-color:#e7e4db;background:#f7f4ed}
+.command-result .command-result-title{color:#29372f}
+.command-palette-footer{padding:11px 17px;border-top:1px solid #ecebe4;background:#f8f7f2;color:#89948c;font:650 9px "Manrope",sans-serif;letter-spacing:0}
+.notification-orbit svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.mail-splitter{width:10px;min-width:10px;max-width:10px}
+@media(max-width:840px) and (min-width:641px){.mail-splitter{width:8px;min-width:8px;max-width:8px}}
 </style></head>
 <body><div class="app">
 <header class="command-bar">
@@ -1936,7 +1952,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="modal-backdrop" id="notification-modal"><div class="modal notification-modal" role="dialog" aria-modal="true" aria-labelledby="notification-heading">
  <div class="modal-head"><div><span class="eyebrow">PREFERENCES</span><strong id="notification-heading">Notifications</strong></div><button class="command-action" id="close-notifications" type="button" aria-label="Close notification settings">×</button></div>
  <div class="notification-content">
-  <div class="notification-intro"><span class="notification-orbit">◉</span><div><strong>Separate inbox alerts.</strong><p>Choose which inboxes can notify you, and whether alerts should make a sound.</p></div></div>
+  <div class="notification-intro"><span class="notification-orbit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><div><strong>Separate inbox alerts.</strong><p>Choose which inboxes can notify you, and whether alerts should make a sound.</p></div></div>
   <label class="notification-master"><span><strong>New mail notifications</strong><small>Enable device notifications for incoming messages.</small></span><input type="checkbox" id="notify-enabled"><i></i></label>
   <div class="notification-channel-row"><div class="notification-channel-copy"><span class="notification-channel-index">Operations inbox</span><strong>Three short pulses</strong><small>Distinct alert for new Operations mail</small></div><label class="notification-check" aria-label="Operations notifications"><input type="checkbox" id="notify-ops"><span></span></label><button class="tone-test" id="test-ops-tone" type="button">TEST TONE ↗</button></div>
   <div class="notification-channel-row"><div class="notification-channel-copy"><span class="notification-channel-index support-index">Support inbox</span><strong>Two-note chime</strong><small>Distinct alert for new Support mail</small></div><label class="notification-check" aria-label="Support notifications"><input type="checkbox" id="notify-support"><span></span></label><button class="tone-test" id="test-support-tone" type="button">TEST TONE ↗</button></div>
