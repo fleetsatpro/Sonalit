@@ -19,7 +19,7 @@ const config: CapacitorConfig = {
   appId: 'io.sonalit.mail',
   appName: 'Sonalit Mail',
   webDir: 'www',
-  backgroundColor: '#070a11',
+  backgroundColor: '#f2f1eb',
   server: {
     url: MAIL_URL,
     androidScheme: 'https',
@@ -29,12 +29,12 @@ const config: CapacitorConfig = {
     ],
   },
   android: {
-    backgroundColor: '#070a11',
+    backgroundColor: '#f2f1eb',
   },
   plugins: {
     LocalNotifications: {
       smallIcon: 'ic_stat_sonalit',
-      iconColor: '#FF9A3D',
+      iconColor: '#BD693C',
     },
   },
 };
