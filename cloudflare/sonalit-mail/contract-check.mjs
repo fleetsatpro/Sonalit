@@ -37,6 +37,7 @@ assert.ok(worker.includes("mail_internal_notes") && worker.includes("internal_no
 assert.ok(app.includes('api("/thread-notes?"+params.toString())') && app.includes('api("/thread-notes",{method:"POST"') && app.includes('api("/thread-note-delete",{method:"POST"'), "reader internal notes must use the protected Worker API");
 assert.ok(app.includes('className="internal-notes"') && app.includes("Visible only to authorised Sonalit operators"), "internal notes must be visually distinguished from recipient-visible email");
 assert.ok(worker.includes("WHERE owner_email=?1 AND provider='resend' AND inbox_key=?2") && worker.includes("identityEmail"), "internal note access must be scoped to the Access identity and mailbox");
+assert.ok(worker.includes('data-folder="pinned"') && app.includes('pinned:"Pinned"'), "pinned conversations must have a visible, provider-independent view on desktop and mobile");
 
 
 
