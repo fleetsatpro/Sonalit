@@ -25,9 +25,9 @@ It should combine:
 | Accounts | Two fixed Resend inbox aliases: Operations and Support | Not multi-provider; no user account connection |
 | Inbox / Sent / Drafts / Archive / Spam / Trash | Resend Inbox API folders and persisted Resend drafts | Useful shared-inbox core |
 | Thread view | Thread metadata and message bodies; HTML in sandboxed iframe; plain-text renderer | Present |
-| Search | Resend full-content thread search through one query string | Basic; no advanced search builder or cross-provider index |
+| Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
 | Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
-| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 22; authenticated state smoke test still pending |
+| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 24; authenticated action smoke test still pending |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
@@ -48,7 +48,7 @@ The current branch adds D1-backed per-user thread metadata APIs for stars, flags
 - The Resend account currently contains the Operations and Support inboxes.
 - Both inbox agents currently have no instructions, tone or allowed actions configured.
 - The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.
-- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Only thread-state APIs are implemented in this tranche; the other tables are foundations, not finished UI features.
+- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Thread-state and private internal-note APIs are implemented; account links, sync, scheduled actions and rules remain schema foundations, not finished modules.
 - Resend's Inbox API gives Sonalit a real shared-inbox foundation: folders, labels, search, threads, drafts, replies, forwards and inbox-related events. It is not an IMAP/SMTP account provider and does not itself supply the full Google/Microsoft calendar, contacts and task suite.
 
 ## 3. Capability target
@@ -71,8 +71,8 @@ The target below is the intended product union. Priority reflects usefulness and
 
 | Capability | Target behaviour | Priority |
 |---|---|---|
-| Bulk selection | Select one, range-select, select all matching, clear selection, keyboard selection | P0 |
-| Bulk actions | Archive, delete/trash, spam, read/unread, move, label/category, star/flag and snooze | P0 |
+| Bulk selection | Individual row selection, select visible, clear selection and retry retention for failed actions | Partial in branch commit `9da2f74`; range-selection, keyboard selection and select-all-matching remain P0 |
+| Bulk actions | Mark read/unread, archive, spam and trash with bounded concurrency and per-thread partial-failure results | Partial in branch commit `9da2f74`; move, labels, star/flag, pin and snooze bulk actions remain P0 |
 | Stars | Multiple configurable star/marker types | P1 |
 | Outlook flags | Flag/unflag, follow-up status, due date and completion | P1 |
 | Pin | Pin important threads without changing provider folder | P1 |
@@ -239,15 +239,15 @@ For Gmail use mailbox watches and Pub/Sub renewal. For Microsoft use Graph subsc
 2. Create a D1 staging binding and versioned migrations for accounts, user mail metadata, assignments, internal notes, snooze, rules, scheduled sends, sync cursors, webhook dedupe and audit. **The initial D1 database, binding configuration and schema are now created on this branch.**
 3. Add server-side account settings, token encryption strategy and per-account ownership.
 4. Add a secure webhook endpoint separate from the existing Sonalit API webhook.
-5. Build reusable bulk selection/action patterns with operation previews.
+5. Build reusable bulk selection/action patterns with operation previews. A first 1–20 thread action endpoint is committed to the Mail branch; it still needs staging deployment, browser validation and destructive-action preview/undo.
 
 **Exit criteria:** schema migrations are forward-safe; no provider credentials reach UI; duplicate webhook/job deliveries are harmless; each feature has an authoritative persistence path.
 
 ### Phase 1 — Full daily-driver email
 
-1. Multi-select, range-select and bulk actions.
+1. Extend the initial multi-select and bounded bulk actions with range selection, select-all-matching, bulk labels and persistent Sonalit state actions.
 2. Stars, flags, follow-up dates, pins and snooze with D1 persistence.
-3. Advanced search builder, quick filters, saved views and cross-account search model.
+3. Add a visual advanced-search builder, quick filters, saved views and cross-account search. The branch now has a first structured-operator parser, but it filters only fetched pages.
 4. Rules, Quick Steps and Sweep with dry-run preview.
 5. Rich composer, signatures, templates/snippets, inline images, autosave, Send Later and Undo Send queue.
 6. Event-driven notifications via inbox webhooks + FCM/Web Push, replacing foreground polling as primary delivery.
