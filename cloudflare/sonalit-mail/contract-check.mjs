@@ -21,6 +21,18 @@ assert.ok(capacitorConfig.includes("SONALIT_MAIL_URL"), "Android builds must sel
 assert.ok(apkWorkflow.includes("https://mail.sonalit.com") && apkWorkflow.includes("SONALIT_MAIL_URL"), "official Android releases must target the protected production mailbox");
 console.log("Sonalit Mail production environment contracts passed.");
 
+const mailWrangler = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+const mailMetadataMigration = readFileSync(new URL("./migrations/0001_mail_metadata.sql", import.meta.url), "utf8");
+assert.ok(mailWrangler.includes('"binding": "MAIL_DB"') && mailWrangler.includes("05172e54-5493-4405-a79b-948bf447856b"), "staging must bind its isolated Mail metadata database");
+assert.ok(mailMetadataMigration.includes("CREATE TABLE IF NOT EXISTS mail_thread_state") && mailMetadataMigration.includes("CREATE TABLE IF NOT EXISTS mail_internal_notes"), "Mail state and internal notes must have durable schema");
+assert.ok(worker.includes("async function getThreadState") && worker.includes("async function getThreadStates"), "Worker must read persisted per-thread metadata");
+assert.ok(worker.includes('url.pathname === "/api/thread-state"') && worker.includes("env.MAIL_DB.batch"), "thread state writes must be validated and audited");
+assert.ok(worker.includes("accessIdentity.email") && worker.includes("owner_email"), "thread metadata must be scoped to the verified Access identity");
+assert.ok(worker.includes('folder === "snoozed"') && worker.includes('folder === "starred"') && worker.includes('folder === "flagged"'), "local metadata folders must be filtered from the correct provider inbox");
+assert.ok(app.includes('api("/thread-state"') && app.includes("snoozePreset") && app.includes("starred:!mailState.starred"), "Star, Flag, Pin and Snooze must call the persistent metadata API");
+assert.ok(worker.includes("snoozed_until") && worker.includes("Date.now()"), "expired snoozes must not remain marked as snoozed");
+
+
 assert.ok(app.includes('String(t.preview||t.snippet||t.latest_message_preview||"").trim()'), "thread previews must use message-derived text rather than fabricated filler");
 assert.ok(!app.includes("New message received") && !app.includes("Open conversation to read"), "thread rows must not pretend message content is available");
 assert.ok(worker.includes('id="collapse-nav"') && app.includes("function initNavCollapse()"), "desktop navigation must be collapsible");
