@@ -89,5 +89,5 @@ assert.ok(app.includes('(item.id||item.name||"")'), "structured label filters mu
 assert.ok(["star","unstar","flag","clear-flag","pin","unpin","snooze","unsnooze"].every(action => worker.includes('"'+action+'"')), "bulk metadata actions must cover star, follow-up, pin and snooze state");
 assert.ok(worker.includes("identityEmail, inboxKey, threadId") && worker.includes("bulk_thread_state_updated") && worker.includes("env.MAIL_DB.batch([row, audit])"), "bulk metadata mutations must be user-scoped, persisted and audited");
 assert.ok(worker.includes("Choose a future snooze time.") && worker.includes("Date.parse(body.snoozedUntil"), "bulk snooze must reject past or invalid deadlines");
-assert.ok(app.includes('data-bulk-action="star"') && app.includes('data-bulk-action="flag"') && app.includes('data-bulk-action="pin"') && app.includes('data-bulk-action="snooze"'), "bulk metadata actions must be exposed in the toolbar");
+assert.ok(worker.includes('data-bulk-action="star"') && worker.includes('data-bulk-action="flag"') && worker.includes('data-bulk-action="pin"') && worker.includes('data-bulk-action="snooze"'), "bulk metadata actions must be exposed in the toolbar");
 assert.ok(app.includes('payload.snoozedUntil=snoozePreset("tomorrow")'), "bulk snooze must send an explicit future deadline");
