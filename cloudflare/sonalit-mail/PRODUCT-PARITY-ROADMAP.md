@@ -27,7 +27,7 @@ It should combine:
 | Thread view | Thread metadata and message bodies; HTML in sandboxed iframe; plain-text renderer | Present |
 | Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
 | Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
-| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 25; authenticated action smoke test still pending |
+| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 26; authenticated action smoke test still pending |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
@@ -71,8 +71,8 @@ The target below is the intended product union. Priority reflects usefulness and
 
 | Capability | Target behaviour | Priority |
 |---|---|---|
-| Bulk selection | Individual row selection, select visible, clear selection and retry retention for failed actions | Partially active in staging version 25: row selection, select-visible, clear selection; range-selection, keyboard selection and select-all-matching remain P0 |
-| Bulk actions | Mark read/unread, archive, spam and trash with bounded concurrency and per-thread partial-failure results | Partially active in staging version 25: mark read/unread, archive, spam and trash with bounded concurrency/partial failures; move, labels, star/flag, pin and snooze bulk actions remain P0 |
+| Bulk selection | Individual row selection, select visible, clear selection and retry retention for failed actions | Partially active in staging version 26: row selection, select-visible, clear selection; range-selection, keyboard selection and select-all-matching remain P0 |
+| Bulk actions | Mark read/unread, archive, spam and trash with bounded concurrency and per-thread partial-failure results | Partially active in staging version 26: mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin and snooze/unsnooze; provider actions use bounded concurrency and partial-failure reporting; bulk labels remain P0 |
 | Stars | Multiple configurable star/marker types | P1 |
 | Outlook flags | Flag/unflag, follow-up status, due date and completion | P1 |
 | Pin | Pin important threads without changing provider folder | P1 |
@@ -239,7 +239,7 @@ For Gmail use mailbox watches and Pub/Sub renewal. For Microsoft use Graph subsc
 2. Create a D1 staging binding and versioned migrations for accounts, user mail metadata, assignments, internal notes, snooze, rules, scheduled sends, sync cursors, webhook dedupe and audit. **The initial D1 database, binding configuration and schema are now created on this branch.**
 3. Add server-side account settings, token encryption strategy and per-account ownership.
 4. Add a secure webhook endpoint separate from the existing Sonalit API webhook.
-5. Build reusable bulk selection/action patterns with operation previews. The first 1–20 thread action endpoint is active on staging v25; it still needs authenticated browser validation, destructive-action preview/undo and additional bulk operations.
+5. Build reusable bulk selection/action patterns with operation previews. The 1–20 thread action endpoint is active on staging v26 with provider triage and D1-audited metadata actions; it still needs authenticated browser validation, destructive-action preview/undo and bulk labels.
 
 **Exit criteria:** schema migrations are forward-safe; no provider credentials reach UI; duplicate webhook/job deliveries are harmless; each feature has an authoritative persistence path.
 
