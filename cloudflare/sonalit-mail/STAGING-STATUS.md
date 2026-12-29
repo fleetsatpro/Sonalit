@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 24
-- **Version ID:** `60b30168-b373-41cc-832b-824fe0228bf4`
-- **Deployment:** `1075664a-046c-4559-a917-b9fc9117c79f`
+- **Active version:** 25
+- **Version ID:** `6caae4bd-834e-453f-b9d3-77bab518f0f7`
+- **Deployment:** `14bf0884-37ce-4cb5-83b7-c679ae120050`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,18 +31,18 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## New branch work — not yet deployed
+## Staging version 25 — active
 
-- Commit `9da2f7423a899a219a04862655a3db6104df0f96` adds bounded bulk triage actions and structured search operators to `worker.mjs`.
+- Commits `9da2f7423a899a219a04862655a3db6104df0f96` and `b00d535517d297f8e8874ee57605795d1f8ed75e` add bounded bulk triage actions and structured search operators to `worker.mjs`, including a follow-up fix for whitespace tokenisation and label-ID matching.
 - Bulk triage supports select-visible and per-thread selection, mark read/unread, archive, spam and trash. The Worker validates 1–20 unique thread IDs, uses bounded provider concurrency and returns partial failures.
 - Search supports `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Structured qualifiers are local to the fetched page; free text remains Resend provider search. This is not yet cross-provider or full-mailbox indexed search.
-- These changes are committed to the feature branch but are **not included in active staging version 24**. The staging hostname still runs the previously deployed version. Do not use the staging UI as proof of these new branch features until a new version is explicitly uploaded and deployed.
+- These features are deployed to staging version 25 at 100% traffic. Cloudflare’s version readback confirms the D1 `MAIL_DB` binding and the existing `RESEND_API_KEY` secret binding are both retained.
 
 ## Validation boundary
 
-- Worker module, embedded client JavaScript and HTML template parsing passed on the current branch after the notes/pinned additions.
+- Worker module and embedded client JavaScript parsing passed after the bulk/search changes. A focused parser check passed sender, recipient, quoted subject, date bounds, attachment, unread, label ID and free-text phrase cases. Cloudflare accepted version 25 upload and returned a 4 ms startup time; a deployment readback confirms version 25 is active at 100% staging traffic with D1 and Resend secret bindings.
 - Cloudflare Worker Build Validation, standalone Mail contract tests, tenant-isolation/AI-routing tests, Android debug APK and Standby Backend checks passed for the earlier version-22 source baseline.
-- The latest notes/pinned source changes did not get a fresh completed GitHub Actions run in the connector. Do not treat the earlier green result as CI approval for every line in version 24.
+- The latest notes/pinned and bulk/search source changes did not get a fresh completed GitHub Actions run in the connector. Do not treat the earlier green result as CI approval for version 25.
 - No authenticated browser smoke test of the new state/note actions has been completed in this session. The staging page remains protected by Access; do not bypass or weaken that gate.
 - The new bulk-action Worker route, selection UI, search parser/matcher, partial-failure retention and search-help markup pass source-level contract checks. Worker and embedded client JavaScript both parse.
 - GitHub Actions returned no workflow run for the latest feature commit; commit status did not report a Sonalit Mail CI check. The two unrelated Vercel statuses were pending at the time of inspection. No full CI pass is claimed.
