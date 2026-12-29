@@ -16,5 +16,13 @@
     "traces": {
       "enabled": false
     }
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "MAIL_DB",
+      "database_name": "sonalit-mail-staging",
+      "database_id": "05172e54-5493-4405-a79b-948bf447856b",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
