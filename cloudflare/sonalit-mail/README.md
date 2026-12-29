@@ -18,13 +18,16 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 
 ## Staging architecture
 
-- Cloudflare Worker: `sonalit-mail-staging`
-- Staging origin: `https://sonalit-mail-staging.griffinonyari.workers.dev`
-- Cloudflare Access: OTP sign-in restricted to the account's approved email.
-- Resend Inbox API: operations and support mailboxes.
-- No MX, SPF, DKIM, DMARC, Email Routing, or application sender DNS changes.
-- No messages are copied to D1/R2; the UI fetches thread data live from Resend.
+- Cloudflare Worker: sonalit-mail-staging
+- Staging origin: https://sonalit-mail-staging.griffinonyari.workers.dev
+- Cloudflare Access: OTP sign-in restricted to the approved operator identity.
+- Resend Inbox API: Operations and Support mailboxes; Resend remains authoritative for provider messages, folders and delivery.
+- Cloudflare D1: EU-jurisdiction database sonalit-mail-staging, bound as MAIL_DB. It stores Sonalit metadata only: stars, pins, follow-up flags, snooze state, internal-note schema, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
+- Message bodies and provider attachments are not copied into D1 or R2. They are fetched live from Resend.
+- No MX, SPF, DKIM, DMARC, Email Routing or application sender DNS changes.
+- The staging database and binding must never be attached to the production sonalit-mail Worker.
 
+The schema lives in migrations/0001_mail_metadata.sql. Apply migrations with Wrangler using the staging configuration. Do not use the production configuration for staging migrations.
 ## Production release checklist
 
 1. Upload the Worker with `wrangler.production.jsonc`; this keeps the production Access audience and origin separate from staging.
@@ -100,41 +103,48 @@ From the repository root, deploy the staging Worker with `npx wrangler deploy --
 
 ## Visual identity
 
-Sonalit Mail uses the chrome S/orbital route identity with an integrated envelope terminal.
-The web header and empty reader state use a dedicated animated SVG mark: metal-light sweep,
-dashed orbital travel, orange route pulse, signal-node breathing and envelope-line reveal.
-The Android fallback splash and generated launcher icon share the same emblem. All page
-animations have a reduced-motion override and avoid continuous layout-heavy transitions.
+Sonalit Mail's Atelier system uses warm ivory reading surfaces, deep forest navigation, charcoal type and a restrained terracotta action colour. The original Sonalit emblem is the primary brand mark. Motion is purposeful, limited to interaction/state changes and respects reduced-motion preferences.
 
 ## Capabilities in this staging build
 
-- Switch between Operations and Support mailboxes from the desktop workspace or compact mobile mailbox rail.
-- A mobile-first aurora/glass interface with restrained motion, animated signal accents and reduced-motion support.
-- Inbox, Sent, Archive, Spam and Trash folders.
-- Unread filtering and provider-side full-content search across message bodies, subject, sender, recipient and attachment names.
-- Cursor-based pagination to continue through older conversations without silently truncating the mailbox.
-- Native Resend labels per mailbox: create colour-coded labels, apply or remove multiple labels on a conversation, and filter the inbox by label.
-- Read full thread messages.
-- Reply to a selected message in-thread, with an explicit reply-all option.
-- Forward a message from the shared inbox; Resend automatically carries through eligible original attachments.
-- Forward a message from the shared inbox; the original message attachments are carried through by Resend.
-- Compose a new message through a draft then send flow.
-- Toggle read/unread, archive, move to spam or trash, and restore archived/spam/trashed conversations to the inbox.
-- Persistent Drafts folder with save, reopen, update, discard and send actions; compose supports To, Cc and Bcc.
-- Persistent Drafts folder with save, reopen, update, discard and send actions; compose supports To, Cc and Bcc.
-- Keyboard navigation: `/` search, `C` compose, `J/K` move through conversations, `R` focus reply, `A` archive, and `Esc` dismiss/back.
+**Provider-backed mail**
+- Switch between Operations and Support shared inboxes.
+- Inbox, Sent, Drafts, Archive, Spam and Trash.
+- Provider-side full-content search across message body, subject, sender, recipients and attachment names.
+- Cursor pagination.
+- Native Resend labels, including create, apply/remove and filter.
+- Thread reading, reply, reply-all, forward and authenticated attachment downloads.
+- Compose with To/Cc/Bcc, attachments, saved drafts, reopen/update/discard and send.
+- Read/unread, archive, spam, trash and restore actions.
 
-Email HTML is rendered in a sandboxed iframe with a restrictive CSP. The app does not download remote images or run scripts inside message HTML.
+**Sonalit-managed thread state (D1)**
+- Star/unstar, pin/unpin and flag/unflag.
+- Snooze until a chosen preset time; snoozed conversations appear in the Snoozed view and return to the Inbox view after their due time.
+- Starred, Flagged, Pinned and Snoozed views are derived from D1 metadata, not invented Resend folders.
+- Metadata is scoped to the verified Cloudflare Access email and mailbox alias and is written to an audit trail.
+- Internal-note, provider-account, sync-cursor, webhook-deduplication, rule and scheduled-action tables are provisioned as the foundation; those modules are not yet exposed as finished UI features.
+
+**Workspace**
+- Desktop resizable reading pane and collapsible navigation.
+- Responsive mobile mailbox/folder controls.
+- Command palette, keyboard search/compose/navigation and density control.
+- Opt-in browser/Android notification settings and separate Operations/Support tones.
+
+Email HTML is rendered in a sandboxed iframe with restrictive CSP. Remote resources are blocked by default; email scripts are not executed.
 
 ## Security notes
 
-The Worker verifies the Cloudflare Access JWT signature, audience, issuer, expiry and approved email before returning the app or any API response. API routes accept only fixed inbox aliases (not arbitrary Resend inbox IDs), and browser requests are same-origin only.
+The Worker verifies the Cloudflare Access JWT signature, audience, issuer and expiry before returning the app or API responses. Provider IDs are not accepted from arbitrary client input; the API maps only fixed mailbox aliases. Browser requests are same-origin only. D1 state is scoped by verified Access identity, provider and inbox key. OAuth credential columns exist in the schema but are not yet active; no Gmail or Microsoft access token is currently stored there.
 
 ## Limits / follow-ups
 
-- This is a staging application, not a conventional IMAP/POP mailbox.
-- The Android package opens the staging Worker hostname; access still requires an approved Cloudflare Access identity. The APK release is not considered published until the CI workflow creates its tagged release asset.
-- Resend's free plan has shared monthly and daily email quotas and retention limits; verify the account plan before depending on it for business-critical correspondence.
-- Received-attachment downloads are served through the authenticated Worker after thread/message membership verification. Compose and draft uploads support up to 10 files / 18 MiB combined; existing saved-draft attachments are protected from accidental replacement. Snooze/reminders and true background push remain follow-up work.
-- The root domain MX records and existing Cloudflare Email Routing destinations remain as-is.
-- Do not attach `mail.sonalit.com` or merge to main until end-to-end QA and a separate promotion approval.
+- This is still a Resend shared-inbox application, not yet a multi-provider Gmail/Outlook/Exchange/IMAP client.
+- The current account-link schema is a foundation only; Google and Microsoft OAuth adapters have not been implemented.
+- Snooze state persists and views correctly, but there is not yet a background push/reminder service. The app will reveal due items when refreshed or synced; it does not promise an alert while closed.
+- True background notifications require event-driven provider webhooks plus Android FCM and browser Web Push. Current client polling remains foreground-only.
+- Calendar, People/Contacts, Tasks, team assignment, internal-note UI, rich rules, Quick Steps, templates, signatures, Send Later and Undo Send are roadmap work, not complete features.
+- No message bodies or attachments are stored in D1. A future offline-cache layer needs a separate privacy/retention design.
+- The root MX records and existing Cloudflare Email Routing destinations remain as-is.
+- Do not attach production custom domains, merge PR #790, or promote production without separate end-to-end QA and explicit approval.
+
+The complete feature matrix and delivery plan is in PRODUCT-PARITY-ROADMAP.md.
