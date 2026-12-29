@@ -2074,7 +2074,7 @@ function normaliseThreadState(row) {
     flagDueAt: row && row.flag_due_at || null,
     pinned: Boolean(row && row.pinned),
     important: Boolean(row && row.important),
-    snoozedUntil: row && row.snoozed_until || null,
+    snoozedUntil: row && row.snoozed_until && Date.parse(row.snoozed_until) > Date.now() ? row.snoozed_until : null,
     updatedAt: row && row.updated_at || null,
     createdAt: row && row.created_at || null
   };
