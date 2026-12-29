@@ -26,7 +26,8 @@ It should combine:
 | Inbox / Sent / Drafts / Archive / Spam / Trash | Resend Inbox API folders and persisted Resend drafts | Useful shared-inbox core |
 | Thread view | Thread metadata and message bodies; HTML in sandboxed iframe; plain-text renderer | Present |
 | Search | Resend full-content thread search through one query string | Basic; no advanced search builder or cross-provider index |
-| Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |\n| Stars / flags / pins / snooze | D1-backed per-user state and reader controls | Implemented in source; pending staging deployment and live smoke tests |
+| Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
+| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 22; authenticated state smoke test still pending |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
@@ -46,7 +47,8 @@ The current branch adds D1-backed per-user thread metadata APIs for stars, flags
 
 - The Resend account currently contains the Operations and Support inboxes.
 - Both inbox agents currently have no instructions, tone or allowed actions configured.
-- The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.\n- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Only thread-state APIs are implemented in this tranche; the other tables are foundations, not finished UI features.
+- The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.
+- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Only thread-state APIs are implemented in this tranche; the other tables are foundations, not finished UI features.
 - Resend's Inbox API gives Sonalit a real shared-inbox foundation: folders, labels, search, threads, drafts, replies, forwards and inbox-related events. It is not an IMAP/SMTP account provider and does not itself supply the full Google/Microsoft calendar, contacts and task suite.
 
 ## 3. Capability target
