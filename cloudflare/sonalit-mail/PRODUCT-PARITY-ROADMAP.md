@@ -26,7 +26,7 @@ It should combine:
 | Inbox / Sent / Drafts / Archive / Spam / Trash | Resend Inbox API folders and persisted Resend drafts | Useful shared-inbox core |
 | Thread view | Thread metadata and message bodies; HTML in sandboxed iframe; plain-text renderer | Present |
 | Search | Resend full-content thread search through one query string | Basic; no advanced search builder or cross-provider index |
-| Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
+| Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |\n| Stars / flags / pins / snooze | D1-backed per-user state and reader controls | Implemented in source; pending staging deployment and live smoke tests |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
@@ -36,17 +36,17 @@ It should combine:
 | Android | Capacitor WebView and local notifications | No native offline queue or background push guarantee |
 | Shared-inbox AI | No configured Resend inbox agent instructions, tone or actions | Not enabled |
 | Calendar / people / tasks | No product modules or provider integrations | Absent |
-| Rules / automation | No user-configurable rules, automation engine or scheduled actions | Absent |
+| Rules / automation | D1 schema for rules and scheduled actions; no rule executor or UI yet | Schema foundation only |
 | Offline | No robust offline cache/outbox/sync contract | Absent |
 | Account interoperability | No Google OAuth/Gmail API, Microsoft Graph, Exchange, IMAP or POP account adapter | Absent |
 
-The current Worker exposes a narrow API for health, inbox listing, labels, thread listing/search, attachments, drafts, forwarding, thread detail/actions, replies and compose. App state is mostly in memory; Resend remains authoritative for message/thread data. The staging Worker currently has no D1, R2, Queue or Durable Object binding.
+The current branch adds D1-backed per-user thread metadata APIs for stars, flags, pins and snooze state, while Resend remains authoritative for provider messages and delivery. The EU-jurisdiction staging D1 database and migration are provisioned/applied, and the Wrangler branch config declares MAIL_DB. The deployed staging Worker remains on the earlier design-only version until the new branch build passes and is activated. No R2, Queues or Durable Objects are configured yet.
 
 ### Provider-side audit
 
 - The Resend account currently contains the Operations and Support inboxes.
 - Both inbox agents currently have no instructions, tone or allowed actions configured.
-- The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.
+- The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.\n- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Only thread-state APIs are implemented in this tranche; the other tables are foundations, not finished UI features.
 - Resend's Inbox API gives Sonalit a real shared-inbox foundation: folders, labels, search, threads, drafts, replies, forwards and inbox-related events. It is not an IMAP/SMTP account provider and does not itself supply the full Google/Microsoft calendar, contacts and task suite.
 
 ## 3. Capability target
@@ -234,7 +234,7 @@ For Gmail use mailbox watches and Pub/Sub renewal. For Microsoft use Graph subsc
 ### Phase 0 — Product and data foundation
 
 1. Add a formal provider adapter contract and capability discovery.
-2. Create a D1 staging binding and versioned migrations for accounts, user mail metadata, assignments, internal notes, snooze, rules, scheduled sends, sync cursors, webhook dedupe and audit.
+2. Create a D1 staging binding and versioned migrations for accounts, user mail metadata, assignments, internal notes, snooze, rules, scheduled sends, sync cursors, webhook dedupe and audit. **The initial D1 database, binding configuration and schema are now created on this branch.**
 3. Add server-side account settings, token encryption strategy and per-account ownership.
 4. Add a secure webhook endpoint separate from the existing Sonalit API webhook.
 5. Build reusable bulk selection/action patterns with operation previews.
