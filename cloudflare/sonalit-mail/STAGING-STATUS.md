@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 31
-- **Version ID:** `9f4f9d27-6785-499b-af5a-ee195114b6c9`
-- **Deployment:** `512c7153-4465-42dd-84f2-6e64d08506a2`
+- **Active version:** 32
+- **Version ID:** `620ee31c-328d-47b0-80ad-bb67b78d1593`
+- **Deployment:** `db553d2a-9ecd-49b2-afa7-7c427b4cabf5`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,7 +31,10 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 31 — active
+## Staging version 32 — active
+- Visual system deepened to **Obsidian Black**: near-black graphite replaces lighter slate/navy panels; steel-blue remains a low-luminance undertone, with gold confined to precise edges, focus and primary actions. Browser chrome theme colour is now `#04070c`.
+- HTML email frames now receive an enforced dark stylesheet for the document, CSS-class backgrounds, inline background styles, `bgcolor` attributes, tables and cells. Text uses high-contrast cool silver; links use gold. Images are not inverted and the existing iframe sandbox/CSP remain in place.
+- Conversation reader and message-scroll offsets are reset to the top whenever a thread is rendered/opened, preventing stale scroll position from clipping the first message.
 
 - Visual system: **Obsidian Steel** — midnight graphite and brushed-metal surfaces, layered navy/blue panels, cool steel typography, and restrained polished-gold edge highlights for active states, focus, borders and primary actions.
 - Dark mode is now the default across mailbox navigation, conversation list, opened message reader, reply dock, compose form, command palette, labels, notification settings and private notes. Browser theme metadata now advertises dark chrome.
@@ -53,11 +56,13 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 ## Validation boundary
 
 - Worker module and embedded application JavaScript syntax checks passed.
-- CSS brace-balance check passed; dark-theme contracts cover browser chrome, palette tokens, gold edge accents, dark message cards, gold send action, dark forms/dialogs and the mobile empty-reader guard.
-- Cloudflare accepted staging version 31; active-deployment readback confirms version `9f4f9d27-6785-499b-af5a-ee195114b6c9` receives 100% staging traffic.
-- D1 `MAIL_DB` and the existing `RESEND_API_KEY` secret binding were retained. Worker upload startup time was 4 ms.
-- The last verified production deployment remains unchanged; no production Worker, DNS/MX/SPF/DKIM/DMARC, Access policy, secret or webhook was modified.
-- A fresh authenticated visual/device review of version 31 has not yet happened. GitHub Actions has not returned a completed CI run for this latest head. No full CI or visual sign-off is claimed.
+- All 62 existing standalone Mail source contracts remain present.
+- Additional source checks passed for forced dark email backgrounds (including class, inline and bgcolor backgrounds), silver text contrast, gold links, preservation of images, dark iframe frame, reader scroll reset, black browser chrome and mobile empty-reader guard.
+- CSS brace-balance check passed for the final near-black theme.
+- Cloudflare accepted staging version 32; deployment readback confirms version `620ee31c-328d-47b0-80ad-bb67b78d1593` receives 100% staging traffic.
+- D1 `MAIL_DB` and existing `RESEND_API_KEY` secret binding were retained. Upload startup time was 4 ms.
+- Production Worker remains on version `8d6e3f99-9cf7-4b3d-93bf-78cbb6393593` with 100% production traffic; no production resources were changed.
+- GitHub Actions has not returned a completed CI run for this latest head. Authenticated Android/desktop visual QA has not yet been completed; no full CI or visual sign-off is claimed.
 
 ## Production isolation
 
