@@ -24,7 +24,7 @@ It should combine:
 |---|---|---|
 | Accounts | Two fixed Resend inbox aliases: Operations and Support | Not multi-provider; no user account connection |
 | Inbox / Sent / Drafts / Archive / Spam / Trash | Resend Inbox API folders and persisted Resend drafts | Useful shared-inbox core |
-| Thread view | Compact conversation header, consistent icon quick actions, overflow menu, responsive message cards, sandboxed HTML and readable plain text | Redesigned on staging version 28; authenticated mobile/desktop visual QA pending |
+| Thread view | Compact conversation header, consistent icon quick actions, overflow menu, responsive message cards, sandboxed HTML and readable plain text | Reader redesign and mobile empty-pane visibility correction active on staging version 30; authenticated mobile/desktop visual QA pending |
 | Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
 | Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
 | Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 27; authenticated action smoke test still pending |
@@ -43,6 +43,8 @@ It should combine:
 
 The current branch adds D1-backed per-user thread metadata APIs for stars, flags, pins and snooze state, while Resend remains authoritative for provider messages and delivery. The EU-jurisdiction staging D1 database and migration are provisioned/applied, and the Wrangler branch config declares MAIL_DB. Staging Worker version 27 is active at 100% staging traffic. Its deployed version retains the EU D1 `MAIL_DB` binding and the `RESEND_API_KEY` secret binding. Bulk label add/remove is implemented with per-thread audit and partial-failure reporting; a full CI pass and authenticated browser smoke test are still outstanding. No R2, Queues or Durable Objects are configured yet.
 
+
+Mobile visibility follow-up: the user's Android screenshot after version 29 exposed that the final reader CSS had overridden the mobile hidden-reader rule. Version 30 restores an explicit mobile `display:none` default and only shows the reader when a conversation is selected. Cloudflare telemetry showed the Operations and Support thread-list API requests returned HTTP 200, supporting the CSS diagnosis. Authenticated visual confirmation on version 30 is still outstanding.
 
 The staging version 28 reader redesign also reduces the opened-conversation header, consolidates secondary actions into an overflow menu, fixes the mixed-width mobile action controls, and keeps the reply composer collapsed until requested. It preserves reply/reply-all, forward, mark read, archive, labels, snooze, star, flag, pin, spam, trash and restore actions. The source has passed syntax and standalone contract checks; authenticated visual QA remains outstanding.
 
