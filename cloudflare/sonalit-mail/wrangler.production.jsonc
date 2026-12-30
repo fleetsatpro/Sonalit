@@ -9,6 +9,14 @@
     "ACCESS_AUD": "a6619ab7b7b3a9dbaded589b56a27172e9a8a0f4ae83a4454d7f754c83d95535",
     "APP_ORIGIN": "https://mail.sonalit.com"
   },
+  "d1_databases": [
+    {
+      "binding": "MAIL_DB",
+      "database_name": "sonalit-mail-production",
+      "database_id": "42cdfe9d-f596-42b0-b635-f156b18cf66d",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "enabled": true,
     "logs": {
