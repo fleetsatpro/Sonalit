@@ -109,8 +109,9 @@ assert.ok(worker.includes(".reader-tools .reader-more-trigger{width:38px;min-wid
 assert.ok(worker.includes(".reply-collapsed{width:100%;min-height:52px") && worker.includes(".message-scroll{flex:1 1 auto;min-height:0;overflow:auto"), "message canvas must own the scrolling space while reply dock remains compact");
 assert.ok(worker.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader must remain hidden until an actual conversation is opened");
 
-const htmlStart = worker.indexOf("\nconst HTML = `") + "\nconst HTML = `".length;
-const htmlEnd = worker.indexOf("`;\n\nexport default", htmlStart);
+const htmlMarker = "const HTML = `";
+const htmlStart = worker.indexOf(htmlMarker) + htmlMarker.length;
+const htmlEnd = worker.indexOf("`;", htmlStart);
 assert.ok(htmlStart >= 0 && htmlEnd > htmlStart, "HTML template boundaries must exist");
 const html = worker.slice(htmlStart, htmlEnd);
 
