@@ -110,9 +110,7 @@ assert.ok(worker.includes(".reply-collapsed{width:100%;min-height:52px") && work
 assert.ok(worker.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader must remain hidden until an actual conversation is opened");
 
 const htmlStart = worker.indexOf("\nconst HTML = `") + "\nconst HTML = `".length;
-const htmlEnd = worker.indexOf("`;
-
-export default", htmlStart);
+const htmlEnd = worker.indexOf("`;\n\nexport default", htmlStart);
 assert.ok(htmlStart >= 0 && htmlEnd > htmlStart, "HTML template boundaries must exist");
 const html = worker.slice(htmlStart, htmlEnd);
 
