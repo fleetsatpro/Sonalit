@@ -116,3 +116,10 @@ assert.ok(html.includes("background:linear-gradient(145deg,#19293a 0%,#142335 58
 assert.ok(html.includes("linear-gradient(135deg,#f2e3b6 0%,#cfb176 45%,#a78754 100%)"), "primary send action must use the polished gold finish");
 assert.ok(html.includes(".modal{border:1px solid #596f84!important") && html.includes("background:#0d1927!important;color:#e4edf5!important"), "dialogs and input fields must follow the dark palette");
 assert.ok(html.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader visibility guard must remain intact after theme changes");
+assert.ok(app.includes("background:#070b12!important;background-color:#070b12!important"), "HTML email body must default to true-black");
+assert.ok(app.includes('body [style*="background" i],body [bgcolor],body table,body td,body th{background:#101b29!important'), "inline white backgrounds and table cells must be forced dark");
+assert.ok(app.includes("body *{box-sizing:border-box!important;color:#dce6f1!important"), "HTML email text must have dark-mode contrast");
+assert.ok(app.includes("a,a:visited,a *{color:#e1c27c!important") && app.includes("img,picture,video,svg,canvas{max-width:100%!important;height:auto!important;background:transparent!important;filter:none!important"), "email links must use gold accents while images remain un-inverted");
+assert.ok(app.includes('$("reader").scrollTop=0;scroll.scrollTop=0;') && app.includes('requestAnimationFrame(()=>{$("reader").scrollTop=0;scroll.scrollTop=0;});'), "opening a conversation must reset reader and message scroll to the beginning");
+assert.ok(worker.includes(".message-body iframe,.message-html-frame{display:block;width:100%;max-width:100%;min-height:0;border:1px solid #30465c!important;border-radius:10px;background:#070b12!important"), "email frame itself must also use dark background");
+assert.ok(worker.includes(":root{color-scheme:dark!important;--void:#04070c!important;--black:#060b12!important"), "application theme must use Obsidian Black, not a light or pale-dark palette");
