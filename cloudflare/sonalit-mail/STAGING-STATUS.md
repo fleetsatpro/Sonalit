@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 27
-- **Version ID:** `b6d46d60-b430-4b74-b65e-db89af5b3913`
-- **Deployment:** `25c54de0-a2f1-4f0e-8322-3d85042b3fbb`
+- **Active version:** 28
+- **Version ID:** `036a5a1e-ca57-49c8-a2b2-27cde59ad921`
+- **Deployment:** `085463f0-e30f-4188-a795-3f7755c19f5c`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,7 +31,10 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 27 — active
+## Staging version 28 — active
+
+- Message reader redesign: compact header, consistent 36–38 px icon actions, one overflow menu for secondary actions, tighter sender/message cards and a conversation-first scroll area. The prior mixed-width action grid has been removed from the active reader markup.
+- Reply dock now starts collapsed to a single-line action and expands only when composing; it supports collapse, keeps the existing reply-all and send behaviour, and the `R` shortcut opens the composer.
 
 - Commits `9da2f7423a899a219a04862655a3db6104df0f96`, `b00d535517d297f8e8874ee57605795d1f8ed75e` and `b9907b15a04cc3b7956c3698f8b00a920e9f6a25` add bounded provider bulk actions, D1-audited star/flag/pin/snooze bulk actions and structured search operators to `worker.mjs`, including a follow-up fix for whitespace tokenisation and label-ID matching.
 - Bulk triage supports select-visible and per-thread selection, mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin and snooze/unsnooze. The Worker validates 1–20 unique thread IDs; provider actions use bounded concurrency and both provider and D1 operations return partial failures.
@@ -42,12 +45,12 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 ## Validation boundary
 
-- The Worker module and embedded application JavaScript parse successfully after the bulk-label changes.
-- Cloudflare accepted staging version 27; active-deployment readback confirms version `b6d46d60-b430-4b74-b65e-db89af5b3913` serves 100% of staging traffic, with the expected D1 and Resend secret bindings intact.
-- Regression assertions for mailbox label ownership, add/remove semantics, D1 auditing, per-thread results and the client-side selection limit are committed in `contract-check.mjs`.
-- GitHub Actions has not returned a completed run for this latest branch head. A full CI pass is **not** claimed.
-- No authenticated browser interaction test has been completed. Cloudflare Access remains enabled; do not bypass or weaken it. Verify the bulk-label modal and label mutations after signing in through the normal staging Access flow.
-- Earlier passing Worker/tenant-isolation/Android/Standby checks were for a previous source baseline and are not evidence that version 27 passed those suites.
+- Worker module and embedded client JavaScript syntax checks passed for the reader redesign.
+- All 62 existing standalone Mail source contracts passed; eight additional reader contracts passed for the compact header, quick actions, overflow actions, collapsed composer, expand/collapse handlers, keyboard shortcut, action sizing and scroll/dock layout.
+- Cloudflare accepted staging version 28; active-deployment readback confirms version `036a5a1e-ca57-49c8-a2b2-27cde59ad921` receives 100% staging traffic. The D1 `MAIL_DB` binding and existing `RESEND_API_KEY` secret binding were retained; upload startup time was 3 ms.
+- No completed GitHub Actions run has been returned for the latest PR head. A full CI pass is **not** claimed.
+- No authenticated browser/device interaction test has been completed. Verify the reader in the normal signed-in staging session; Cloudflare Access remains enabled and unchanged.
+- Production Worker and its 100% deployment remain unchanged.
 
 ## Production isolation
 
