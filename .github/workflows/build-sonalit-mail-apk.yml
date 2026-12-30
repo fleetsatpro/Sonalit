@@ -1,11 +1,6 @@
 name: Build Sonalit Mail APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/sonalit-mail-app/**'
-      - '.github/workflows/build-sonalit-mail-apk.yml'
   pull_request:
     paths:
       - 'apps/sonalit-mail-app/**'
