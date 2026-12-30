@@ -30,6 +30,13 @@ assert.ok(mailProductionWrangler.includes('"name": "sonalit-mail"') && mailProdu
 assert.ok(!mailProductionWrangler.includes("05172e54-5493-4405-a79b-948bf447856b") && mailProductionWrangler.includes('"APP_ORIGIN": "https://mail.sonalit.com"') && mailProductionWrangler.includes('"ACCESS_AUD":'), "production must keep its own database, Access audience and origin");
 assert.ok(!apkWorkflow.includes("  push:\n    branches: [main]"), "official signed Android APK publishing must remain an explicit manual release, not an automatic side effect of merging the web Worker");
 
+const apkBuildSection = apkWorkflow.split("\n  release:")[0];
+const apkReleaseSection = apkWorkflow.split("\n  release:")[1] || "";
+assert.ok(apkBuildSection.includes("contents: read") && !apkBuildSection.includes("contents: write"), "PR-controlled APK build steps must never receive repository write permission");
+assert.ok(apkReleaseSection.includes("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'") && apkReleaseSection.includes("contents: write"), "only a manual main-branch release job may receive repository write permission");
+assert.ok(apkWorkflow.includes("printf '%s\\n' \"package_name=$PACKAGE_NAME\"") && !apkWorkflow.includes("package_name=%s\\\\nversion_code"), "APK metadata outputs must be written as separate GITHUB_OUTPUT lines");
+
+
 assert.ok(mailMetadataMigration.includes("CREATE TABLE IF NOT EXISTS mail_thread_state") && mailMetadataMigration.includes("CREATE TABLE IF NOT EXISTS mail_internal_notes"), "Mail state and internal notes must have durable schema");
 assert.ok(worker.includes("async function getThreadState") && worker.includes("async function getThreadStates"), "Worker must read persisted per-thread metadata");
 assert.ok(worker.includes('url.pathname === "/api/thread-state"') && worker.includes("env.MAIL_DB.batch"), "thread state writes must be validated and audited");
