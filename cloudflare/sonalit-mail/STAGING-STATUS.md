@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 26
-- **Version ID:** `9ec6a219-9d1a-4ba4-b6d4-7f031bf70d7b`
-- **Deployment:** `4cd3ecb6-cdee-4016-8d19-bcfd197347af`
+- **Active version:** 27
+- **Version ID:** `b6d46d60-b430-4b74-b65e-db89af5b3913`
+- **Deployment:** `25c54de0-a2f1-4f0e-8322-3d85042b3fbb`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,22 +31,23 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 26 — active
+## Staging version 27 — active
 
 - Commits `9da2f7423a899a219a04862655a3db6104df0f96`, `b00d535517d297f8e8874ee57605795d1f8ed75e` and `b9907b15a04cc3b7956c3698f8b00a920e9f6a25` add bounded provider bulk actions, D1-audited star/flag/pin/snooze bulk actions and structured search operators to `worker.mjs`, including a follow-up fix for whitespace tokenisation and label-ID matching.
 - Bulk triage supports select-visible and per-thread selection, mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin and snooze/unsnooze. The Worker validates 1–20 unique thread IDs; provider actions use bounded concurrency and both provider and D1 operations return partial failures.
+- Bulk labels: select 1–20 conversations and choose 1–10 mailbox-owned label IDs; add preserves existing labels, while remove deletes only the selected labels. Mutations run four conversations at a time, return per-conversation partial failures and write D1 audit events.
+- The selection UI enforces the same 20-conversation limit as the Worker API; failed conversations remain selected for retry.
 - Search supports `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Structured qualifiers are local to the fetched page; free text remains Resend provider search. This is not yet cross-provider or full-mailbox indexed search.
-- These features are deployed to staging version 26 at 100% traffic. Cloudflare’s version readback confirms the D1 `MAIL_DB` binding and the existing `RESEND_API_KEY` secret binding are both retained.
+- Version 27 is deployed to 100% staging traffic. Cloudflare readback confirms the D1 `MAIL_DB` binding and existing `RESEND_API_KEY` `secret_text` binding were retained; the source upload reported 3 ms startup time.
 
 ## Validation boundary
 
-- Worker module and embedded client JavaScript parsing passed after the bulk/search changes. A focused parser check passed sender, recipient, quoted subject, date bounds, attachment, unread, label ID and free-text phrase cases. Cloudflare accepted version 26 upload and returned a 6 ms startup time; a deployment readback confirms version 26 is active at 100% staging traffic with D1 and Resend secret bindings.
-- Cloudflare Worker Build Validation, standalone Mail contract tests, tenant-isolation/AI-routing tests, Android debug APK and Standby Backend checks passed for the earlier version-22 source baseline.
-- The latest notes/pinned and bulk/search source changes did not get a fresh completed GitHub Actions run in the connector. Do not treat the earlier green result as CI approval for version 25.
-- No authenticated browser smoke test of the new state/note actions has been completed in this session. The staging page remains protected by Access; do not bypass or weaken that gate.
-- The new bulk-action Worker route, selection UI, search parser/matcher, partial-failure retention and search-help markup pass source-level contract checks. Worker and embedded client JavaScript both parse.
-- GitHub Actions returned no workflow run for the latest feature commit; commit status did not report a Sonalit Mail CI check. The two unrelated Vercel statuses were pending at the time of inspection. No full CI pass is claimed.
-- No authenticated browser interaction test has been completed. The staging Cloudflare Access gate remains in place.
+- The Worker module and embedded application JavaScript parse successfully after the bulk-label changes.
+- Cloudflare accepted staging version 27; active-deployment readback confirms version `b6d46d60-b430-4b74-b65e-db89af5b3913` serves 100% of staging traffic, with the expected D1 and Resend secret bindings intact.
+- Regression assertions for mailbox label ownership, add/remove semantics, D1 auditing, per-thread results and the client-side selection limit are committed in `contract-check.mjs`.
+- GitHub Actions has not returned a completed run for this latest branch head. A full CI pass is **not** claimed.
+- No authenticated browser interaction test has been completed. Cloudflare Access remains enabled; do not bypass or weaken it. Verify the bulk-label modal and label mutations after signing in through the normal staging Access flow.
+- Earlier passing Worker/tenant-isolation/Android/Standby checks were for a previous source baseline and are not evidence that version 27 passed those suites.
 
 ## Production isolation
 
