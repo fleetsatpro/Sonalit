@@ -18,13 +18,21 @@ It should combine:
 
 ## 2. Current-state audit (verified against the staging branch)
 
+### Visual design system
+
+| Capability | Current implementation | Assessment |
+|---|---|---|
+| Dark visual theme | Obsidian Steel: midnight graphite, layered metal-gray/navy-blue panels, cool steel typography and restrained polished-gold edge highlights | Active on staging version 31; authenticated visual QA pending |
+| Browser and device theme | Dark color-scheme and dark browser chrome metadata | Active |
+| Email body rendering | Incoming HTML remains isolated in its sandboxed reader frame; plain text uses the app's dark reader surface | Active |
+
 ### What exists today
 
 | Area | Current implementation | Assessment |
 |---|---|---|
 | Accounts | Two fixed Resend inbox aliases: Operations and Support | Not multi-provider; no user account connection |
 | Inbox / Sent / Drafts / Archive / Spam / Trash | Resend Inbox API folders and persisted Resend drafts | Useful shared-inbox core |
-| Thread view | Compact conversation header, consistent icon quick actions, overflow menu, responsive message cards, sandboxed HTML and readable plain text | Reader redesign and mobile empty-pane visibility correction active on staging version 30; authenticated mobile/desktop visual QA pending |
+| Thread view | Compact conversation header, consistent icon quick actions, overflow menu, responsive message cards, sandboxed HTML and readable plain text | Reader redesign, mobile visibility fix and Obsidian Steel dark theme active on staging version 31; authenticated mobile/desktop visual QA pending |
 | Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
 | Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
 | Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 27; authenticated action smoke test still pending |
