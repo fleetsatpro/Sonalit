@@ -111,7 +111,7 @@ assert.ok(worker.includes('@media(max-width:640px){.reader{display:none}.console
 
 const htmlMarker = "const HTML = `";
 const htmlStart = worker.indexOf(htmlMarker) + htmlMarker.length;
-const htmlEnd = worker.indexOf("`;", htmlStart);
+const htmlEnd = worker.indexOf("\n\nfunction json(", htmlStart);
 assert.ok(htmlStart >= 0 && htmlEnd > htmlStart, "HTML template boundaries must exist");
 const html = worker.slice(htmlStart, htmlEnd);
 
