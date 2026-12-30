@@ -109,6 +109,13 @@ assert.ok(worker.includes(".reader-tools .reader-more-trigger{width:38px;min-wid
 assert.ok(worker.includes(".reply-collapsed{width:100%;min-height:52px") && worker.includes(".message-scroll{flex:1 1 auto;min-height:0;overflow:auto"), "message canvas must own the scrolling space while reply dock remains compact");
 assert.ok(worker.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader must remain hidden until an actual conversation is opened");
 
+const htmlStart = worker.indexOf("\nconst HTML = `") + "\nconst HTML = `".length;
+const htmlEnd = worker.indexOf("`;
+
+export default", htmlStart);
+assert.ok(htmlStart >= 0 && htmlEnd > htmlStart, "HTML template boundaries must exist");
+const html = worker.slice(htmlStart, htmlEnd);
+
 assert.ok(html.includes('<meta name="theme-color" content="#04070c"><meta name="color-scheme" content="dark">'), "Sonalit Mail must advertise near-black browser chrome and dark color scheme");
 assert.ok(html.includes("--void:#04070c!important;--black:#060b12!important") && html.includes("--panel:#0b1420!important") && html.includes("--steel:#8196ab!important"), "Obsidian Black midnight-blue palette must be present");
 assert.ok(html.includes("rgba(227,199,140,.38)") && html.includes("#d8b873"), "polished gold edge highlights must be present");
