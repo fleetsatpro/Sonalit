@@ -2060,6 +2060,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  .reply-inner textarea{min-height:76px}
 }
 @media(prefers-reduced-motion:reduce){.message{animation:none}}
+@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}
+
 </style></head>
 <body><div class="app">
 <header class="command-bar">
