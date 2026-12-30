@@ -22,9 +22,11 @@ It should combine:
 
 | Capability | Current implementation | Assessment |
 |---|---|---|
-| Dark visual theme | Obsidian Steel: midnight graphite, layered metal-gray/navy-blue panels, cool steel typography and restrained polished-gold edge highlights | Active on staging version 31; authenticated visual QA pending |
-| Browser and device theme | Dark color-scheme and dark browser chrome metadata | Active |
-| Email body rendering | Incoming HTML remains isolated in its sandboxed reader frame; plain text uses the app's dark reader surface | Active |
+| Dark visual theme | Obsidian Black: near-black graphite, low-luminance steel-blue undertones, cool silver typography and restrained polished-gold edges; incoming HTML email bodies are force-dark rendered | Active on staging version 32; authenticated visual QA pending |
+| Browser and device theme | Dark color-scheme and near-black browser chrome metadata (`#04070c`) | Active on staging version 32 |
+| Email body rendering | Incoming HTML remains isolated in its sandboxed reader frame; inline/class/bgcolor-based light backgrounds are overridden; silver text and gold links; images are not inverted | Force-dark HTML renderer active on staging version 32; email-client compatibility review pending |
+
+Version 32 follow-up: the theme has been deepened from slate/navy dark to near-black **Obsidian Black**. The email iframe stylesheet overrides CSS class, inline and `bgcolor` light backgrounds across tables and descendants while preserving images and the sandbox. The thread renderer resets both reader and message scroll positions on open so the first message cannot begin clipped by a stale scroll offset. Authenticated visual verification remains pending.
 
 ### What exists today
 
