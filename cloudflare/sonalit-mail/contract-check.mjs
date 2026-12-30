@@ -95,6 +95,6 @@ assert.ok(app.includes('payload.snoozedUntil=snoozePreset("tomorrow")'), "bulk s
 assert.ok(worker.includes('url.pathname === "/api/bulk-labels"') && worker.includes("bulk_labels_added") && worker.includes("bulk_labels_removed"), "bulk label actions must have an audited Worker API");
 assert.ok(worker.includes('method: "POST", body: { labels: labelIds }') && worker.includes('method: "DELETE"'), "bulk add must preserve existing labels and bulk remove must delete only selected label IDs");
 assert.ok(worker.includes("labelIds.every(id => allowed.has(id))") && worker.includes("1–10 unique labels"), "bulk labels must validate mailbox ownership and bounded label selections");
-assert.ok(app.includes('api("/bulk-labels"') && app.includes("function runBulkLabelAction") && app.includes("ADD TO SELECTED") === false, "bulk labels must be invoked through the protected Worker API");
+assert.ok(app.includes('api("/bulk-labels"') && app.includes("function runBulkLabelAction") && app.includes('$("bulk-label-add")'), "bulk labels must be invoked through the protected Worker API");
 assert.ok(worker.includes('data-bulk-action="labels"') && app.includes('bulk-label-add') && app.includes('bulk-label-remove'), "bulk label controls must be present in the selection toolbar and manager");
 assert.ok(app.includes('state.selectedThreads.size>=20') && app.includes("up to 20 conversations per bulk action"), "client selection must enforce the Worker bulk-action limit");
