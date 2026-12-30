@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 30
-- **Version ID:** `f2df383d-9a99-4478-9a02-3b361ec0b6ee`
-- **Deployment:** `fc7214a5-dab3-406c-ba71-2066426fdf69`
+- **Active version:** 31
+- **Version ID:** `9f4f9d27-6785-499b-af5a-ee195114b6c9`
+- **Deployment:** `512c7153-4465-42dd-84f2-6e64d08506a2`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,7 +31,11 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 30 — active
+## Staging version 31 — active
+
+- Visual system: **Obsidian Steel** — midnight graphite and brushed-metal surfaces, layered navy/blue panels, cool steel typography, and restrained polished-gold edge highlights for active states, focus, borders and primary actions.
+- Dark mode is now the default across mailbox navigation, conversation list, opened message reader, reply dock, compose form, command palette, labels, notification settings and private notes. Browser theme metadata now advertises dark chrome.
+- Message HTML remains isolated in its sandboxed email frame; the dark app chrome does not force-invert incoming email content.
 
 - Message reader redesign: compact header, consistent 36–38 px icon actions, one overflow menu for secondary actions, tighter sender/message cards and a conversation-first scroll area. The prior mixed-width action grid has been removed from the active reader markup.
 - Reply dock now starts collapsed to a single-line action and expands only when composing; it supports collapse, keeps the existing reply-all and send behaviour, and the `R` shortcut opens the composer.
@@ -48,13 +52,12 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 ## Validation boundary
 
-- Worker module and embedded client JavaScript syntax checks passed for the mobile visibility correction.
-- All 62 existing standalone Mail source contracts were present; the mobile-reader visibility regression contract passed.
-- Cloudflare accepted staging version 30 and active-deployment readback confirms version `f2df383d-9a99-4478-9a02-3b361ec0b6ee` receives 100% staging traffic.
-- D1 `MAIL_DB` and the existing `RESEND_API_KEY` secret binding remain attached; the secret value was not exposed. Upload startup time was 3 ms.
-- Telemetry for the user's previous mobile session showed Operations and Support thread-list requests both returned HTTP 200. The screenshot was caused by CSS visibility, not evidence that those API routes failed.
-- GitHub Actions has not returned a completed CI run for this latest head. A full CI pass is not claimed.
-- A new authenticated visual test on the corrected version 30 has not yet occurred. The staging Access gate remains enabled and was not changed.
+- Worker module and embedded application JavaScript syntax checks passed.
+- CSS brace-balance check passed; dark-theme contracts cover browser chrome, palette tokens, gold edge accents, dark message cards, gold send action, dark forms/dialogs and the mobile empty-reader guard.
+- Cloudflare accepted staging version 31; active-deployment readback confirms version `9f4f9d27-6785-499b-af5a-ee195114b6c9` receives 100% staging traffic.
+- D1 `MAIL_DB` and the existing `RESEND_API_KEY` secret binding were retained. Worker upload startup time was 4 ms.
+- The last verified production deployment remains unchanged; no production Worker, DNS/MX/SPF/DKIM/DMARC, Access policy, secret or webhook was modified.
+- A fresh authenticated visual/device review of version 31 has not yet happened. GitHub Actions has not returned a completed CI run for this latest head. No full CI or visual sign-off is claimed.
 
 ## Production isolation
 
