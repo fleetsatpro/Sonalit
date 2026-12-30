@@ -27,7 +27,7 @@ It should combine:
 | Thread view | Thread metadata and message bodies; HTML in sandboxed iframe; plain-text renderer | Present |
 | Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
 | Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
-| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 26; authenticated action smoke test still pending |
+| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 27; authenticated action smoke test still pending |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
@@ -41,7 +41,7 @@ It should combine:
 | Offline | No robust offline cache/outbox/sync contract | Absent |
 | Account interoperability | No Google OAuth/Gmail API, Microsoft Graph, Exchange, IMAP or POP account adapter | Absent |
 
-The current branch adds D1-backed per-user thread metadata APIs for stars, flags, pins and snooze state, while Resend remains authoritative for provider messages and delivery. The EU-jurisdiction staging D1 database and migration are provisioned/applied, and the Wrangler branch config declares MAIL_DB. The deployed staging Worker remains on the earlier design-only version until the new branch build passes and is activated. No R2, Queues or Durable Objects are configured yet.
+The current branch adds D1-backed per-user thread metadata APIs for stars, flags, pins and snooze state, while Resend remains authoritative for provider messages and delivery. The EU-jurisdiction staging D1 database and migration are provisioned/applied, and the Wrangler branch config declares MAIL_DB. Staging Worker version 27 is active at 100% staging traffic. Its deployed version retains the EU D1 `MAIL_DB` binding and the `RESEND_API_KEY` secret binding. Bulk label add/remove is implemented with per-thread audit and partial-failure reporting; a full CI pass and authenticated browser smoke test are still outstanding. No R2, Queues or Durable Objects are configured yet.
 
 ### Provider-side audit
 
@@ -71,8 +71,8 @@ The target below is the intended product union. Priority reflects usefulness and
 
 | Capability | Target behaviour | Priority |
 |---|---|---|
-| Bulk selection | Individual row selection, select visible, clear selection and retry retention for failed actions | Partially active in staging version 26: row selection, select-visible, clear selection; range-selection, keyboard selection and select-all-matching remain P0 |
-| Bulk actions | Mark read/unread, archive, spam and trash with bounded concurrency and per-thread partial-failure results | Partially active in staging version 26: mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin and snooze/unsnooze; provider actions use bounded concurrency and partial-failure reporting; bulk labels remain P0 |
+| Bulk selection | Individual row selection, select visible, clear selection and retry retention for failed actions | Active in staging version 27 with a hard 20-conversation cap and retry retention for failed actions; range-selection and select-all-matching remain P0 |
+| Bulk actions | Mark read/unread, archive, spam and trash with bounded concurrency and per-thread partial-failure results | Active in staging version 27: mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin, snooze/unsnooze and bulk label add/remove; operations return per-thread partial failures and failed conversations remain selected for retry |
 | Stars | Multiple configurable star/marker types | P1 |
 | Outlook flags | Flag/unflag, follow-up status, due date and completion | P1 |
 | Pin | Pin important threads without changing provider folder | P1 |
