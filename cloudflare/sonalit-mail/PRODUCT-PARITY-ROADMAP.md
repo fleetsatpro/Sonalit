@@ -37,7 +37,7 @@ Version 32 follow-up: the theme has been deepened from slate/navy dark to near-b
 | Thread view | Compact conversation header, consistent icon quick actions, overflow menu, responsive message cards, sandboxed HTML and readable plain text | Reader redesign, mobile visibility fix and Obsidian Black theme active on staging version 33; authenticated mobile/desktop visual QA pending |
 | Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
 | Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
-| Stars / flags / pins / snooze | D1-backed per-user state, reader controls and Starred/Flagged/Pinned/Snoozed views | Active on staging version 27; authenticated action smoke test still pending |
+| Stars / flags / pins / snooze | D1-backed per-user state, reader controls, persistent row stars and Starred/Flagged/Pinned/Snoozed views | Active on staging version 33; authenticated action smoke test pending |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
@@ -65,6 +65,14 @@ The staging version 28 reader redesign also reduces the opened-conversation head
 - The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.
 - The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Thread-state and private internal-note APIs are implemented; account links, sync, scheduled actions and rules remain schema foundations, not finished modules.
 - Resend's Inbox API gives Sonalit a real shared-inbox foundation: folders, labels, search, threads, drafts, replies, forwards and inbox-related events. It is not an IMAP/SMTP account provider and does not itself supply the full Google/Microsoft calendar, contacts and task suite.
+
+### Production release preparation
+
+- A separate EU D1 database `sonalit-mail-production` (ID `42cdfe9d-f596-42b0-b635-f156b18cf66d`) has been created and the metadata migration applied successfully.
+- It contains the Mail metadata schema only; the initial thread-state, internal-note, account-link and audit counts are zero. No staging data was copied.
+- `wrangler.production.jsonc` binds this database as `MAIL_DB`; the live production Worker remains on its original version and has not yet been attached to this database.
+- The live `mail.sonalit.com` custom domain, Access, production secret and 100% existing Worker traffic remain unchanged.
+- Production promotion is blocked pending resolution of the PR's merge state, completed Worker build/regression CI and current Vercel status gates. See `STAGING-STATUS.md` for exact observed results.
 
 ## 3. Capability target
 
