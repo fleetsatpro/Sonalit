@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 32
-- **Version ID:** `620ee31c-328d-47b0-80ad-bb67b78d1593`
-- **Deployment:** `db553d2a-9ecd-49b2-afa7-7c427b4cabf5`
+- **Active version:** 33
+- **Version ID:** `0ef28140-d887-4334-9169-f8522022d37c`
+- **Deployment:** `3550a755-b5cf-484d-bcb3-0d6b336f362d`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,7 +31,11 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 32 — active
+## Staging version 33 — active
+- Homepage redesign: mobile Gmail/Outlook-inspired inbox with a 60 px command bar, compact Operations/Support segmented switcher, compact inbox heading and All/Unread controls; the previous oversized stacked account and folder panels have been removed.
+- Mobile navigation: a hamburger opens the existing mailbox/folder rail as a slide-in drawer with a backdrop. The same account/folder controls remain available on desktop through the persistent Outlook-style left rail and horizontal folder strip.
+- Conversation list: dense flat rows with sender, timestamp, subject, preview, tags/attachment indicators and a persistent star control. Star toggles write through the existing authenticated `/api/thread-state` endpoint to per-user D1 state.
+- The new homepage preserves the near-black Obsidian palette, gold edge accents, mobile empty-reader visibility fix, dark email renderer and message-reader scroll reset.
 - Visual system deepened to **Obsidian Black**: near-black graphite replaces lighter slate/navy panels; steel-blue remains a low-luminance undertone, with gold confined to precise edges, focus and primary actions. Browser chrome theme colour is now `#04070c`.
 - HTML email frames now receive an enforced dark stylesheet for the document, CSS-class backgrounds, inline background styles, `bgcolor` attributes, tables and cells. Text uses high-contrast cool silver; links use gold. Images are not inverted and the existing iframe sandbox/CSP remain in place.
 - Conversation reader and message-scroll offsets are reset to the top whenever a thread is rendered/opened, preventing stale scroll position from clipping the first message.
@@ -56,13 +60,13 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 ## Validation boundary
 
 - Worker module and embedded application JavaScript syntax checks passed.
-- All 62 existing standalone Mail source contracts remain present.
-- Additional source checks passed for forced dark email backgrounds (including class, inline and bgcolor backgrounds), silver text contrast, gold links, preservation of images, dark iframe frame, reader scroll reset, black browser chrome and mobile empty-reader guard.
-- CSS brace-balance check passed for the final near-black theme.
-- Cloudflare accepted staging version 32; deployment readback confirms version `620ee31c-328d-47b0-80ad-bb67b78d1593` receives 100% staging traffic.
-- D1 `MAIL_DB` and existing `RESEND_API_KEY` secret binding were retained. Upload startup time was 4 ms.
+- All 62 pre-existing Mail source-contract tokens remain present; no duplicate HTML IDs were found.
+- Twelve homepage source checks passed for the mobile drawer, toggle/backdrop handlers, close-on-navigation behaviour, persistent row-star API, compact account selector, mobile folder-drawer treatment, dense conversation rows, desktop horizontal folder strip, Obsidian Black theme, dark email reader and mobile empty-reader guard.
+- Cloudflare accepted staging version 33; active deployment readback confirms version `0ef28140-d887-4334-9169-f8522022d37c` receives 100% staging traffic.
+- EU D1 `MAIL_DB` and existing `RESEND_API_KEY` secret binding were retained. Upload startup time was 4 ms.
+- GitHub Actions has not returned a completed CI run for the latest PR head. No full CI pass is claimed.
+- No authenticated Android/desktop browser visual test has been completed after version 33. Source-level checks are not a substitute for a device review.
 - Production Worker remains on version `8d6e3f99-9cf7-4b3d-93bf-78cbb6393593` with 100% production traffic; no production resources were changed.
-- GitHub Actions has not returned a completed CI run for this latest head. Authenticated Android/desktop visual QA has not yet been completed; no full CI or visual sign-off is claimed.
 
 ## Production isolation
 
