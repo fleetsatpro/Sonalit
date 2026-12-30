@@ -44,8 +44,8 @@ assert.ok(worker.includes('data-folder="pinned"') && app.includes('pinned:"Pinne
 assert.ok(app.includes('String(t.preview||t.snippet||t.latest_message_preview||"").trim()'), "thread previews must use message-derived text rather than fabricated filler");
 assert.ok(!app.includes("New message received") && !app.includes("Open conversation to read"), "thread rows must not pretend message content is available");
 assert.ok(worker.includes('id="collapse-nav"') && app.includes("function initNavCollapse()"), "desktop navigation must be collapsible");
-assert.ok(worker.includes(".folder-disclosure{border:1px solid #e3e3db"), "mobile folder picker must use the light Sonalit mail palette");
-assert.ok(worker.includes("--void:#f2f1eb") && worker.includes("#24372e") && worker.includes("#bd693c"), "Atelier workspace palette must be present");
+assert.ok(worker.includes('id="mobile-nav-toggle"') && worker.includes('id="mobile-nav-drawer"'), "mobile navigation must use the current drawer, not the retired folder disclosure");
+assert.ok(worker.includes("--void:#04070c!important;--black:#060b12!important") && worker.includes("--panel:#0b1420!important") && worker.includes("--steel:#8196ab!important"), "Obsidian Black palette must be present");
 
 
 
@@ -77,7 +77,7 @@ assert.ok(worker.includes('url.pathname === "/api/bulk-action"'), "bulk actions 
 assert.ok(worker.includes("threadIds.length > 20") && worker.includes("new Set(threadIds).size !== threadIds.length"), "bulk actions must bound and deduplicate the selection");
 assert.ok(worker.includes("Promise.allSettled") && worker.includes("successCount") && worker.includes("failed"), "bulk actions must return per-thread partial failure results");
 assert.ok(app.includes("function parseSearchQuery") && app.includes("function matchesSearch"), "advanced search must parse and apply structured Gmail-style operators");
-assert.ok(app.includes("from:") && app.includes("subject:") && app.includes("has:attachment") && app.includes("is:unread") && app.includes("after:"), "advanced search must expose sender, subject, attachment, read-state and date operators");
+assert.ok(worker.includes("from:name@") && app.includes('key==="from"||key==="to"||key==="subject"') && app.includes('key==="has"&&value.toLowerCase()==="attachment"') && app.includes('key==="is"&&value.toLowerCase()==="unread"') && app.includes('key==="after"||key==="before"'), "advanced search must expose sender, subject, attachment, read-state and date operators");
 assert.ok(app.includes("function runBulkAction") && app.includes('api("/bulk-action"'), "bulk selection controls must call the Worker action API");
 assert.ok(app.includes("preserveSelection:true") && app.includes("Failed conversations remain selected"), "failed bulk actions must remain selected for retry");
 assert.ok(worker.includes('id="bulk-toolbar"') && worker.includes('id="select-visible"') && worker.includes("data-bulk-action"), "bulk toolbar must be present in the accessible page template");
@@ -109,12 +109,12 @@ assert.ok(worker.includes(".reader-tools .reader-more-trigger{width:38px;min-wid
 assert.ok(worker.includes(".reply-collapsed{width:100%;min-height:52px") && worker.includes(".message-scroll{flex:1 1 auto;min-height:0;overflow:auto"), "message canvas must own the scrolling space while reply dock remains compact");
 assert.ok(worker.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader must remain hidden until an actual conversation is opened");
 
-assert.ok(html.includes('<meta name="theme-color" content="#0a111b"><meta name="color-scheme" content="dark">'), "Sonalit Mail must advertise dark browser chrome and dark color scheme");
-assert.ok(html.includes("--void:#080d14") && html.includes("--panel:#142131") && html.includes("--steel:#8197ad"), "Obsidian Steel midnight-blue palette must be present");
-assert.ok(html.includes("rgba(242,218,158,.72)") && html.includes("#e1c47f"), "polished gold edge highlights must be present");
-assert.ok(html.includes("background:linear-gradient(145deg,#19293a 0%,#142335 58%,#101e2e 100%)"), "message surfaces must use dark metallic blue cards");
-assert.ok(html.includes("linear-gradient(135deg,#f2e3b6 0%,#cfb176 45%,#a78754 100%)"), "primary send action must use the polished gold finish");
-assert.ok(html.includes(".modal{border:1px solid #596f84!important") && html.includes("background:#0d1927!important;color:#e4edf5!important"), "dialogs and input fields must follow the dark palette");
+assert.ok(html.includes('<meta name="theme-color" content="#04070c"><meta name="color-scheme" content="dark">'), "Sonalit Mail must advertise near-black browser chrome and dark color scheme");
+assert.ok(html.includes("--void:#04070c!important;--black:#060b12!important") && html.includes("--panel:#0b1420!important") && html.includes("--steel:#8196ab!important"), "Obsidian Black midnight-blue palette must be present");
+assert.ok(html.includes("rgba(227,199,140,.38)") && html.includes("#d8b873"), "polished gold edge highlights must be present");
+assert.ok(html.includes("background:linear-gradient(145deg,#0d1825,#080f18)!important;border-color:#2e4358!important"), "message surfaces must use near-black metallic blue cards");
+assert.ok(html.includes("linear-gradient(135deg,#f1e1b2,#c5a66f 52%,#96784f)"), "primary send action must use the polished gold finish");
+assert.ok(html.includes(".modal,.labels-modal,.command-modal{background:linear-gradient(145deg,#0d1927,#060c14)!important;border-color:#3d536a!important"), "dialogs and input fields must follow the Obsidian Black palette");
 assert.ok(html.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader visibility guard must remain intact after theme changes");
 assert.ok(app.includes("background:#070b12!important;background-color:#070b12!important"), "HTML email body must default to true-black");
 assert.ok(app.includes('body [style*="background" i],body [bgcolor],body table,body td,body th{background:#101b29!important'), "inline white backgrounds and table cells must be forced dark");
@@ -126,7 +126,7 @@ assert.ok(worker.includes(":root{color-scheme:dark!important;--void:#04070c!impo
 assert.ok(worker.includes('id="mobile-nav-toggle"') && worker.includes('id="nav-backdrop"') && worker.includes('id="mobile-nav-drawer"'), "mobile mailbox navigation must have a toggle, backdrop and drawer");
 assert.ok(app.includes('const mobileNavToggle=$("mobile-nav-toggle"),navBackdrop=$("nav-backdrop"),mailLayout=$("layout")') && app.includes('mobileNavToggle.addEventListener("click"') && app.includes('navBackdrop.addEventListener("click",closeMobileNav)'), "mobile mailbox drawer must open and close through real handlers");
 assert.ok(app.includes('document.querySelectorAll(".nav-rail [data-mailbox],.nav-rail [data-folder],.nav-rail #manage-labels")'), "choosing a mailbox, folder or label manager must dismiss the mobile drawer");
-assert.ok(app.includes('class="thread-star" data-thread-star=') && app.includes('aria-pressed="'+String(!!mailState.starred)+'"'), "conversation list must render a real per-thread star control with state");
+assert.ok(app.includes('class="thread-star" data-thread-star="') && app.includes("mailState.starred?\'Remove star\':\'Add star\'") && app.includes("aria-pressed="), "conversation list must render a real per-thread star control with state");
 assert.ok(app.includes('list.querySelectorAll("[data-thread-star]")') && app.includes('api("/thread-state",{method:"POST",body:JSON.stringify({inbox:state.inbox,threadId:thread.id,starred:next})})'), "conversation-list star must persist through the existing D1-backed thread-state endpoint");
 assert.ok(worker.includes(".mailbox-selector{display:grid!important;grid-template-columns:1fr 1fr") && worker.includes(".folder-strip{display:none!important}"), "mobile inbox must use a compact account switcher and move folders into the navigation drawer");
 assert.ok(worker.includes(".thread-row{position:relative;display:grid;grid-template-columns:25px minmax(0,1fr) 28px") && worker.includes(".thread-preview{display:block;overflow:hidden;color:#8599ad"), "mobile conversation list must use dense Gmail-style rows with sender, subject and preview");
