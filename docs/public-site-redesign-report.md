@@ -1,137 +1,152 @@
-# Sonalit public-site redesign — implementation and QA handover
+# Sonalit public-site redesign report
 
-## Scope and safety boundary
+Date: 30 December 2026. Branch: `feat/public-site-product-led-20261223`, on top of `main` at `b6459a0`.
+Not merged. Not released to sonalit.com.
 
-This implementation changes the public Sonalit marketing experience and its public-page metadata. It does not change application APIs, database schemas, customer records, tenant boundaries, device integrations, production configuration or deployment settings.
+## 1. What was wrong with the live site
 
-The established \`/login\` route and authentication logic remain in place. The login page retains its own co-located stylesheet. Its password-visibility control received a narrowly scoped target-size improvement; its authentication behavior was not changed.
+- Headlines described an idea, not the product ("Movement, made intelligible.").
+- No picture of the product anywhere. Heroes and cards used orbit graphics, gradient panels and footage.
+- About 4,100 words across eight pages at phone width, in small, faint text with numbered labels.
+- Large empty cards on phones.
+- Home on a phone: Lighthouse performance 70, largest paint 4.6 s. Container page accessibility 95.
+- Enquiries used an address on a different domain from the website.
+- The sign-in page showed certifications, uptime and a "live" feed with no supporting evidence in the repository.
 
-No production promotion was performed. All changes remain on \`feat/public-site-brand-redesign-20261222\`.
+## 2. Design decisions
 
-## Baseline findings
+- Show the product: real screens captured from the app with invented demonstration data.
+- White and light grey pages, navy header and footer, one amber action colour, one typeface (Archivo).
+- Lines and space instead of boxed cards. No decorative graphics, eyebrow labels or scroll animation.
+- One primary action per page ("Discuss your operation"); sign-in is secondary.
+- Public pages are static HTML with no app JavaScript, stylesheet bundle or service worker.
 
-- The previous homepage led with abstract language and repeated architecture concepts before identifying the four customer-facing products.
-- The seven operating planes, eight application surfaces and 8D model lacked a clear relationship in the public narrative.
-- Several pages reused archival or unrelated imagery instead of showing authentic Sonalit product interfaces.
-- Repeated product-discovery sections and lengthy copy obscured the customer journeys.
-- The convoy content used “CFO” without spelling out Convoy Field Officer.
-- The homepage contained the joined phrase “deliveredand”.
-- No approved, authentic product screenshot set was found for the public marketing experience.
+## 3. Information architecture
 
-## Design and content implementation
+- Header: Fleet, Convoys, Containers, Security, Technology, About, then "Access platform" and "Contact us".
+- The Platform and Company dropdowns are gone. Every page is one click away.
+- Each product page runs: what it is, the screen, what it does, the workflow, how it connects, contact.
+- Contact separates operations enquiries from product support.
 
-- Repositioned the homepage around the plain-language proposition: “One operational picture. Complete control.”
-- Established four primary customer-facing product domains: Fleet Management, Convoy Management, Container Delivery System and Security Operations.
-- Rewrote all four product pages around real operational workflows and records.
-- Rewrote About and Contact, preserving the distinct operations and product-support email addresses.
-- Added a substantive Technology page for the platform/product/shared-capability/application-surface hierarchy, the 8D model and information certainty states.
-- Kept Observed, Modelled, Inferred and Predicted separate; predictions and analytical interpretations are not represented as observations.
-- Replaced the legacy satellite hero treatment with a restrained, explicitly illustrative product-domain diagram. It is not labelled as live telemetry or a real dashboard.
-- Rebuilt navigation and footer with separate Contact and Access Platform actions.
-- Implemented a warm-neutral/graphite visual system with restrained orange, clearer typography and responsive layouts.
-- Added explicit reduced-motion handling, visible keyboard focus and a skip link.
-- Improved the desktop hero heading measure after browser inspection found an inherited narrow width constraint.
-- Corrected the Technology diagram’s contrast and increased the login password visibility button target to 32×32px in the latest source commit.
+## 4. Messaging
 
-## Performance engineering
+- Headlines now say what the visitor gets, for example "Plan each convoy and follow every truck."
+- Terms are spelled out: Container Delivery System, Convoy Field Officer, Dead Man's Switch.
+- Words at phone width: 4,123 before, 2,187 after (47% fewer). Home: 520 before, 402 after.
 
-- Removed the obsolete, globally loaded legacy marketing and V6 stylesheets from the public app entrypoint.
-- Kept the redesigned marketing stylesheet statically linked for prerendered public HTML.
-- Split the original dashboard, theme, intelligence and SJM styles into \`styles/application.css\`, loaded before React mounts on non-marketing routes. This keeps those application styles off public marketing visits while preserving the original stylesheet order for operational routes.
-- Kept the existing application fonts and public typography dependencies explicit.
-- The new application stylesheet path was verified on the ready Vercel preview: \`/login\` loaded \`application-*.css\` and its own \`Login-*.css\`.
+## 5. Components
 
-## Public routes and functionality
+- New: `components/marketing/ProductShot.tsx`, `shots.ts`; `styles/site/{base,chrome,pages}.css`; `public/site.js`.
+- Rewritten: `SiteHeader`, `SiteFooter`, `MarketingLayout`, `PublicPageParts`, `BrandMark`, `nav.ts`,
+  the eight `pages/public/*` pages and the sign-in `Theater`.
 
-Original public routes preserved:
-- \`/\`
-- \`/fleet-management\`
-- \`/convoy-management\`
-- \`/container-delivery\`
-- \`/security-operations\`
-- \`/about\`
-- \`/contact\`
-- \`/login\`
+## 6. Files changed
 
-New route:
-- \`/technology\`
+`git diff --stat b6459a0` lists every file. Removed: `marketing-redesign.css` and `marketing-inner-pages.css`;
+their rules only applied to the old public pages. Also changed: `scripts/prerender.tsx`, `vite.config.ts`,
+`vercel.json` (a `/technology` rewrite, a cache header for `/site/`, a narrower `media-src`), `index.html`,
+`app-shell.html`.
 
-The Technology route is registered in the router, SEO page registry, static prerender map, sitemap generation and crawl allow-list.
+Separate commits, each removable on its own:
 
-Contact destinations remain:
-- Operations enquiries: \`ops@sonalit.io\`
-- Product support: \`support@sonalit.com\`
-- Existing-customer access: \`/login\`
+1. Website redesign.
+2. `Convoys.tsx`: every table row sat one column right of its header. Fixed.
+3. Sign-in page: unverified claims and the simulated feed removed. Form and auth logic untouched.
 
-No enquiry form was fabricated without a verified submission backend.
+## 7. Routes
 
-## Product truth register
+`/`, `/fleet-management`, `/convoy-management`, `/container-delivery`, `/security-operations`,
+`/technology`, `/about`, `/contact` are prerendered. `/login` and app routes keep their addresses.
 
-See [public-site-claim-register.md](public-site-claim-register.md).
+## 8. Functionality preserved
 
-Repository components, API routes and migrations establish implementation evidence, not live production availability. Code-backed features remain “Existing but requires confirmation” unless an operational owner confirms production enablement, tenant eligibility and dependencies. XD/8D is described cautiously as a limited/experimental architectural capability. No customers, testimonials, deployment statistics, certifications or security guarantees were invented.
+Authentication, permissions, tenant separation, APIs, database and device integrations were not edited.
+No backend file changed. No contact form was added, so nothing new collects or stores visitor data.
 
-## Build and deployment verification
+## 9. Features verified
 
-Latest source revision at the time of this handover:
-- Branch: \`feat/public-site-brand-redesign-20261222\`
-- Latest code commit: \`f9340c2d6dd057ddc9b4b6269c2f052603044a7c\`
-- Main comparison before this report update: 10 commits ahead, 0 behind; 25 changed files.
-- Cloudflare Pages integration: successful branch deployment/build check for the latest code commit.
-- Vercel public-site preview: the preceding code commit \`58fdf8767c432ce9a2478bd46bbbaf1081cd14fc\` reached READY and was used for the browser QA below. The Vercel preview for \`f9340c2\` was still queued behind the companion \`sonalit-api-recovery\` build at the time of the final check.
-- The successful Vercel build for \`58fdf87\` completed TypeScript, Vite, PWA precache verification (392 entries) and prerendering of eight public URLs.
-- The latest \`f9340c2\` Cloudflare build check completed successfully. The Cloudflare Pages host returned an empty 404 when tested from the browser sandbox, so visual/browser QA was performed on the accessible Vercel preview rather than claiming Cloudflare-host visual verification.
-- Vercel preview feedback check reported zero unresolved feedback.
-- Supabase preview was skipped because the branch was not associated with a Supabase preview database.
+Verified in source code only. See `public-site-claim-register.md` for each claim and its evidence.
 
-## Browser QA results
+## 10. Unverified claims
 
-A custom Playwright run against the ready Vercel preview for commit \`58fdf87\` covered eight public routes at eight widths: 360, 390, 430, 768, 1024, 1280, 1440 and 1920 pixels.
+Every product claim still needs the owner to confirm it is live in production. Seven sign-in claims
+were removed as unsupported (listed in the register).
 
-Results: 64/64 route-and-viewport combinations returned HTTP 200 with the expected H1; no horizontal overflow; no empty or \`href="#" \` links. The 390px mobile menu opened and exposed eight links while Access Platform remained visible.
+## 11. Build status
 
-The Contact page exposed the two original mailto destinations and the login route. \`/login\` returned HTTP 200, rendered the existing Sonalit login interface, and loaded its own login stylesheet plus the application stylesheet split. No credentials were submitted and no authenticated session was created.
+- Website build (`pnpm --filter '@sonalit/web...' build`): passes.
+- Web type check: passes.
+- Whole-monorepo `pnpm build`: fails in `services/ai-copilot-svc` with type errors. That service is
+  identical on `main`.
+- ESLint: public-site files are clean. App files keep earlier errors; none were added.
 
-These were browser-level preview checks. The repository's committed Playwright spec files were added/updated, but the repository's full Playwright test suite, lint suite and six formal design-review cycles were not run as CI jobs.
+## 12 and 13. Tests
 
-## Accessibility validation
+- Web unit tests: 541 of 541 pass.
+- Browser tests (marketing, sign-in, accessibility, convoy; desktop and Pixel 5 emulation): 48 of 48 pass.
+- 64 page views (8 pages at 360, 390, 430, 768, 1024, 1280, 1440 and 1920 px): no overflow, console errors,
+  failed requests, bad links or broken images.
+- Phone screenshots render uncut at 360, 390, 430 and 700 px.
+- Skip link, tab order, focus rings, back and forward, and the phone menu (including Escape) work.
+- Not run: the other browser specs, service integration tests, a real sign-in, a screen reader,
+  Safari or physical phones.
 
-Lighthouse Accessibility scored 100/100 on the ready preview (both desktop and mobile runs).
+## 14. Lighthouse
 
-An axe-core scan on that preview found:
-1. One contrast issue on \`.architecture-users > span\` in the Technology architecture diagram.
-2. One target-size issue on the existing login password-visibility icon button.
+Lab runs with Lighthouse 12.1.0 on local production builds, not field data.
 
-Both source-level corrections are in latest commit \`f9340c2\`: the Technology label uses a darker colour (calculated contrast 6.06:1 against the panel), and the login icon button has a 32×32px target while retaining its existing toggle behavior. A fresh browser/axe rerun against the \`f9340c2\` Vercel preview remains outstanding because that deployment was still queued. Do not treat the two fixes as browser-verified until that rerun completes.
+| Page | Before: perf / a11y / LCP | After: perf / a11y / best practices / SEO / LCP |
+|---|---|---|
+| Home, phone (median of 4 runs) | 70 / 100 / 4.6 s | 99 / 100 / 100 / 100 / 2.0 s |
+| Home, desktop | 98 / 100 / 0.8 s | 100 / 100 / 100 / 100 / 0.5 s |
+| Container, phone | 69 / 95 / 4.8 s | 99 / 100 / 100 / 100 / 2.0 s |
+| Container, desktop | 98 / 95 / 1.0 s | 100 / 100 / 100 / 100 / 0.5 s |
+| Other six pages | not recorded | performance 99 or 100, the rest 100; LCP 2.0 s or less |
 
-## Lighthouse measurements
+Layout shift was 0 on every run. Interaction delay (INP) needs real visitors and was not measured.
 
-Lighthouse measurements below were collected on the ready Vercel preview for commit \`58fdf87\`, before the final colour/target-size-only corrections in \`f9340c2\`. The preview is protected by Vercel and adds a \`noindex\` response directive and injected feedback/SSO requests, so SEO and some Best Practices findings are not production measurements.
+## 15. Outstanding issues
 
-| Category | Mobile | Desktop |
-|---|---:|---:|
-| Performance | 88 | 98 |
-| Accessibility | 100 | 100 |
-| Best Practices | 92 | 92 |
-| SEO | 69 | 69 |
+| Issue | Where |
+|---|---|
+| New GPS Live: the alerts panel covers the map-action controls; on phones "Visible area" is cut off (seen with demonstration data) | `pages/GPS.tsx` |
+| Unknown addresses show a bare "Not Found" | router |
+| Sign-in page still uses a decorative globe and a shield icon instead of the Sonalit mark | `features/auth/login/` |
+| Hard-coded "Guardian App Uptime 100%" | `public/convoy.html` |
+| Old unrouted sign-in file still says 99.99% | `pages/Login.legacy.tsx` |
+| No privacy policy or terms page | public site |
+| Map screenshots use a simplified base map, so they look sparse | `public/site/` |
 
-Key lab metrics:
-- Mobile: FCP 1.4s, LCP 1.4s, Speed Index 2.1s, TBT 480ms, CLS 0.
-- Desktop: FCP 0.4s, LCP 1.1s, Speed Index 0.7s, TBT 20ms, CLS 0.002.
+Findings that should not be public were given to the owner directly.
 
-The mobile Performance score is below the requested 90+ target. The desktop score exceeds it. Remaining Lighthouse opportunities on the preview included unused JavaScript (about 380KiB estimated), unused CSS (about 34–35KiB estimated after splitting), and the oversized source icon being rendered at 32px. The preview SEO score is depressed by Vercel's noindex header; production SEO must be measured on the publicly indexable host. Best Practices findings included preview-injected CSP/console requests and missing source maps.
+## 16. Decisions for the company
 
-## Outstanding issues and company decisions
+1. Send a test email to `ops@sonalit.com` and confirm it reaches a person.
+2. Confirm the registered claims are live for customers.
+3. If any removed sign-in claim is true, supply the evidence.
+4. Supply the legal company name, location, phone number and a privacy policy.
+5. Review the preview deployment, then merge and release.
 
-1. Supply approved, sanitized screenshots from a real Sonalit environment. The current homepage diagram is explicitly illustrative.
-2. Confirm current production activation and operational limitations for each capability in the claim register.
-3. Re-run axe and the browser route/login checks against the latest \`f9340c2\` Vercel deployment once that deployment becomes READY.
-4. Re-run Lighthouse on the publicly indexable production host after separately authorized deployment; do not use protected-preview SEO scores as production SEO.
-5. Continue mobile performance work to reach 90+; current measured mobile score is 88, despite strong desktop performance.
-6. Investigate the dependency audit warning surfaced during the Guardian Convoy build step: 6 findings (5 high, 1 critical). This was not changed as part of the marketing redesign to avoid unscoped dependency upgrades.
-7. Refresh the Browserslist/caniuse-lite dataset in a separate dependency-maintenance change; the build reported it was 7 months old.
-8. Authenticated customer workflows and real production login sessions were not exercised; no credentials were used.
+## 17. Screenshots
 
-## Production and merge status
+Sent with this report: a before-and-after home page, one sheet of all pages on a phone, one on desktop,
+and an archive of all 64 views plus the open phone menu. Site images are in `apps/web/public/site/`.
 
-No PR was opened, no merge occurred, and no production deployment was initiated. \`main\` remains untouched. The feature branch and preview deployments are for review only.
+## Scorecard
+
+My own assessment, not an independent review or user test.
+
+| Area | Target | Score | Why it is below target |
+|---|---|---|---|
+| Product clarity | 10 | 9 | Not yet tested with first-time visitors |
+| Visual identity | 9 | 8 | Clean and consistent, but restrained and close to common software sites |
+| Professionalism | 9 | 9 | |
+| Navigation | 9 | 9 | |
+| Product demonstration | 9 | 8 | Demonstration data, sparse maps, small text in wide screens |
+| Content quality | 9 | 9 | |
+| Mobile usability | 9 | 9 | |
+| Trust | 9 | 7 | No company details, privacy policy or customer evidence |
+| Accessibility | 9 | 9 | |
+| Performance | 9 | 9 | |
+| Consistency | 9 | 9 | |
+| Brand coherence | 9 | 8 | Sign-in page and app still look different from the site |

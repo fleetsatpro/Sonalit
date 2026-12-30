@@ -1,40 +1,65 @@
 # Sonalit public-site claim register
 
-Review basis: repository source on \`main\` at \`5b6208046e34c1c4960c57c7bdf414242f5fbe4f\`, plus the public pages available at \`https://www.sonalit.com/\` on 22 December 2026.
+Review date: 30 December 2026. Basis: repository source at `b6459a0` (`main`) plus the public-site branch
+`feat/public-site-product-led-20261223`.
 
 ## Verification standard
 
-A source component, route or API handler is evidence that a capability has implementation code. It is not by itself proof that the capability is enabled, connected to production data, operational for every tenant or currently available to every customer.
+A page, route or worker in the repository shows that a capability has been built. It does not show that the
+capability is enabled, connected to production data or available to every customer. No production session,
+customer account or device fleet was available for this review, so nothing is marked **Verified active**.
+Code-backed claims are **Existing but requires confirmation** until the product owner confirms them.
 
-No production session, tenant account, device fleet or live data source was available during this repository review. For that reason, code-backed capabilities below are classified as **Existing but requires confirmation**, not **Verified active**. Public copy describes the implemented workflow conservatively and avoids promising current service state.
+## Claims on the public pages
 
-## Capability register
+Status key: **Confirm** = Existing but requires confirmation. **Limited** = Experimental or limited.
 
-| Domain | Implementation evidence located | Status | Public wording constraint |
-|---|---|---|---|
-| Fleet position and journey review | \`apps/web/src/pages/GPS.tsx\`, \`Fleet.tsx\`, \`DriveReplay.tsx\`; authenticated vehicle routes in \`backend/src/routes/vehicles.js\` | Existing but requires confirmation | Say “available GPS position updates” and “journey history”; do not imply all assets are currently online or continuously reporting. |
-| Vehicle, driver and device records | \`Fleet.tsx\`, \`Drivers.tsx\`, \`Devices.tsx\`; authenticated \`/vehicles\` routes | Existing but requires confirmation | Describe records and assignment workflows; do not claim data completeness. |
-| Shifts, maintenance, fuel and claims | \`Shifts.tsx\`, \`Maintenance.tsx\`, \`Fuel.tsx\`, \`Claims.tsx\` | Existing but requires confirmation | Describe the corresponding workspace workflows; no savings or performance outcomes. |
-| Convoy route and corridor review | `Convoys.tsx`, `CfoConvoyForm.tsx`, `Corridor.tsx`; `backend/src/routes/corridors.js`, `backend/src/utils/geofenceEngine.js` | Existing but requires confirmation | Describe route/corridor planning, time-aware deviation review, waypoints and field evidence. Risk-ranked alternatives remain qualified by availability; deviation is not proof of a security incident. |
-| Convoy Field Officer workflows | \`CfoConvoyForm.tsx\`, \`FieldOfficers.tsx\`, mobile field workflows | Existing but requires confirmation | Spell out “Convoy Field Officer”; avoid unexplained “CFO”. |
-| Container bookings and trip lifecycle | \`apps/web/src/pages/cds/CDSBookings.tsx\`, \`CDSDashboard.tsx\`, \`CDSContainerRegister.tsx\`; CDS backend and migrations | Existing but requires confirmation | Describe records and workflow states; do not claim a trip is moving unless sourced status supports it. |
-| Yard and port operations | \`apps/web/src/pages/field/YardApp.tsx\`, \`PortApp.tsx\`, \`DeparturesApp.tsx\` | Existing but requires confirmation | Describe field applications and recorded actions; do not claim all ports or terminals are integrated. |
-| Electronic locks and custody events | \`CDSContainerRegister.tsx\`, CDS lock controls and \`backend/migrations/20260805_073_cds_schema.sql\` | Existing but requires confirmation | Describe recorded clamp, unclamp and reported tamper events. Do not promise tamper-proof or tamper-evident security guarantees. |
-| Proof of Delivery | CDS trip and POD workflows in \`apps/web/src/pages/cds/\` and \`apps/web/src/pages/portal/\` | Existing but requires confirmation | Say records can include information captured by the workflow; do not guarantee every delivery contains every evidence type. |
-| Alerts, incidents and response | \`Alerts.tsx\`, \`Incident.tsx\`, \`PanicCenter.tsx\`, \`SignalHealth.tsx\`, \`Guardian.tsx\` | Existing but requires confirmation | Keep alert, interpreted risk and confirmed incident as separate states. |
-| Guardian field safety and signal integrity | `Guardian.tsx`, Guardian Android Dead Man’s Switch manager/heartbeat workflows, `backend/src/routes/guardian.js`, `SignalHealth.tsx` | Existing but requires confirmation | Describe panic escalation, missed-check-in signals and communications-blackout/GPS-freeze analysis with care. A missed check-in, stale position or signal anomaly is not proof of hostile activity; confirm live enablement and tenant access before making availability claims. |
-| XD Live Surveillance / 8D model | \`docs/xd-live-surveillance-8d.md\`, \`apps/web/src/components/geofences/CorridorGlobe.tsx\`, \`xdSurveillanceAgents.ts\` | Experimental or limited | Describe the model and its distinctions. Do not promise universal availability, model-provider uptime or predictive accuracy. |
-| Intelligence Centre and analytical context | Intelligence Centre, optical reconnaissance, risk-intelligence and publication code | Existing but requires confirmation | External context and inference must be identified as such; do not present them as Sonalit telemetry. |
-| Eight role-specific application surfaces | Control Room, Fleet, Convoy, CDS, Yard/Port, Guardian, Intelligence Centre and Cargo Portal code surfaces | Existing but requires confirmation | These are application surfaces, not eight separate principal products. Availability depends on environment and permissions. |
+| Claim (approved wording) | Page | Evidence | Status | Restriction |
+|---|---|---|---|---|
+| Command Centre shows vehicles reporting, active convoys, open incidents and open alerts | Home | `apps/web/src/pages/CommandCentre.tsx` | Confirm | Screenshot uses invented data |
+| Live map of vehicles and field devices; filter by moving, idle, stopped, SOS or offline | Home, Fleet | `pages/GPS.tsx`, `features/live-fleet/` | Confirm | Do not imply every asset reports continuously |
+| Register with registration, type, region, driver, last report; insurance and inspection expiry; export | Home, Fleet | `pages/Fleet.tsx`, `backend/src/routes/vehicles.js` | Confirm | Do not claim the data is complete |
+| Status: active, idle, in maintenance or offline | Fleet | `pages/Fleet.tsx` | Confirm | |
+| Trip replay | Home, Fleet | `pages/DriveReplay.tsx` | Confirm | Only as far as positions were recorded |
+| Leaving a geofence, staying too long, drifting off a route, speeding | Fleet, Security | `backend/src/utils/geofenceEngine.js`, `backend/src/services/geofence/` | Confirm | An alert is not proof of an incident |
+| Maintenance schedules, fuel entries with anomaly checks, claims, driver shifts | Home, Fleet | `pages/Maintenance.tsx`, `Fuel.tsx`, `Claims.tsx`, `Shifts.tsx` | Confirm | No savings or performance outcomes |
+| Convoy origin, destination, waypoints, client, priority and schedule | Home, Convoy | `pages/Convoys.tsx`, `CfoConvoyForm.tsx`, `backend/src/routes/convoys.js` | Confirm | |
+| Each truck shown as live, delayed, off route or stale | Home, Convoy | `pages/Convoys.tsx` | Confirm | |
+| Convoy Field Officers record start and end photos, checkpoints and cargo-seal photos | Home, Convoy | `apps/guardian-convoy/src/` | Confirm | Spell out "Convoy Field Officer" |
+| Daily convoy PDF reports with photos; full archive report on completion | Convoy | `backend/src/workers/convoyReportWorker.js`, `utils/convoyPdfGenerator.js` | Confirm | |
+| Bookings, port clearance, trips, electronic-lock catalogue, container and partner registers | Home, Container | `pages/cds/`, `backend/src/routes/cds.js` | Confirm | Do not claim integration with any port or lock maker |
+| Delivery timed when the lock is removed at port | Container | `backend/src/routes/cds.js` | Confirm | This is not a signed proof of delivery |
+| Yard and port apps queue updates when offline | Home, Container | `pages/field/`, `lib/offline/` | Confirm | |
+| Custody entries are chained; a check flags later changes | Home, Container, Technology | `backend/src/routes/cds.js` | Confirm | Container Delivery System only. Never say "tamper-proof" |
+| Register of delivery orders, bills of lading and customs declarations | Container | `backend/src/routes/cds.js` | Confirm | |
+| Panic button and Dead Man's Switch on Guardian Android devices | Home, Security | `apps/guardian-android/`, `backend/src/routes/guardian.js` | Confirm | Guardian Android devices only |
+| Incidents are opened by a person; severity, status, assignment and notes are kept | Security, Technology | `pages/Incident.tsx`, `backend/src/routes/incidents.js` | Confirm | |
+| Dispatch a response crew from the Command Centre | Home, Security | `components/dashboard/ResponseCrewPanel.tsx` | Confirm | No response-time or coverage promise |
+| A silent device is shown separately from frozen GPS | Home, Security | `pages/SignalHealth.tsx` | Confirm | Neither proves interference |
+| Guardian device timeline: panic alerts, captures, voice messages and movement | Security | `pages/Replay.tsx` | Confirm | |
+| Positions labelled live, delayed, stale or modelled | Technology | `features/live-fleet/components/` | Confirm | |
+| Eight dimensions in XD Live Surveillance | Technology | `docs/xd-live-surveillance-8d.md`, `components/geofences/CorridorGlobe.tsx` | Limited | Do not promise availability or predictive accuracy |
+| Access set by role; organisations' records kept separate | Home, About, Technology | auth middleware, `backend/migrations/20260521_001_enable_rls.sql` | Confirm | Not a certification claim |
+| Cargo-owner portal with shipments, documents and proof of delivery | Home, About | `pages/portal/` | Confirm | Make no claim about the integrity of portal records |
 
-## Not established by this audit
+## Removed from the sign-in page: not found
 
-No repository evidence was used to publish customer names, customer logos, testimonials, deployments, certifications, awards, uptime commitments, verified service levels, operational statistics or measured performance claims. These remain **Not found / not approved for public use** until the company supplies authoritative evidence.
+These statements have no supporting evidence in this repository, so they were removed. Restore one only
+with written evidence.
 
-## Data interpretation policy
+| Removed claim | Status |
+|---|---|
+| "SOC 2" | Not found |
+| "AES-256" | Not found |
+| "99.99% uptime" | Not found |
+| "40+ countries" and "six continents" | Not found |
+| "12M+ events chain-verified" | Not found |
+| RFC 3161 timestamping | Not found |
+| "Live fleet feed" (simulated rows) | Not found |
 
-The 8D design documentation says raw evidence remains authoritative, deterministic geospatial reconciliation takes precedence over AI interpretation, and forecast data must never be rendered as observed fact. It also says AI-generated interpretation is advisory and consequential actions require explicit human approval. These principles are reflected in the Technology page.
+## Deliberately not claimed
 
-## Required owner confirmation
-
-Before any capability is described as unconditionally available, the product owner should confirm the current production state, tenant eligibility, external dependencies, required configuration and any operational limitations. The public website must then be reviewed against that confirmation.
+- A link between a convoy and a container (none was found in the code).
+- A captured signature as proof of delivery in the Container Delivery System.
+- Route-risk ranking, automatically opened incidents, or "tamper-proof" records.
+- Customers, testimonials, certifications, awards, uptime, response times or any operating statistic.
