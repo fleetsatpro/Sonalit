@@ -9,7 +9,7 @@
 - **URL:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
 - **Active version:** 33 (`0ef28140-d887-4334-9169-f8522022d37c`)
-- **Deployment:** `3550a755-b5cf-484d-bcb3-0d6b336f362d)
+- **Deployment:** `3550a755-b5cf-484d-bcb3-0d6b336f362d`
 - **Traffic:** 100% staging
 - **Bindings:** EU staging D1 `MAIL_DB` (`05172e54-5493-4405-a79b-948bf447856b`) and existing `RESEND_API_KEY` secret.
 - Cloudflare Access remains enabled for the staging hostname.
