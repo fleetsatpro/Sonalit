@@ -16,7 +16,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      package_name: ${{ steps.apkmeta.outputs.package_name }}
+      version_code: ${{ steps.apkmeta.outputs.version_code }}
+      version_name: ${{ steps.apkmeta.outputs.version_name }}
+      min_sdk: ${{ steps.apkmeta.outputs.min_sdk }}
+      sha256: ${{ steps.apkmeta.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -205,19 +211,37 @@ jobs:
           SHA256=$(sha256sum "$APK_DIR/sonalit-mail.apk" | cut -d ' ' -f 1)
           test "$PACKAGE_NAME" = "io.sonalit.mail"
           test -n "$VERSION_CODE" && test -n "$VERSION_NAME" && test -n "$MIN_SDK"
-          printf 'package_name=%s\\nversion_code=%s\\nversion_name=%s\\nmin_sdk=%s\\nsha256=%s\\n' "$PACKAGE_NAME" "$VERSION_CODE" "$VERSION_NAME" "$MIN_SDK" "$SHA256" >> "$GITHUB_OUTPUT"
+          {
+            printf '%s\n' "package_name=$PACKAGE_NAME"
+            printf '%s\n' "version_code=$VERSION_CODE"
+            printf '%s\n' "version_name=$VERSION_NAME"
+            printf '%s\n' "min_sdk=$MIN_SDK"
+            printf '%s\n' "sha256=$SHA256"
+          } >> "$GITHUB_OUTPUT"
         id: apkmeta
 
-      - name: Upload pull request build artifact
-        if: github.event_name == 'pull_request'
+      - name: Upload validated APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Sonalit-Mail-APK-PR-${{ github.event.pull_request.number }}
+          name: Sonalit-Mail-APK-${{ github.run_number }}
           path: apps/sonalit-mail-app/android/app/build/outputs/apk/sonalit-mail.apk
           retention-days: 7
 
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download validated signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Sonalit-Mail-APK-${{ github.run_number }}
+          path: release
+
       - name: Publish official GitHub release
-        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: sonalit-mail-v${{ github.run_number }}
@@ -228,13 +252,13 @@ jobs:
             Install on Android 7.0+ (enable installation from this source when prompted).
             The app opens the Cloudflare Access-protected Sonalit Mail service; sign in with an authorised identity.
 
-            **Android app version:** ${{ steps.apkmeta.outputs.version_name }} (code ${{ steps.apkmeta.outputs.version_code }}).
-            **Package ID:** ${{ steps.apkmeta.outputs.package_name }}.
-            **Minimum Android API:** ${{ steps.apkmeta.outputs.min_sdk }}+.
-            **SHA-256:** ${{ steps.apkmeta.outputs.sha256 }}.
+            **Android app version:** ${{ needs.build.outputs.version_name }} (code ${{ needs.build.outputs.version_code }}).
+            **Package ID:** ${{ needs.build.outputs.package_name }}.
+            **Minimum Android API:** ${{ needs.build.outputs.min_sdk }}+.
+            **SHA-256:** ${{ needs.build.outputs.sha256 }}.
 
-            <!-- SONALIT_APK_METADATA {"version_name":"${{ steps.apkmeta.outputs.version_name }}","version_code":${{ steps.apkmeta.outputs.version_code }},"package_name":"${{ steps.apkmeta.outputs.package_name }}","min_sdk":${{ steps.apkmeta.outputs.min_sdk }},"sha256":"${{ steps.apkmeta.outputs.sha256 }}"} -->
-          files: apps/sonalit-mail-app/android/app/build/outputs/apk/sonalit-mail.apk
+            <!-- SONALIT_APK_METADATA {"version_name":"${{ needs.build.outputs.version_name }}","version_code":${{ needs.build.outputs.version_code }},"package_name":"${{ needs.build.outputs.package_name }}","min_sdk":${{ needs.build.outputs.min_sdk }},"sha256":"${{ needs.build.outputs.sha256 }}"} -->
+          files: release/sonalit-mail.apk
           draft: false
           prerelease: false
         env:
