@@ -108,3 +108,11 @@ assert.ok(app.includes('else if(key==="r"&&state.selected){event.preventDefault(
 assert.ok(worker.includes(".reader-tools .reader-more-trigger{width:38px;min-width:38px") && worker.includes(".reader-tools .reader-action>span:last-child") === false, "reader quick actions and overflow control must have consistent icon sizing and scoped accessible labels");
 assert.ok(worker.includes(".reply-collapsed{width:100%;min-height:52px") && worker.includes(".message-scroll{flex:1 1 auto;min-height:0;overflow:auto"), "message canvas must own the scrolling space while reply dock remains compact");
 assert.ok(worker.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader must remain hidden until an actual conversation is opened");
+
+assert.ok(html.includes('<meta name="theme-color" content="#0a111b"><meta name="color-scheme" content="dark">'), "Sonalit Mail must advertise dark browser chrome and dark color scheme");
+assert.ok(html.includes("--void:#080d14") && html.includes("--panel:#142131") && html.includes("--steel:#8197ad"), "Obsidian Steel midnight-blue palette must be present");
+assert.ok(html.includes("rgba(242,218,158,.72)") && html.includes("#e1c47f"), "polished gold edge highlights must be present");
+assert.ok(html.includes("background:linear-gradient(145deg,#19293a 0%,#142335 58%,#101e2e 100%)"), "message surfaces must use dark metallic blue cards");
+assert.ok(html.includes("linear-gradient(135deg,#f2e3b6 0%,#cfb176 45%,#a78754 100%)"), "primary send action must use the polished gold finish");
+assert.ok(html.includes(".modal{border:1px solid #596f84!important") && html.includes("background:#0d1927!important;color:#e4edf5!important"), "dialogs and input fields must follow the dark palette");
+assert.ok(html.includes('@media(max-width:640px){.reader{display:none}.console-grid.show-reader .reader{display:flex}.console-grid.show-reader .message-workspace{display:none}}'), "mobile reader visibility guard must remain intact after theme changes");
