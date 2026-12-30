@@ -98,3 +98,12 @@ assert.ok(worker.includes("labelIds.every(id => allowed.has(id))") && worker.inc
 assert.ok(app.includes('api("/bulk-labels"') && app.includes("function runBulkLabelAction") && app.includes('$("bulk-label-add")'), "bulk labels must be invoked through the protected Worker API");
 assert.ok(worker.includes('data-bulk-action="labels"') && app.includes('bulk-label-add') && app.includes('bulk-label-remove'), "bulk label controls must be present in the selection toolbar and manager");
 assert.ok(app.includes('state.selectedThreads.size>=20') && app.includes("up to 20 conversations per bulk action"), "client selection must enforce the Worker bulk-action limit");
+
+assert.ok(app.includes('class="reader-topbar"') && app.includes('class="reader-tools"') && app.includes('reader-more-menu'), "opened-thread reader must use a compact action rail and overflow menu");
+assert.ok(app.includes('id="mark-read"') && app.includes('id="star-thread"') && app.includes('id="archive-thread"') && app.includes('id="forward-thread"'), "reader quick actions must remain available");
+assert.ok(app.includes('id="flag-thread"') && app.includes('id="pin-thread"') && app.includes('data-snooze-hours') && app.includes('id="labels-thread"') && app.includes('id="spam-thread"') && app.includes('id="trash-thread"') && app.includes('id="restore-thread"'), "reader overflow menu must retain flag, pin, snooze, labels, spam, trash and restore actions");
+assert.ok(app.includes('id="expand-reply"') && app.includes('id="collapse-reply"') && app.includes('id="reply-inner" hidden'), "reply composer must be collapsed by default and expandable/collapsible");
+assert.ok(app.includes('expandReply.addEventListener("click"') && app.includes('collapseReply.addEventListener("click"'), "reply composer controls must have working handlers");
+assert.ok(app.includes('else if(key==="r"&&state.selected){event.preventDefault();const expand=$("expand-reply")'), "R shortcut must open the collapsed reply composer");
+assert.ok(worker.includes(".reader-tools .reader-more-trigger{width:38px;min-width:38px") && worker.includes(".reader-tools .reader-action>span:last-child") === false, "reader quick actions and overflow control must have consistent icon sizing and scoped accessible labels");
+assert.ok(worker.includes(".reply-collapsed{width:100%;min-height:52px") && worker.includes(".message-scroll{flex:1 1 auto;min-height:0;overflow:auto"), "message canvas must own the scrolling space while reply dock remains compact");
