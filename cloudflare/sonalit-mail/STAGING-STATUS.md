@@ -8,9 +8,9 @@
 
 - **Hostname:** https://sonalit-mail-staging.griffinonyari.workers.dev
 - **Worker:** `sonalit-mail-staging`
-- **Active version:** 28
-- **Version ID:** `036a5a1e-ca57-49c8-a2b2-27cde59ad921`
-- **Deployment:** `085463f0-e30f-4188-a795-3f7755c19f5c`
+- **Active version:** 30
+- **Version ID:** `f2df383d-9a99-4478-9a02-3b361ec0b6ee`
+- **Deployment:** `fc7214a5-dab3-406c-ba71-2066426fdf69`
 - **Traffic:** 100% staging
 - **Cloudflare Access:** separate staging Access application; authorised email sign-in required.
 
@@ -31,7 +31,7 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 
 **Important boundary:** internal notes are currently private to the authorised Access identity. Team-wide assignment, mentions, shared-note permissions and real-time collaboration are not implemented yet.
 
-## Staging version 28 — active
+## Staging version 30 — active
 
 - Message reader redesign: compact header, consistent 36–38 px icon actions, one overflow menu for secondary actions, tighter sender/message cards and a conversation-first scroll area. The prior mixed-width action grid has been removed from the active reader markup.
 - Reply dock now starts collapsed to a single-line action and expands only when composing; it supports collapse, keeps the existing reply-all and send behaviour, and the `R` shortcut opens the composer.
@@ -43,14 +43,18 @@ The initial D1 migration `migrations/0001_mail_metadata.sql` is applied. It crea
 - Search supports `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Structured qualifiers are local to the fetched page; free text remains Resend provider search. This is not yet cross-provider or full-mailbox indexed search.
 - Version 27 is deployed to 100% staging traffic. Cloudflare readback confirms the D1 `MAIL_DB` binding and existing `RESEND_API_KEY` `secret_text` binding were retained; the source upload reported 3 ms startup time.
 
+- Mobile reader visibility regression fixed in version 30: the late reader styling had overridden the mobile `display:none` rule, causing the empty reader pane to cover the conversation list. A final mobile-specific rule now hides the reader until `.show-reader` is set by an actual conversation selection.
+- Cloudflare telemetry from the user's last Android session shows both Operations and Support `/api/threads` requests returned HTTP 200; this supports a client-side layout diagnosis rather than a failed mailbox request.
+
 ## Validation boundary
 
-- Worker module and embedded client JavaScript syntax checks passed for the reader redesign.
-- All 62 existing standalone Mail source contracts passed; eight additional reader contracts passed for the compact header, quick actions, overflow actions, collapsed composer, expand/collapse handlers, keyboard shortcut, action sizing and scroll/dock layout.
-- Cloudflare accepted staging version 28; active-deployment readback confirms version `036a5a1e-ca57-49c8-a2b2-27cde59ad921` receives 100% staging traffic. The D1 `MAIL_DB` binding and existing `RESEND_API_KEY` secret binding were retained; upload startup time was 3 ms.
-- No completed GitHub Actions run has been returned for the latest PR head. A full CI pass is **not** claimed.
-- No authenticated browser/device interaction test has been completed. Verify the reader in the normal signed-in staging session; Cloudflare Access remains enabled and unchanged.
-- Production Worker and its 100% deployment remain unchanged.
+- Worker module and embedded client JavaScript syntax checks passed for the mobile visibility correction.
+- All 62 existing standalone Mail source contracts were present; the mobile-reader visibility regression contract passed.
+- Cloudflare accepted staging version 30 and active-deployment readback confirms version `f2df383d-9a99-4478-9a02-3b361ec0b6ee` receives 100% staging traffic.
+- D1 `MAIL_DB` and the existing `RESEND_API_KEY` secret binding remain attached; the secret value was not exposed. Upload startup time was 3 ms.
+- Telemetry for the user's previous mobile session showed Operations and Support thread-list requests both returned HTTP 200. The screenshot was caused by CSS visibility, not evidence that those API routes failed.
+- GitHub Actions has not returned a completed CI run for this latest head. A full CI pass is not claimed.
+- A new authenticated visual test on the corrected version 30 has not yet occurred. The staging Access gate remains enabled and was not changed.
 
 ## Production isolation
 
