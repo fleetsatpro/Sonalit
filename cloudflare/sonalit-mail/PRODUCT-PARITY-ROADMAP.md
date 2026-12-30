@@ -18,21 +18,32 @@ It should combine:
 
 ## 2. Current-state audit (verified against the staging branch)
 
+### Visual design system
+
+| Capability | Current implementation | Assessment |
+|---|---|---|
+| Dark visual theme | Obsidian Black: near-black graphite, low-luminance steel-blue undertones, cool silver typography and restrained polished-gold edges; incoming HTML email bodies are force-dark rendered | Active on staging version 33; authenticated visual QA pending |
+| Browser and device theme | Dark color-scheme and near-black browser chrome metadata (`#04070c`) | Active on staging version 33 |
+| Email body rendering | Incoming HTML remains isolated in its sandboxed reader frame; inline/class/bgcolor-based light backgrounds are overridden; silver text and gold links; images are not inverted | Force-dark HTML renderer active on staging version 33; email-client compatibility review pending |
+
+Version 32 follow-up: the theme has been deepened from slate/navy dark to near-black **Obsidian Black**. The email iframe stylesheet overrides CSS class, inline and `bgcolor` light backgrounds across tables and descendants while preserving images and the sandbox. The thread renderer resets both reader and message scroll positions on open so the first message cannot begin clipped by a stale scroll offset. Version 33 adds the Gmail/Outlook-inspired inbox home: compact account switcher, mobile slide-in folder drawer, dense conversation rows and a persistent D1-backed star action. Authenticated visual verification remains pending.
+
 ### What exists today
 
 | Area | Current implementation | Assessment |
 |---|---|---|
 | Accounts | Two fixed Resend inbox aliases: Operations and Support | Not multi-provider; no user account connection |
 | Inbox / Sent / Drafts / Archive / Spam / Trash | Resend Inbox API folders and persisted Resend drafts | Useful shared-inbox core |
-| Thread view | Thread metadata and message bodies; HTML in sandboxed iframe; plain-text renderer | Present |
-| Search | Resend full-content thread search through one query string | Basic; no advanced search builder or cross-provider index |
-| Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |\n| Stars / flags / pins / snooze | D1-backed per-user state and reader controls | Implemented in source; pending staging deployment and live smoke tests |
+| Thread view | Compact conversation header, consistent icon quick actions, overflow menu, responsive message cards, sandboxed HTML and readable plain text | Reader redesign, mobile visibility fix and Obsidian Black theme active on staging version 33; authenticated mobile/desktop visual QA pending |
+| Search | Resend full-content search plus branch-committed structured operators (`from:`, `to:`, `subject:`, date bounds, attachment, read state and label) | Better triage filters; qualifiers are currently applied to fetched pages, not a global index; no cross-provider search |
+| Labels | Native Resend labels, colour, multiple labels and filtering | Present, provider-scoped |
+| Stars / flags / pins / snooze | D1-backed per-user state, reader controls, persistent row stars and Starred/Flagged/Pinned/Snoozed views | Active on staging version 33; authenticated action smoke test pending |
 | Read state / folder move | Mark read/unread; archive, spam, trash, restore | Present |
 | Composer | To/Cc/Bcc, attachments, draft-save/edit/discard/send | Present; no full rich editor, signatures, templates, scheduling or undo-send |
 | Reply / reply-all / forward | Present | Missing broader delivery workflows |
 | Notifications | Opt-in browser/Android alerts; separate Operations and Support tones; foreground 45-second polling | Not true background push; no event-driven sync |
 | Keyboard | Search, compose, J/K, reply focus, archive, Escape | Partial |
-| Desktop | Resizable reader split and collapsible navigation | Layout work exists; product functions remain incomplete |
+| Inbox home | Compact Operations/Support switcher, mobile Outlook-style navigation drawer, Gmail-style dense conversation rows, attachment/state tags and persistent row stars | Active on staging version 33; authenticated Android/desktop visual QA pending |\n| Desktop | Persistent Outlook-style navigation rail, horizontal folder bar, resizable reader split and dense conversation list | Homepage and reader redesign active on staging version 33; authenticated desktop visual QA pending |
 | Android | Capacitor WebView and local notifications | No native offline queue or background push guarantee |
 | Shared-inbox AI | No configured Resend inbox agent instructions, tone or actions | Not enabled |
 | Calendar / people / tasks | No product modules or provider integrations | Absent |
@@ -40,14 +51,28 @@ It should combine:
 | Offline | No robust offline cache/outbox/sync contract | Absent |
 | Account interoperability | No Google OAuth/Gmail API, Microsoft Graph, Exchange, IMAP or POP account adapter | Absent |
 
-The current branch adds D1-backed per-user thread metadata APIs for stars, flags, pins and snooze state, plus private internal-note read/create/soft-delete APIs, while Resend remains authoritative for provider messages and delivery. The EU-jurisdiction staging D1 database and migration are provisioned/applied, and the Wrangler branch config declares MAIL_DB. The deployed staging Worker remains on the earlier design-only version until the new branch build passes and is activated. No R2, Queues or Durable Objects are configured yet.
+The current branch adds D1-backed per-user thread metadata APIs for stars, flags, pins and snooze state, while Resend remains authoritative for provider messages and delivery. The EU-jurisdiction staging D1 database and migration are provisioned/applied, and the Wrangler branch config declares MAIL_DB. Staging Worker version 33 is active at 100% staging traffic. Its deployed version retains the EU D1 `MAIL_DB` binding and the `RESEND_API_KEY` secret binding. Bulk label add/remove is implemented with per-thread audit and partial-failure reporting; a full CI pass and authenticated browser smoke test are still outstanding. No R2, Queues or Durable Objects are configured yet.
+
+
+Mobile visibility follow-up: the user's Android screenshot after version 29 exposed that the final reader CSS had overridden the mobile hidden-reader rule. Version 30 restores an explicit mobile `display:none` default and only shows the reader when a conversation is selected. Cloudflare telemetry showed the Operations and Support thread-list API requests returned HTTP 200, supporting the CSS diagnosis. Authenticated visual confirmation on version 30 is still outstanding.
+
+The staging version 28 reader redesign also reduces the opened-conversation header, consolidates secondary actions into an overflow menu, fixes the mixed-width mobile action controls, and keeps the reply composer collapsed until requested. It preserves reply/reply-all, forward, mark read, archive, labels, snooze, star, flag, pin, spam, trash and restore actions. The source has passed syntax and standalone contract checks; authenticated visual QA remains outstanding.
 
 ### Provider-side audit
 
 - The Resend account currently contains the Operations and Support inboxes.
 - Both inbox agents currently have no instructions, tone or allowed actions configured.
-- The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.\n- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Only thread-state APIs are implemented in this tranche; the other tables are foundations, not finished UI features.
+- The account has one enabled webhook at the existing Sonalit API staging endpoint. It currently subscribes to ordinary email delivery events, not Resend Inbox thread events. Do not replace or edit this existing webhook as part of this programme.
+- The separate EU staging D1 schema includes thread state, internal notes, account links, sync cursors, webhook deduplication, scheduled-action metadata, rules and audit events. Thread-state and private internal-note APIs are implemented; account links, sync, scheduled actions and rules remain schema foundations, not finished modules.
 - Resend's Inbox API gives Sonalit a real shared-inbox foundation: folders, labels, search, threads, drafts, replies, forwards and inbox-related events. It is not an IMAP/SMTP account provider and does not itself supply the full Google/Microsoft calendar, contacts and task suite.
+
+### Production release preparation
+
+- A separate EU D1 database `sonalit-mail-production` (ID `42cdfe9d-f596-42b0-b635-f156b18cf66d`) has been created and the metadata migration applied successfully.
+- It contains the Mail metadata schema only; the initial thread-state, internal-note, account-link and audit counts are zero. No staging data was copied.
+- `wrangler.production.jsonc` binds this database as `MAIL_DB`; the live production Worker remains on its original version and has not yet been attached to this database.
+- The live `mail.sonalit.com` custom domain, Access, production secret and 100% existing Worker traffic remain unchanged.
+- Production promotion is blocked pending resolution of the PR's merge state, completed Worker build/regression CI and current Vercel status gates. See `STAGING-STATUS.md` for exact observed results.
 
 ## 3. Capability target
 
@@ -69,8 +94,8 @@ The target below is the intended product union. Priority reflects usefulness and
 
 | Capability | Target behaviour | Priority |
 |---|---|---|
-| Bulk selection | Select one, range-select, select all matching, clear selection, keyboard selection | P0 |
-| Bulk actions | Archive, delete/trash, spam, read/unread, move, label/category, star/flag and snooze | P0 |
+| Bulk selection | Individual row selection, select visible, clear selection and retry retention for failed actions | Active in staging version 27 with a hard 20-conversation cap and retry retention for failed actions; range-selection and select-all-matching remain P0 |
+| Bulk actions | Mark read/unread, archive, spam and trash with bounded concurrency and per-thread partial-failure results | Active in staging version 27: mark read/unread, archive, spam, trash, star/unstar, flag/clear flag, pin/unpin, snooze/unsnooze and bulk label add/remove; operations return per-thread partial failures and failed conversations remain selected for retry |
 | Stars | Multiple configurable star/marker types | P1 |
 | Outlook flags | Flag/unflag, follow-up status, due date and completion | P1 |
 | Pin | Pin important threads without changing provider folder | P1 |
@@ -234,18 +259,18 @@ For Gmail use mailbox watches and Pub/Sub renewal. For Microsoft use Graph subsc
 ### Phase 0 — Product and data foundation
 
 1. Add a formal provider adapter contract and capability discovery.
-2. Create a D1 staging binding and versioned migrations for accounts, user mail metadata, assignments, internal notes, snooze, rules, scheduled sends, sync cursors, webhook dedupe and audit. **The initial D1 database, binding configuration and schema are now created on this branch.** The first branch tranche now exposes persistent thread state and private per-conversation notes.
+2. Create a D1 staging binding and versioned migrations for accounts, user mail metadata, assignments, internal notes, snooze, rules, scheduled sends, sync cursors, webhook dedupe and audit. **The initial D1 database, binding configuration and schema are now created on this branch.**
 3. Add server-side account settings, token encryption strategy and per-account ownership.
 4. Add a secure webhook endpoint separate from the existing Sonalit API webhook.
-5. Build reusable bulk selection/action patterns with operation previews.
+5. Build reusable bulk selection/action patterns with operation previews. The 1–20 thread action endpoint is active on staging v26 with provider triage and D1-audited metadata actions; it still needs authenticated browser validation, destructive-action preview/undo and bulk labels.
 
 **Exit criteria:** schema migrations are forward-safe; no provider credentials reach UI; duplicate webhook/job deliveries are harmless; each feature has an authoritative persistence path.
 
 ### Phase 1 — Full daily-driver email
 
-1. Multi-select, range-select and bulk actions.
+1. Extend the initial multi-select and bounded bulk actions with range selection, select-all-matching, bulk labels and persistent Sonalit state actions.
 2. Stars, flags, follow-up dates, pins and snooze with D1 persistence.
-3. Advanced search builder, quick filters, saved views and cross-account search model.
+3. Add a visual advanced-search builder, quick filters, saved views and cross-account search. Staging v25 has a first structured-operator parser, but it filters only fetched pages.
 4. Rules, Quick Steps and Sweep with dry-run preview.
 5. Rich composer, signatures, templates/snippets, inline images, autosave, Send Later and Undo Send queue.
 6. Event-driven notifications via inbox webhooks + FCM/Web Push, replacing foreground polling as primary delivery.

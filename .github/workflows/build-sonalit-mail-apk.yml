@@ -1,0 +1,265 @@
+name: Build Sonalit Mail APK
+
+on:
+  pull_request:
+    paths:
+      - 'apps/sonalit-mail-app/**'
+      - '.github/workflows/build-sonalit-mail-apk.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: sonalit-mail-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      package_name: ${{ steps.apkmeta.outputs.package_name }}
+      version_code: ${{ steps.apkmeta.outputs.version_code }}
+      version_name: ${{ steps.apkmeta.outputs.version_name }}
+      min_sdk: ${{ steps.apkmeta.outputs.min_sdk }}
+      sha256: ${{ steps.apkmeta.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate deterministic launcher assets
+        run: |
+          python3 -m pip install --user --break-system-packages --no-cache-dir pillow
+          python3 apps/sonalit-mail-app/scripts/generate-assets.py
+          test -s apps/sonalit-mail-app/assets/icon.png
+          test -s apps/sonalit-mail-app/assets/splash.png
+          test -s apps/sonalit-mail-app/www/sonalit-emblem.webp
+
+      - name: Install Capacitor dependencies
+        working-directory: apps/sonalit-mail-app
+        run: npm install --no-audit --no-fund
+
+      - name: Add Android platform
+        working-directory: apps/sonalit-mail-app
+        run: npx cap add android
+
+      - name: Install distinct native notification tones
+        working-directory: apps/sonalit-mail-app
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          install -m 0644 assets/sonalit_ops.wav android/app/src/main/res/raw/sonalit_ops.wav
+          install -m 0644 assets/sonalit_support.wav android/app/src/main/res/raw/sonalit_support.wav
+          mkdir -p android/app/src/main/res/drawable
+          install -m 0644 assets/ic_stat_sonalit.png android/app/src/main/res/drawable/ic_stat_sonalit.png
+          test -s android/app/src/main/res/drawable/ic_stat_sonalit.png
+          test -s android/app/src/main/res/raw/sonalit_ops.wav
+          test -s android/app/src/main/res/raw/sonalit_support.wav
+          python3 - <<'PY'
+          import wave
+          from pathlib import Path
+          for name in ("sonalit_ops.wav", "sonalit_support.wav"):
+              path = Path("android/app/src/main/res/raw") / name
+              with wave.open(str(path), "rb") as source:
+                  assert source.getnchannels() == 1
+                  assert source.getsampwidth() == 2
+                  assert source.getframerate() == 44100
+                  assert source.getnframes() > 4000
+          print("Distinct Sonalit notification audio assets validated.")
+          PY
+          file android/app/src/main/res/raw/sonalit_ops.wav android/app/src/main/res/raw/sonalit_support.wav
+
+      - name: Generate Android launcher and splash resources
+        working-directory: apps/sonalit-mail-app
+        run: >-
+          npx @capacitor/assets generate --android
+          --iconBackgroundColor '#070a11' --iconBackgroundColorDark '#070a11'
+          --splashBackgroundColor '#070a11' --splashBackgroundColorDark '#070a11'
+
+      - name: Sync secure mail web shell
+        working-directory: apps/sonalit-mail-app
+        env:
+          SONALIT_MAIL_URL: ${{ github.ref == 'refs/heads/main' && 'https://mail.sonalit.com' || 'https://sonalit-mail-staging.griffinonyari.workers.dev' }}
+        run: npx cap sync android
+
+      - name: Stamp monotonic Android version
+        working-directory: apps/sonalit-mail-app/android/app
+        run: |
+          sed -i "s/versionCode [0-9]\\+/versionCode ${{ github.run_number }}/" build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" build.gradle
+          grep -qE "versionCode +${{ github.run_number }}\\b" build.gradle
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Accept SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Install Android platform and build tools
+        run: sdkmanager "build-tools;34.0.0" "platforms;android-35"
+
+      - name: Configure Android SDK path
+        working-directory: apps/sonalit-mail-app/android
+        run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          if [ -f variables.gradle ]; then
+            sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' variables.gradle
+          fi
+
+      - name: Decode release keystore (main only)
+        id: signing
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > apps/sonalit-mail-app/android/app/release.keystore
+          test -s apps/sonalit-mail-app/android/app/release.keystore
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Configure release signing (main only)
+        if: steps.signing.outputs.available == 'true'
+        working-directory: apps/sonalit-mail-app/android/app
+        run: |
+          cat >> build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-sonalit-mail-gradle-${{ hashFiles('apps/sonalit-mail-app/android/**/*.gradle*', 'apps/sonalit-mail-app/android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-sonalit-mail-gradle-
+
+      - name: Require release signing on main
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.available != 'true'
+        run: |
+          echo "::error::KEYSTORE_BASE64 is required to publish the official Sonalit Mail release."
+          exit 1
+
+      - name: Build signed release APK
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
+        working-directory: apps/sonalit-mail-app/android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Build debug APK for pull-request validation
+        if: github.ref != 'refs/heads/main'
+        working-directory: apps/sonalit-mail-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Locate and validate APK
+        run: |
+          APK_DIR=apps/sonalit-mail-app/android/app/build/outputs/apk
+          if [ -f "$APK_DIR/release/app-release.apk" ]; then
+            mv "$APK_DIR/release/app-release.apk" "$APK_DIR/sonalit-mail.apk"
+          elif [ -f "$APK_DIR/release/app-release-unsigned.apk" ]; then
+            echo "::error::Release APK is unsigned."
+            exit 1
+          elif [ -f "$APK_DIR/debug/app-debug.apk" ]; then
+            mv "$APK_DIR/debug/app-debug.apk" "$APK_DIR/sonalit-mail.apk"
+          else
+            find "$APK_DIR" -name '*.apk' -print
+            exit 1
+          fi
+
+          AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
+          BADGING="$("$AAPT" dump badging "$APK_DIR/sonalit-mail.apk")"
+          PACKAGE_NAME=$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")
+          VERSION_CODE=$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")
+          VERSION_NAME=$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionName='\\([^']*\\)'.*/\\1/p")
+          MIN_SDK=$(printf '%s\\n' "$BADGING" | sed -n "s/^sdkVersion:'\\([^']*\\)'.*/\\1/p")
+          SHA256=$(sha256sum "$APK_DIR/sonalit-mail.apk" | cut -d ' ' -f 1)
+          test "$PACKAGE_NAME" = "io.sonalit.mail"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME" && test -n "$MIN_SDK"
+          {
+            printf '%s\n' "package_name=$PACKAGE_NAME"
+            printf '%s\n' "version_code=$VERSION_CODE"
+            printf '%s\n' "version_name=$VERSION_NAME"
+            printf '%s\n' "min_sdk=$MIN_SDK"
+            printf '%s\n' "sha256=$SHA256"
+          } >> "$GITHUB_OUTPUT"
+        id: apkmeta
+
+      - name: Upload validated APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sonalit-Mail-APK-${{ github.run_number }}
+          path: apps/sonalit-mail-app/android/app/build/outputs/apk/sonalit-mail.apk
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download validated signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Sonalit-Mail-APK-${{ github.run_number }}
+          path: release
+
+      - name: Publish official GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sonalit-mail-v${{ github.run_number }}
+          name: Sonalit Mail v${{ github.run_number }}
+          body: |
+            Sonalit Mail — secure Operations and Support communications.
+
+            Install on Android 7.0+ (enable installation from this source when prompted).
+            The app opens the Cloudflare Access-protected Sonalit Mail service; sign in with an authorised identity.
+
+            **Android app version:** ${{ needs.build.outputs.version_name }} (code ${{ needs.build.outputs.version_code }}).
+            **Package ID:** ${{ needs.build.outputs.package_name }}.
+            **Minimum Android API:** ${{ needs.build.outputs.min_sdk }}+.
+            **SHA-256:** ${{ needs.build.outputs.sha256 }}.
+
+            <!-- SONALIT_APK_METADATA {"version_name":"${{ needs.build.outputs.version_name }}","version_code":${{ needs.build.outputs.version_code }},"package_name":"${{ needs.build.outputs.package_name }}","min_sdk":${{ needs.build.outputs.min_sdk }},"sha256":"${{ needs.build.outputs.sha256 }}"} -->
+          files: release/sonalit-mail.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

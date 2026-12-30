@@ -1,20 +1,20 @@
 # Sonalit Mail
 
-## Visual direction — Atelier
+## Visual direction — Obsidian Black
 
-Sonalit Mail uses a restrained editorial workspace: warm paper surfaces, a deep forest navigation rail, natural charcoal typography and a small terracotta accent. The original Sonalit emblem remains the only prominent brand graphic. Motion is limited to state changes and brief transitions; the app honours `prefers-reduced-motion`.
+Sonalit Mail uses near-black graphite surfaces, low-luminance steel-blue undertones, cool silver typography and restrained polished-gold edges. The original Sonalit emblem remains the primary brand mark. Motion is limited to state changes and brief transitions; the app honours `prefers-reduced-motion`.
 
 
 A small, private webmail interface for Sonalit's existing Resend Inboxes.
 
 ## Environments
 
-- **Production Worker:** `sonalit-mail`, served only on `https://mail.sonalit.com` after its production secret and authenticated smoke checks are complete.
+- **Production Worker:** `sonalit-mail`, currently serving `https://mail.sonalit.com` on the existing production version. PR #790 contains the proposed Obsidian Black release; the live Worker is not upgraded yet.
 - **Production Access:** a dedicated Cloudflare Access application with a 12-hour session and an allow policy for the approved operator identity.
-- **Production configuration:** `wrangler.production.jsonc` pins the production Access audience and origin; `RESEND_API_KEY` must be added as a Worker secret and is never stored in Git.
+- **Production configuration:** `wrangler.production.jsonc` pins the production Access audience and origin and now declares the separate EU production D1 metadata binding. The existing `RESEND_API_KEY` Worker secret is already present; its value remains outside source control.
 - **Staging Worker:** `sonalit-mail-staging`, served at `https://sonalit-mail-staging.griffinonyari.workers.dev`.
 - Pull-request/debug APKs keep using staging. The signed main-branch Android release targets the production hostname.
-- The production custom domain must remain unrouted until the production `RESEND_API_KEY` is configured and authenticated mailbox/API checks pass.
+- The custom domain `mail.sonalit.com` is already enabled on the production Worker. Do not change it or any DNS / MX / SPF / DKIM / DMARC records as part of this release.
 
 ## Staging architecture
 
@@ -22,20 +22,32 @@ A small, private webmail interface for Sonalit's existing Resend Inboxes.
 - Staging origin: https://sonalit-mail-staging.griffinonyari.workers.dev
 - Cloudflare Access: OTP sign-in restricted to the approved operator identity.
 - Resend Inbox API: Operations and Support mailboxes; Resend remains authoritative for provider messages, folders and delivery.
-- Cloudflare D1: EU-jurisdiction database sonalit-mail-staging is provisioned and the initial schema is applied. The draft branch declares it as MAIL_DB; the active staging Worker has not yet been upgraded to the D1-bound version. It stores Sonalit metadata only: stars, pins, follow-up flags, snooze state, internal-note schema, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
+- Cloudflare D1: EU-jurisdiction database `sonalit-mail-staging` is provisioned, migrated and bound to staging version 33 as `MAIL_DB`. It stores metadata only: stars, pins, follow-up flags, snooze state, private internal notes, account-link metadata, sync cursors, webhook deduplication, scheduled-action metadata, rule metadata and audit events.
 - Message bodies and provider attachments are not copied into D1 or R2. They are fetched live from Resend.
 - No MX, SPF, DKIM, DMARC, Email Routing or application sender DNS changes.
 - The staging database and binding must never be attached to the production sonalit-mail Worker.
 
-The schema lives in migrations/0001_mail_metadata.sql. Apply migrations with Wrangler using the staging configuration. Do not use the production configuration for staging migrations.
+The schema lives in `migrations/0001_mail_metadata.sql`. Apply migrations with Wrangler using the matching environment configuration; never point staging at the production database or vice versa.
+## Production metadata database — prepared separately
+
+A dedicated EU D1 database has been created and the initial schema has been applied for the next production Worker version:
+
+- Name: `sonalit-mail-production`
+- Database ID: `42cdfe9d-f596-42b0-b635-f156b18cf66d`
+- Jurisdiction / region: EU / EEUR; read replication disabled.
+- The same versioned migration as staging is applied.
+- Initial thread-state, internal-note, account-link and audit row counts are zero; no staging data was copied.
+- `wrangler.production.jsonc` binds this database as `MAIL_DB`. The live production Worker has not yet been upgraded or attached to this database.
+
 ## Production release checklist
 
-1. Upload the Worker with `wrangler.production.jsonc`; this keeps the production Access audience and origin separate from staging.
-2. In Cloudflare, open **Workers & Pages → sonalit-mail → Settings → Variables and Secrets** and add `RESEND_API_KEY` as a **secret**. Use a dedicated Resend **Full access** key for the two inboxes; do not commit it or paste it into chat.
-3. Confirm the production Worker can read both Operations and Support inboxes through the Resend Inbox API while protected by the `Sonalit Mail` Access application.
-4. Attach `mail.sonalit.com` only after the secret is installed and the authenticated smoke checks pass. The Access application is already provisioned with an allow policy for the authorised operator.
-5. Release the signed Android build from `main` only after the production mailbox passes end-to-end checks. The GitHub Actions signing secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` are required for the official APK release.
-6. Verify the download-hub catalogue and existing SJM canary before any guarded hub promotion.
+1. Merge PR #790 only after the merge conflict, review and required CI/status gates are resolved.
+2. Upload the Worker using `wrangler.production.jsonc`; it pins the production Access audience/origin and the dedicated production D1 binding.
+3. Retain the existing production `RESEND_API_KEY` secret; never read it into source, logs or chat.
+4. Canary the new Worker version before shifting all production traffic. Verify the production D1 binding, custom-domain binding and Access/origin variables remain intact.
+5. Perform authenticated end-to-end checks for Operations and Support: list, open thread, star/unstar, reply, attachment download, archive and restore, plus private internal notes. Monitor Worker errors before full traffic promotion.
+6. Keep the signed Android APK release separate and manual. The GitHub Actions signing secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` are required for an official APK.
+7. Verify the download-hub catalogue and existing SJM canary before any guarded hub promotion.
 
 Do not point production at the staging Worker. Do not change MX, SPF, DKIM, DMARC or Email Routing as part of this release.
 
@@ -103,36 +115,35 @@ From the repository root, deploy the staging Worker with `npx wrangler deploy --
 
 ## Visual identity
 
-Sonalit Mail's Atelier system uses warm ivory reading surfaces, deep forest navigation, charcoal type and a restrained terracotta action colour. The original Sonalit emblem is the primary brand mark. Motion is purposeful, limited to interaction/state changes and respects reduced-motion preferences.
+Sonalit Mail's Obsidian Black system uses near-black graphite, midnight steel-blue depth, silver typography and restrained polished-gold trim. Incoming HTML email remains isolated in its sandboxed frame; light HTML backgrounds are force-dark rendered without inverting images. The original Sonalit emblem is the primary brand mark. Motion is purposeful, limited to interaction/state changes and respects reduced-motion preferences.
 
-## Capabilities in the current draft branch (pending staging rollout)
+## Capabilities and release boundaries
 
-The following items are implemented in source on PR #790 but are not live on the staging hostname until the D1-bound Worker version passes validation and is activated.
+This section separates active staging functionality from modules that are still not implemented. The staging hostname requires Cloudflare Access authentication.
 
-
-**Provider-backed mail**
-- Switch between Operations and Support shared inboxes.
-- Inbox, Sent, Drafts, Archive, Spam and Trash.
-- Provider-side full-content search across message body, subject, sender, recipients and attachment names.
-- Cursor pagination.
-- Native Resend labels, including create, apply/remove and filter.
-- Thread reading, reply, reply-all, forward and authenticated attachment downloads.
+**Active on staging version 33**
+- Operations and Support shared mailboxes; Inbox, Sent, Drafts, Archive, Spam and Trash.
+- Provider-side full-content search, cursor pagination, native labels and label filtering.
+- Thread reading, reply, reply-all, forward, authenticated attachment downloads.
 - Compose with To/Cc/Bcc, attachments, saved drafts, reopen/update/discard and send.
-- Read/unread, archive, spam, trash and restore actions.
+- Read/unread, archive, spam, trash and restore.
+- D1-backed star/unstar, flag/follow-up, pin and snooze; Starred, Flagged, Pinned and Snoozed views.
+- Private internal notes in the reader, stored in staging D1 and audited. Notes are not included in outbound email and are currently visible only to the authorised Cloudflare Access identity.
+- Desktop resizable reading pane, persistent Outlook-style navigation rail and horizontal folder bar; responsive mobile Gmail/Outlook-inspired inbox, compact Operations/Support switcher and slide-in folder drawer.
+- Dense Gmail-inspired conversation rows with sender, time, subject, preview and indicators; persistent per-row star buttons backed by D1; command palette, keyboard search/compose/navigation, density control and opt-in browser/Android notifications with separate Operations/Support tones.
 
-**Sonalit-managed thread state (D1)**
-- Star/unstar, pin/unpin and flag/unflag.
-- Snooze until a chosen preset time; snoozed conversations appear in the Snoozed view and return to the Inbox view after their due time.
-- Starred, Flagged, Pinned and Snoozed views are derived from D1 metadata, not invented Resend folders.
-- Metadata is scoped to the verified Cloudflare Access email and mailbox alias and is written to an audit trail.
-- Private per-conversation internal notes: read, create and soft-delete with D1 persistence and audit entries. They are scoped to the currently authorised Access identity; team-wide assignment, mentions and realtime collaboration are not yet implemented.
-- Provider-account, sync-cursor, webhook-deduplication, rule and scheduled-action tables are provisioned as foundations; those modules are not yet exposed as finished UI features.
+**Expanded in staging versions 25–27**
+- Multi-select conversation rows and a bulk toolbar for mark read, mark unread, archive, spam and trash. The protected Worker endpoint accepts up to 20 unique threads per request, performs bounded concurrent provider actions and returns partial failure details so unsuccessful rows remain selected.
+- Bulk Star/Unstar, Flag/Clear flag, Pin/Unpin and Snooze/Remove snooze. These changes are written to D1 per authorised Access identity and recorded in the audit table; snooze requires an explicit future deadline.
+- Gmail-style structured search operators: `from:`, `to:`, `subject:`, `after:`, `before:`, `has:attachment`, `is:read`, `is:unread` and `label:`. Free-text terms continue to use Resend full-content search. Structured qualifiers are currently evaluated against the returned thread page; continue with **Load more** to scan older pages. This is not yet a global indexed search or a visual query builder.
+- Regression contract assertions for the bulk endpoint, selection handling, partial failures and search operators.
 
-**Workspace**
-- Desktop resizable reading pane and collapsible navigation.
-- Responsive mobile mailbox/folder controls.
-- Command palette, keyboard search/compose/navigation and density control.
-- Opt-in browser/Android notification settings and separate Operations/Support tones.
+**Still not implemented**
+- Google Gmail and Microsoft Outlook/Microsoft 365 account OAuth, multi-account unified inbox or IMAP/Exchange adapters.
+- Calendar, contacts/people and task management integrations.
+- Full rules/Quick Steps/Sweep execution, saved search views, bulk label/category operations and range/select-all-matching.
+- Full rich editor, signatures, templates, undo-send and scheduled send.
+- Event-driven background push, offline outbox/sync, team-wide assignments/mentions/collaboration and AI-assisted mail intelligence.
 
 Email HTML is rendered in a sandboxed iframe with restrictive CSP. Remote resources are blocked by default; email scripts are not executed.
 
@@ -146,9 +157,9 @@ The Worker verifies the Cloudflare Access JWT signature, audience, issuer and ex
 - The current account-link schema is a foundation only; Google and Microsoft OAuth adapters have not been implemented.
 - Snooze state persists and views correctly, but there is not yet a background push/reminder service. The app will reveal due items when refreshed or synced; it does not promise an alert while closed.
 - True background notifications require event-driven provider webhooks plus Android FCM and browser Web Push. Current client polling remains foreground-only.
-- Calendar, People/Contacts, Tasks, team assignment, mentions, real-time collaborative notes, rich rules, Quick Steps, templates, signatures, Send Later and Undo Send remain roadmap work.
+- Calendar, People/Contacts, Tasks, team assignment, internal-note UI, rich rules, Quick Steps, templates, signatures, Send Later and Undo Send are roadmap work, not complete features.
 - No message bodies or attachments are stored in D1. A future offline-cache layer needs a separate privacy/retention design.
 - The root MX records and existing Cloudflare Email Routing destinations remain as-is.
-- Do not attach production custom domains, merge PR #790, or promote production without separate end-to-end QA and explicit approval.
+- Do not change the already-attached production custom domain, Access policy, Worker secret, MX, SPF, DKIM, DMARC or existing mail-routing/webhook resources as part of the code promotion.
 
 The complete feature matrix and delivery plan is in PRODUCT-PARITY-ROADMAP.md.

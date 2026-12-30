@@ -52,6 +52,7 @@ describe("Sonalit app-specific APK release catalogue", () => {
       makeRelease("sonalit-field-v26", "Sonalit Field v26", "io.sonalit.field", "1.0.26", 26, 24, newerDate, "sonalit-field.apk"),
       makeRelease("sonalit-handover-v18", "Sonalit Handover v18", "io.sonalit.handover", "1.0.18", 18, 24, newerDate, "sonalit-handover.apk"),
       makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, newerDate, "app-debug.apk"),
+      makeRelease("sonalit-mail-v6", "Sonalit Mail v6", "io.sonalit.mail", "1.0.6", 6, 24, newerDate, "sonalit-mail.apk"),
       makeRelease("sonalit-field-v25", "Sonalit Field v25", "io.sonalit.field", "1.0.25", 25, 24, olderDate, "sonalit-field.apk"),
       makeRelease("sonalit-handover-v17", "Sonalit Handover v17", "io.sonalit.handover", "1.0.17", 17, 24, olderDate, "sonalit-handover.apk")
     ];
@@ -65,7 +66,7 @@ describe("Sonalit app-specific APK release catalogue", () => {
     const byId = Object.fromEntries(catalog.apps.map(app => [app.id, app]));
 
     expect(catalog.source).toBe("github-releases");
-    expect(catalog.apps).toHaveLength(4);
+    expect(catalog.apps).toHaveLength(5);
     expect(byId.sonalit.releaseId).toBe("sonalit-v41");
     expect(byId.sonalit.appVersion).toBe("1.0.41");
     expect(byId.sonalit.packageId).toBe("io.sonalit.app");
@@ -86,6 +87,10 @@ describe("Sonalit app-specific APK release catalogue", () => {
     expect(byId.guardian.packageId).toBe("io.sonalit.guardian");
     expect(byId.guardian.downloadUrl).toContain("/api/v1/guardian/apk/download-app/guardian/guardian-v981");
     expect(byId.guardian.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(byId.mail.releaseId).toBe("sonalit-mail-v6");
+    expect(byId.mail.appVersion).toBe("1.0.6");
+    expect(byId.mail.packageId).toBe("io.sonalit.mail");
+    expect(byId.mail.downloadUrl).toContain("/api/v1/guardian/apk/download-app/mail/sonalit-mail-v6");
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -96,7 +101,8 @@ describe("Sonalit app-specific APK release catalogue", () => {
       makeRelease("sonalit-v706", "Sonalit v706", "io.sonalit.app", "1.0.706", 706, 24, publishedAt, "sonalit.apk"),
       makeRelease("sonalit-field-v623", "Sonalit Field v623", "io.sonalit.field", "1.0.623", 623, 24, publishedAt, "sonalit-field.apk"),
       makeRelease("sonalit-handover-v616", "Sonalit Handover v616", "io.sonalit.handover", "1.0.616", 616, 24, publishedAt, "sonalit-handover.apk"),
-      makeRelease("guardian-v1018", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, publishedAt, "app-release.apk")
+      makeRelease("guardian-v1018", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, publishedAt, "app-release.apk"),
+      makeRelease("sonalit-mail-v6", "Sonalit Mail v6", "io.sonalit.mail", "1.0.6", 6, 24, publishedAt, "sonalit-mail.apk"),
     ];
     global.fetch = jest.fn()
       .mockResolvedValueOnce({ ok: false, status: 401 })
@@ -106,7 +112,7 @@ describe("Sonalit app-specific APK release catalogue", () => {
     const catalog = await getSonalitApkCatalog({ forceRefresh: true });
 
     expect(catalog.source).toBe("github-releases");
-    expect(catalog.apps).toHaveLength(4);
+    expect(catalog.apps).toHaveLength(5);
     expect(catalog.apps.every(app => app.status === "available" && app.downloadUrl)).toBe(true);
     expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer intentionally-invalid-test-token");
@@ -118,7 +124,8 @@ describe("Sonalit app-specific APK release catalogue", () => {
       makeRelease("sonalit-v41", "Sonalit v41", "io.sonalit.app", "1.0.41", 41, 24, "2026-10-24T20:00:00Z", "sonalit.apk"),
       makeRelease("sonalit-field-v26", "Sonalit Field v26", "io.sonalit.field", "1.0.26", 26, 24, "2026-10-24T20:00:00Z", null),
       makeRelease("sonalit-handover-v18", "Sonalit Handover v18", "io.sonalit.handover", "1.0.18", 18, 24, "2026-10-24T20:00:00Z", "sonalit-handover.apk"),
-      makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, "2026-10-24T20:00:00Z", "app-debug.apk")
+      makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, "2026-10-24T20:00:00Z", "app-debug.apk"),
+      makeRelease("sonalit-mail-v6", "Sonalit Mail v6", "io.sonalit.mail", "1.0.6", 6, 24, "2026-10-24T20:00:00Z", "sonalit-mail.apk"),
     ];
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => releases });
     const { getSonalitApkCatalog } = require("../src/utils/apkReleaseCatalog");
@@ -153,7 +160,8 @@ describe("Sonalit app-specific APK release catalogue", () => {
       makeRelease("sonalit-v41", "Sonalit v41", "io.sonalit.app", "1.0.41", 41, 24, "2026-10-24T20:00:00Z", "sonalit.apk"),
       makeRelease("sonalit-field-v26", "Sonalit Field v26", "io.sonalit.field", "1.0.26", 26, 24, "2026-10-24T20:00:00Z", "sonalit-field.apk"),
       makeRelease("sonalit-handover-v18", "Sonalit Handover v18", "io.sonalit.handover", "1.0.18", 18, 24, "2026-10-24T20:00:00Z", "sonalit-handover.apk"),
-      makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, "2026-10-24T20:00:00Z", "app-debug.apk")
+      makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, "2026-10-24T20:00:00Z", "app-debug.apk"),
+      makeRelease("sonalit-mail-v6", "Sonalit Mail v6", "io.sonalit.mail", "1.0.6", 6, 24, "2026-10-24T20:00:00Z", "sonalit-mail.apk"),
     ];
     let fakeNow = Date.now();
     jest.spyOn(Date, "now").mockImplementation(() => fakeNow);
@@ -187,7 +195,8 @@ describe("Sonalit app-specific APK release catalogue", () => {
       makeRelease("sonalit-v41", "Sonalit v41", "io.sonalit.app", "1.0.41", 41, 24, "2026-10-24T20:00:00Z", "sonalit.apk"),
       makeRelease("sonalit-field-v26", "Sonalit Field v26", "io.sonalit.field", "1.0.26", 26, 24, "2026-10-24T20:00:00Z", "sonalit-field.apk"),
       makeRelease("sonalit-handover-v18", "Sonalit Handover v18", "io.sonalit.handover", "1.0.18", 18, 24, "2026-10-24T20:00:00Z", "sonalit-handover.apk"),
-      makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, "2026-10-24T20:00:00Z", "app-debug.apk")
+      makeRelease("guardian-v981", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, "2026-10-24T20:00:00Z", "app-debug.apk"),
+      makeRelease("sonalit-mail-v6", "Sonalit Mail v6", "io.sonalit.mail", "1.0.6", 6, 24, "2026-10-24T20:00:00Z", "sonalit-mail.apk"),
     ];
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => releases });
     const { getSonalitApkCatalog } = require("../src/utils/apkReleaseCatalog");
@@ -205,7 +214,8 @@ describe("Sonalit app-specific APK release catalogue", () => {
       makeRelease("sonalit-v706", "Sonalit v706", "io.sonalit.app", "1.0.706", 706, 24, publishedAt, "sonalit.apk"),
       makeRelease("sonalit-field-v623", "Sonalit Field v623", "io.sonalit.field", "1.0.623", 623, 24, publishedAt, "sonalit-field.apk"),
       makeRelease("sonalit-handover-v616", "Sonalit Handover v616", "io.sonalit.handover", "1.0.616", 616, 24, publishedAt, "sonalit-handover.apk"),
-      makeRelease("guardian-v1018", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, publishedAt, "app-release.apk")
+      makeRelease("guardian-v1018", "Sonalit Guardian 4.7.0", "io.sonalit.guardian", "4.7.0", 13, 29, publishedAt, "app-release.apk"),
+      makeRelease("sonalit-mail-v6", "Sonalit Mail v6", "io.sonalit.mail", "1.0.6", 6, 24, publishedAt, "sonalit-mail.apk"),
     ];
 
     let finishFirstRequest;
@@ -230,7 +240,7 @@ describe("Sonalit app-specific APK release catalogue", () => {
     finishFirstRequest({ ok: true, json: async () => releases });
     const firstCatalog = await firstRequest;
     expect(firstCatalog.source).toBe("github-releases");
-    expect(firstCatalog.apps).toHaveLength(4);
+    expect(firstCatalog.apps).toHaveLength(5);
   });
 
   test("unverified catalog has no fabricated version or download links", () => {
@@ -238,7 +248,7 @@ describe("Sonalit app-specific APK release catalogue", () => {
     const catalog = createUnverifiedCatalog();
 
     expect(catalog.source).toBe("unavailable");
-    expect(catalog.apps).toHaveLength(4);
+    expect(catalog.apps).toHaveLength(5);
     for (const app of catalog.apps) {
       expect(app.status).toBe("unverified");
       expect(app.releaseId).toBeNull();

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f1eb">
+  <meta name="color-scheme" content="light">
+  <title>Sonalit Mail</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:#f2f1eb;color:#25332b;font-family:Manrope,"Segoe UI",sans-serif}
+    body{overflow:hidden}
+    .stage{position:relative;display:grid;min-height:100%;place-items:center;padding:24px;background:#f2f1eb}
+    .content{width:min(100%,370px);display:flex;flex-direction:column;align-items:center;text-align:center;animation:arrive .5s ease-out both}
+    .mark{width:132px;height:126px;display:grid;place-items:center;margin-bottom:20px}
+    .mark-image{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;filter:contrast(1.06) saturate(.8)}
+    .brand{margin:0;color:#24332b;font-size:18px;font-weight:850;letter-spacing:.16em}
+    .brand span{color:#bd693c;font-weight:700}
+    .sub{margin-top:9px;color:#7d887f;font-size:10px;font-weight:700;letter-spacing:.08em}
+    .signal-track{width:72px;height:2px;margin-top:29px;background:#e3ddd2;overflow:hidden}
+    .signal-line{display:block;width:30px;height:2px;background:#bd693c;animation:progress 1.8s ease-in-out infinite}
+    .signal-node,.signal-code{display:none}
+    .status{margin-top:15px;color:#758178;font-size:10px;font-weight:650;letter-spacing:.04em;text-transform:none}
+    @keyframes progress{0%{transform:translateX(-32px)}100%{transform:translateX(76px)}}
+    @keyframes arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <div class="grid" aria-hidden="true"></div>
+    <div class="content">
+      <div class="mark" aria-hidden="true"><img class="mark-image" src="sonalit-emblem.webp" alt="Sonalit chrome S emblem"></div>
+      <div class="brand">SONALIT <span>MAIL</span></div>
+      <div class="sub">OPERATIONS &amp; SUPPORT</div>
+      <div class="signal-track" aria-hidden="true"><span class="signal-line"></span><i class="signal-node"></i></div>
+      <div class="status">Opening your mailbox</div>
+    </div>
+  </main>
+  <noscript>This app requires JavaScript to open your secure Sonalit Mail session.</noscript>
+</body>
+</html>

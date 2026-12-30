@@ -1,0 +1,21 @@
+{
+  "name": "@sonalit/mail-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sonalit Mail native Android shell for the secure Operations and Support mailboxes.",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/status-bar": "^6.0.0",
+    "@capacitor/local-notifications": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.1.0",
+    "typescript": "^5.4.5"
+  }
+}
