@@ -22,8 +22,14 @@ assert.ok(apkWorkflow.includes("https://mail.sonalit.com") && apkWorkflow.includ
 console.log("Sonalit Mail production environment contracts passed.");
 
 const mailWrangler = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+const mailProductionWrangler = readFileSync(new URL("./wrangler.production.jsonc", import.meta.url), "utf8");
 const mailMetadataMigration = readFileSync(new URL("./migrations/0001_mail_metadata.sql", import.meta.url), "utf8");
 assert.ok(mailWrangler.includes('"binding": "MAIL_DB"') && mailWrangler.includes("05172e54-5493-4405-a79b-948bf447856b"), "staging must bind its isolated Mail metadata database");
+
+assert.ok(mailProductionWrangler.includes('"name": "sonalit-mail"') && mailProductionWrangler.includes('"binding": "MAIL_DB"') && mailProductionWrangler.includes('"database_name": "sonalit-mail-production"') && mailProductionWrangler.includes('"database_id": "42cdfe9d-f596-42b0-b635-f156b18cf66d"'), "production must bind its own isolated EU metadata database");
+assert.ok(!mailProductionWrangler.includes("05172e54-5493-4405-a79b-948bf447856b") && mailProductionWrangler.includes('"APP_ORIGIN": "https://mail.sonalit.com"') && mailProductionWrangler.includes('"ACCESS_AUD":'), "production must keep its own database, Access audience and origin");
+assert.ok(!apkWorkflow.includes("  push:\n    branches: [main]"), "official signed Android APK publishing must remain an explicit manual release, not an automatic side effect of merging the web Worker");
+
 assert.ok(mailMetadataMigration.includes("CREATE TABLE IF NOT EXISTS mail_thread_state") && mailMetadataMigration.includes("CREATE TABLE IF NOT EXISTS mail_internal_notes"), "Mail state and internal notes must have durable schema");
 assert.ok(worker.includes("async function getThreadState") && worker.includes("async function getThreadStates"), "Worker must read persisted per-thread metadata");
 assert.ok(worker.includes('url.pathname === "/api/thread-state"') && worker.includes("env.MAIL_DB.batch"), "thread state writes must be validated and audited");
