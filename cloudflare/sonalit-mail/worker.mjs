@@ -1955,10 +1955,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .reader-tools .reader-action svg,.reader-more-trigger svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .reader-tools .reader-action:hover,.reader-more[open]>.reader-more-trigger{border-color:#d7b496;background:#fbf4ec;color:#9a5c37}
 .reader-tools .reader-action[aria-pressed="true"]{border-color:#e3c6a8;background:#fcf3e9;color:#a66539}
-.reader-tools .reader-action>span:last-child:not(.metadata-glyph){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.reader-tools> .reader-action>span:last-child:not(.metadata-glyph){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 .reader-tools .reader-action .metadata-glyph{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;color:inherit;font:800 17px "Manrope",sans-serif}
 .reader-more{position:relative;flex:none}
 .reader-more>summary.reader-more-trigger{list-style:none;cursor:pointer}
+.reader-tools .reader-more-trigger{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:10px}
 .reader-more>summary.reader-more-trigger::-webkit-details-marker{display:none}
 .reader-more-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:40;width:244px;max-width:calc(100vw - 28px);padding:7px;border:1px solid #e2e2d9;border-radius:13px;background:#fffefa;box-shadow:0 16px 42px rgba(30,42,34,.16)}
 .reader-more-menu .reader-action{width:100%;min-width:0;height:40px;min-height:40px;justify-content:flex-start;gap:10px;padding:0 11px;border:0;border-radius:8px;background:transparent;color:#45554a;font:700 11px "Manrope",sans-serif}
@@ -2020,7 +2021,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  .reader-back{width:36px;min-width:36px;height:36px;min-height:36px;border-radius:9px}
  .reader-path{display:none}
  .reader-tools{gap:5px;margin-left:auto}
- .reader-tools .reader-action,.reader-more-trigger{width:36px;min-width:36px;height:36px;min-height:36px;border-radius:9px}
+ .reader-tools .reader-action,.reader-tools .reader-more-trigger{width:36px;min-width:36px;height:36px;min-height:36px;padding:0;border-radius:9px}
  .reader-subject{margin:3px 0 4px;font-size:21px;line-height:1.13}
  .reader-from{font-size:9px;line-height:1.4}
  .message-scroll{padding:10px 10px 15px}
