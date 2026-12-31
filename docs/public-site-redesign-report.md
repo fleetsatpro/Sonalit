@@ -1,7 +1,7 @@
 # Sonalit public-site redesign report
 
-Date: 30 December 2026. Branch: `feat/public-site-product-led-20261223`, on top of `main` at `b6459a0`.
-Not merged. Not released to sonalit.com.
+Date: 31 December 2026. Branch: `feat/public-site-product-led-20261223`, on top of `main` at `b6459a0`.
+The owner approved release to sonalit.com on 31 December 2026.
 
 ## 1. What was wrong with the live site
 
@@ -88,8 +88,11 @@ were removed as unsupported (listed in the register).
   failed requests, bad links or broken images.
 - Phone screenshots render uncut at 360, 390, 430 and 700 px.
 - Skip link, tab order, focus rings, back and forward, and the phone menu (including Escape) work.
-- Not run: the other browser specs, service integration tests, a real sign-in, a screen reader,
-  Safari or physical phones.
+- Returning visitors, simulated with the old offline cache installed: the previous homepage can show once
+  before the new one takes over. A release between two old builds behaves the same way.
+- Signed-in users who open the site root, as the Android app does, are still sent into the app.
+- Not run locally: the other browser specs (CI runs them). Not run at all: service integration tests,
+  a real sign-in, a screen reader, Safari or physical phones.
 
 ## 14. Lighthouse
 
@@ -125,7 +128,6 @@ Findings that should not be public were given to the owner directly.
 2. Confirm the registered claims are live for customers.
 3. If any removed sign-in claim is true, supply the evidence.
 4. Supply the legal company name, location, phone number and a privacy policy.
-5. Review the preview deployment, then merge and release.
 
 ## 17. Screenshots
 
