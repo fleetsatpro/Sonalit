@@ -40,9 +40,9 @@ export const SHOTS = {
   ),
   liveMap: shot(
     'live-map',
-    [1600, 763],
+    [1600, 784],
     ['m-live-map-800', 800, 892],
-    'Live map of the fleet with tracked vehicles and their speeds, filters by status and open alerts.',
+    'Live map of the fleet with tracked vehicles, counts of moving and stationary units and filters by status.',
   ),
   fleet: shot(
     'fleet',
