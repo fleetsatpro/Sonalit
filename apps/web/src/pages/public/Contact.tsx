@@ -1,6 +1,8 @@
 import React from 'react';
+
 import MarketingLayout from '../../components/marketing/MarketingLayout.js';
-import { PageIntro } from '../../components/marketing/PublicPageParts.js';
+import { OPERATIONS_EMAIL, SUPPORT_EMAIL } from '../../components/marketing/nav.js';
+import { Columns, Hero, Section } from '../../components/marketing/PublicPageParts.js';
 import { getPageSeo } from '../../lib/seo/pages.js';
 
 const PAGE = getPageSeo('/contact');
@@ -8,48 +10,46 @@ const PAGE = getPageSeo('/contact');
 export default function Contact(): React.ReactElement {
   return (
     <MarketingLayout page={PAGE}>
-      <div className="redesign-detail-page contact-page">
-        <PageIntro
-          eyebrow="COMPANY / CONTACT"
-          title="Tell us where the operation loses context."
-          description="Start with the movement, the teams involved and the hand-offs that are difficult to track. We will direct the enquiry to the right conversation."
-          marker="CONTACT & ACCESS"
+      <Hero
+        title="Tell us about your operation."
+        lead="Write to operations about using Sonalit, or to support for help with an account you already have."
+        action={false}
+      >
+        <div className="s-reach">
+          <div>
+            <h2>Operations enquiries</h2>
+            <p>
+              Fleet, convoy, container and security work, including if you are evaluating Sonalit.
+            </p>
+            <a className="s-mail" href={`mailto:${OPERATIONS_EMAIL}`}>
+              {OPERATIONS_EMAIL}
+            </a>
+          </div>
+          <div>
+            <h2>Product support</h2>
+            <p>For existing users: sign-in problems and product issues.</p>
+            <a className="s-mail" href={`mailto:${SUPPORT_EMAIL}`}>
+              {SUPPORT_EMAIL}
+            </a>
+          </div>
+        </div>
+        <p className="s-note">
+          Already have an account?{' '}
+          <a className="s-link" href="/login">
+            Access platform
+          </a>
+        </p>
+      </Hero>
+
+      <Section id="brief" title="What helps us answer you" mist>
+        <Columns
+          items={[
+            { title: 'What moves', text: 'Vehicles, convoys or containers, and roughly how many.' },
+            { title: 'Where', text: 'The countries, routes, yards or ports involved.' },
+            { title: 'How you work today', text: 'The tools or manual steps your teams use now.' },
+          ]}
         />
-        <section className="contact-route-list" aria-label="Contact channels">
-          <article className="contact-route">
-            <span className="contact-route-number">01 / OPERATIONS</span>
-            <div><h2>Talk through an operation</h2>
-              <p>For fleet, convoy, container or security workflows—and for teams evaluating the platform.</p>
-              <a className="contact-email" href="mailto:ops@sonalit.io">ops@sonalit.io <span aria-hidden="true">↗</span></a>
-            </div>
-          </article>
-          <article className="contact-route">
-            <span className="contact-route-number">02 / PRODUCT SUPPORT</span>
-            <div><h2>Support for existing users</h2>
-              <p>For access problems, product issues and help with an established Sonalit workflow.</p>
-              <a className="contact-email" href="mailto:support@sonalit.com">support@sonalit.com <span aria-hidden="true">↗</span></a>
-            </div>
-          </article>
-          <article className="contact-route">
-            <span className="contact-route-number">03 / EXISTING CUSTOMERS</span>
-            <div><h2>Already have an account?</h2>
-              <p>Use the platform sign-in to reach your authorised workspace. New users can request access from the sign-in screen.</p>
-              <a className="btn btn-primary" href="/login">Access Platform <span aria-hidden="true">↗</span></a>
-            </div>
-          </article>
-        </section>
-        <section className="contact-guidance">
-          <p className="public-eyebrow">A USEFUL FIRST BRIEF</p>
-          <h2>Give us the operating detail that matters.</h2>
-          <ul className="detail-list">
-            <li>The vehicles, convoys, containers or assets involved.</li>
-            <li>The countries, corridors, yards or ports where the work takes place.</li>
-            <li>The teams who need to plan, monitor, record or review the work.</li>
-            <li>The tools, systems or manual hand-offs you rely on today.</li>
-            <li>The point where information is late, fragmented or difficult to verify.</li>
-          </ul>
-        </section>
-      </div>
+      </Section>
     </MarketingLayout>
   );
 }

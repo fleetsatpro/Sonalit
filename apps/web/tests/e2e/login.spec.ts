@@ -49,10 +49,10 @@ test.describe('Login page', () => {
     test.slow();
     await page.goto('/', { waitUntil: 'commit' });
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
-      /movement.*made intelligible/i,
+      /one platform for fleets, convoys, containers and security/i,
       { timeout: 60000 },
     );
-    await expect(page.locator('main')).toBeVisible();
+    await expect(page.getByText(/shown with demonstration data/i)).toBeVisible();
     await expect(page).not.toHaveURL(/\/login/);
   });
 

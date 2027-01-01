@@ -36,7 +36,7 @@ const ORGANIZATION = {
   url: `${SITE_ORIGIN}/`,
   logo: `${SITE_ORIGIN}/icon-512.png`,
   description:
-    'Sonalit is an operational platform for fleet management, convoy coordination, container delivery and security operations.',
+    'Sonalit is a software platform for fleet management, convoy coordination, container delivery and security operations.',
 } as const;
 
 const WEBSITE = {
@@ -51,27 +51,27 @@ const WEBSITE = {
 export const PUBLIC_PAGES: PageSeo[] = [
   {
     path: '/',
-    title: 'Sonalit | Connected Fleet, Convoy, Container & Security Operations',
+    title: 'Sonalit | Fleet, Convoy, Container and Security Operations',
     description:
-      'One operational platform for fleet management, convoy coordination, container delivery and security operations. Explore Sonalit products and architecture.',
+      'One platform for fleet management, convoy coordination, container delivery and security operations. See where vehicles and containers are.',
     priority: 1.0,
     changefreq: 'weekly',
     jsonLd: [ORGANIZATION, WEBSITE],
   },
   {
     path: '/fleet-management',
-    title: 'Fleet Management Platform | Sonalit',
+    title: 'Fleet Management | Sonalit',
     description:
-      'Review available GPS position updates and journey history alongside vehicle, driver and device records, geofence events, shifts, maintenance, fuel and claims.',
+      'Live vehicle positions on one map, with drivers, insurance and inspection dates, trip replay, geofences, maintenance, fuel and claims.',
     breadcrumb: 'Fleet Management',
     priority: 0.9,
     changefreq: 'monthly',
   },
   {
     path: '/convoy-management',
-    title: 'Convoy Management Platform | Sonalit',
+    title: 'Convoy Management | Sonalit',
     description:
-      'Plan convoy routes and corridors, coordinate Convoy Field Officers, review movement exceptions and keep field updates with the operational record.',
+      'Plan convoy routes and schedules, assign trucks and Convoy Field Officers, follow each truck against the plan and keep photos and reports.',
     breadcrumb: 'Convoy Management',
     priority: 0.9,
     changefreq: 'monthly',
@@ -80,42 +80,43 @@ export const PUBLIC_PAGES: PageSeo[] = [
     path: '/container-delivery',
     title: 'Container Delivery System | Sonalit',
     description:
-      'Connect container bookings, trip records, yard and port workflows, electronic-lock events, custody activity and proof-of-delivery records.',
+      'Follow containers from booking to delivery, with port clearance, trip stages, electronic locks, custody records and yard and port apps.',
     breadcrumb: 'Container Delivery',
     priority: 0.9,
     changefreq: 'monthly',
   },
   {
     path: '/security-operations',
-    title: 'Security Operations Platform | Sonalit',
+    title: 'Security Operations | Sonalit',
     description:
-      'Review operational alerts with movement, device and geographic context. Coordinate response activity and keep incident chronology and supporting records together.',
+      'One alert queue for panic, speed, geofence, route and lost-signal alerts. Acknowledge, open incidents, dispatch crews and keep the record.',
     breadcrumb: 'Security Operations',
     priority: 0.9,
     changefreq: 'monthly',
   },
   {
     path: '/technology',
-    title: 'Sonalit Technology | Platform Architecture & 8D World Model',
-    description: 'Understand how Sonalit connects four product domains, shared intelligence capabilities, role-specific application surfaces and distinct information certainty states.',
+    title: 'Data, Certainty and Access | Sonalit',
+    description:
+      'How Sonalit separates observed, modelled, inferred and predicted information, what its corridor view covers, and who can see what.',
     breadcrumb: 'Technology',
     priority: 0.7,
     changefreq: 'monthly',
   },
   {
     path: '/about',
-    title: 'About Sonalit | Fleet & Logistics Operations Technology',
+    title: 'About Sonalit',
     description:
-      'Learn how Sonalit connects fleet movement, convoy coordination, container custody and security response in one operational platform.',
+      'Sonalit is one platform for teams that move cargo and keep it safe: fleet management, convoys, container delivery and security operations.',
     breadcrumb: 'About',
     priority: 0.6,
     changefreq: 'monthly',
   },
   {
     path: '/contact',
-    title: 'Contact Sonalit | Fleet & Logistics Operations',
+    title: 'Contact Sonalit',
     description:
-      'Contact Sonalit about fleet, convoy, container delivery and security operations. Find the correct operations, product-support and platform-access route.',
+      'Write to Sonalit operations about fleet, convoy, container and security work, or to product support for help with an existing account.',
     breadcrumb: 'Contact',
     priority: 0.6,
     changefreq: 'monthly',

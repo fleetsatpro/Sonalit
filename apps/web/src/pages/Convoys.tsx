@@ -889,8 +889,9 @@ export default function Convoys() {
                   return (
                     <tr key={c.id} onClick={() => setSelId(isSel ? null : c.id)} className={`cnv-tr${isSel ? ' sel-row' : ''}`}
                       style={{ borderBottom:'1px solid rgba(255,255,255,.04)', cursor:'pointer', position:'relative', animationDelay:`${idx * 20}ms` }}>
-                      <div className="cnv-left-border" style={{ position:'absolute', left:0, top:0, bottom:0, width:0, background:'rgba(249,115,22,.5)', transition:'width .15s' }} />
-                      <td style={{ padding:'12px 0 12px 24px' }} onClick={e => e.stopPropagation()}>
+                      <td style={{ padding:'12px 0 12px 24px', position:'relative' }} onClick={e => e.stopPropagation()}>
+                        {/* Inside the cell: a <div> directly in a <tr> becomes an extra column in Chrome */}
+                        <div className="cnv-left-border" style={{ position:'absolute', left:0, top:0, bottom:0, width:0, background:'rgba(249,115,22,.5)', transition:'width .15s' }} />
                         <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleRow(c.id)}
                           style={{ accentColor:'#f97316', cursor:'pointer' }} />
                       </td>

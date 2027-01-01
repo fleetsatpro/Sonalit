@@ -1,33 +1,50 @@
 import BrandMark from './BrandMark.js';
-import { COMPANY_LINKS, PLATFORM_LINKS } from './nav.js';
+import {
+  COMPANY_LINKS,
+  OPERATIONS_EMAIL,
+  PLATFORM_LINKS,
+  SUPPORT_EMAIL,
+  TECHNOLOGY_LINK,
+} from './nav.js';
 
 export default function SiteFooter(): React.ReactElement {
   const year = new Date().getFullYear();
   return (
-    <footer className="site-footer">
-      <div className="footer-main">
-        <div className="footer-brand">
-          <a href="/" className="logo" aria-label="Sonalit — home"><BrandMark size={32} /></a>
-          <p>One connected platform for fleet, convoy, container and security operations.</p>
-          <a href="mailto:ops@sonalit.io" className="footer-email">ops@sonalit.io</a>
+    <footer className="s-footer">
+      <div className="s-wrap s-footer-grid">
+        <div className="s-footer-col">
+          <a href="/" className="s-brand" aria-label="Sonalit home">
+            <BrandMark />
+          </a>
+          <p>Software for fleet, convoy, container and security operations.</p>
         </div>
-        <nav className="footer-column" aria-labelledby="footer-platform-heading">
-          <h2 id="footer-platform-heading">Platform</h2>
-          {PLATFORM_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
-          <a href="/technology">Technology</a>
+        <nav className="s-footer-col" aria-labelledby="footer-platform">
+          <h2 id="footer-platform">Platform</h2>
+          {[...PLATFORM_LINKS, TECHNOLOGY_LINK].map((link) => (
+            <a key={link.href} href={link.href}>
+              {link.label}
+            </a>
+          ))}
         </nav>
-        <nav className="footer-column" aria-labelledby="footer-company-heading">
-          <h2 id="footer-company-heading">Company</h2>
-          {COMPANY_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+        <nav className="s-footer-col" aria-labelledby="footer-company">
+          <h2 id="footer-company">Company</h2>
+          {COMPANY_LINKS.map((link) => (
+            <a key={link.href} href={link.href}>
+              {link.label}
+            </a>
+          ))}
+          <a href="/login">Access platform</a>
         </nav>
-        <div className="footer-column">
-          <h2>Customer access</h2>
-          <a href="/login">Access Platform</a>
-          <a href="mailto:support@sonalit.com">Product support</a>
-          <span className="footer-muted">support@sonalit.com</span>
+        <div className="s-footer-col">
+          <h2>Operations enquiries</h2>
+          <a href={`mailto:${OPERATIONS_EMAIL}`}>{OPERATIONS_EMAIL}</a>
+          <h2>Product support</h2>
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
         </div>
       </div>
-      <div className="footer-bottom"><span>© {year} Sonalit</span><span>Fleet · Convoy · Container · Security</span></div>
+      <div className="s-wrap">
+        <p className="s-footer-base">© {year} Sonalit</p>
+      </div>
     </footer>
   );
 }

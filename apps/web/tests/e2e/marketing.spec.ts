@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 
 const PUBLIC_ROUTES = [
-  { path: '/', heading: /movement.*made intelligible/i },
-  { path: '/fleet-management', heading: /know the vehicle.*read the movement/i },
-  { path: '/convoy-management', heading: /keep the convoy tied to its plan/i },
-  { path: '/container-delivery', heading: /follow the container beyond the gate/i },
-  { path: '/security-operations', heading: /treat every signal as a question/i },
-  { path: '/technology', heading: /operating model behind every movement/i },
-  { path: '/about', heading: /decisions between dispatch and delivery/i },
-  { path: '/contact', heading: /operation loses context/i },
+  { path: '/', heading: /one platform for fleets, convoys, containers and security/i },
+  { path: '/fleet-management', heading: /where your vehicles are/i },
+  { path: '/convoy-management', heading: /plan each convoy/i },
+  { path: '/container-delivery', heading: /containers from booking to delivery/i },
+  { path: '/security-operations', heading: /alerts into a coordinated response/i },
+  { path: '/technology', heading: /handles operational data/i },
+  { path: '/about', heading: /move cargo and keep it safe/i },
+  { path: '/contact', heading: /tell us about your operation/i },
 ];
 
 test.describe('Public Sonalit website', () => {
@@ -23,10 +23,10 @@ test.describe('Public Sonalit website', () => {
 
   test('keeps operations, support and platform access distinct', async ({ page }) => {
     await page.goto('/contact');
-    await expect(page.locator('a[href="mailto:ops@sonalit.io"]').first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'support@sonalit.com', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Product support', exact: true })).toHaveAttribute('href', 'mailto:support@sonalit.com');
-    await expect(page.getByRole('region', { name: 'Contact channels' }).getByRole('link', { name: 'Access Platform', exact: true })).toBeVisible();
+    const main = page.locator('main');
+    await expect(main.locator('a[href="mailto:ops@sonalit.com"]')).toBeVisible();
+    await expect(main.locator('a[href="mailto:support@sonalit.com"]')).toBeVisible();
+    await expect(main.locator('a[href="/login"]')).toBeVisible();
   });
 
   test('mobile navigation exposes product and company routes', async ({ page }) => {

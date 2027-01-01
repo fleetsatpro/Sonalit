@@ -1,81 +1,180 @@
 import React from 'react';
-export function PageIntro({ eyebrow, title, description, marker }: {
-  eyebrow: string; title: string; description: string; marker?: string;
+
+/** Opening of every public page: one heading, one plain sentence, the next step. */
+export function Hero({
+  title,
+  lead,
+  secondary,
+  action = true,
+  children,
+}: {
+  title: string;
+  lead: string;
+  secondary?: { href: string; label: string };
+  action?: boolean;
+  children?: React.ReactNode;
 }): React.ReactElement {
   return (
-    <header className="public-page-intro">
-      <div className="public-page-intro-copy">
-        <p className="public-eyebrow">{eyebrow}</p><h1>{title}</h1>
-        <p className="public-lead">{description}</p>
-        <div className="public-intro-actions">
-          <a className="btn btn-primary" href="/contact">Talk through your operation <span aria-hidden="true">↗</span></a>
-          <a className="text-link" href="/login">Platform sign-in <span aria-hidden="true">↗</span></a>
-        </div>
-      </div>
-      <aside className="public-intro-side" aria-label={marker || 'Sonalit platform'}>
-        <div className="public-intro-side-top"><span>SONALIT / FIELD NOTE</span><span>2026</span></div>
-        <div className="public-intro-orbit" aria-hidden="true">
-          <span className="orbit-ring orbit-ring-one" /><span className="orbit-ring orbit-ring-two" />
-          <span className="orbit-core" /><span className="orbit-node orbit-node-a" />
-          <span className="orbit-node orbit-node-b" /><span className="orbit-node orbit-node-c" />
-        </div>
-        <div className="public-intro-side-bottom">
-          <span>OPERATIONAL DOMAIN</span><strong>{marker || 'CONNECTED OPERATIONS'}</strong>
-          <span className="public-intro-side-caption">Context · Movement · Evidence</span>
-        </div>
-      </aside>
-    </header>
-  );
-}
-export function ContentSection({ id, index, eyebrow, title, description, children }: {
-  id: string; index: string; eyebrow: string; title: string; description?: string; children: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <section className="content-section" id={id} aria-labelledby={id + '-heading'}>
-      <div className="content-section-index">
-        <span>{index}</span><span>{eyebrow}</span><span className="content-section-index-rule" aria-hidden="true" />
-      </div>
-      <div className="content-section-body">
-        <div className="content-section-heading"><h2 id={id + '-heading'}>{title}</h2>{description ? <p>{description}</p> : null}</div>
+    <section className="s-hero" aria-labelledby="page-title">
+      <div className="s-wrap">
+        <h1 id="page-title">{title}</h1>
+        <p className="s-lead">{lead}</p>
+        {action ? (
+          <div className="s-actions">
+            <a className="s-btn s-btn-gold" href="/contact">
+              Discuss your operation
+            </a>
+            {secondary ? (
+              <a className="s-link" href={secondary.href}>
+                {secondary.label}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
         {children}
       </div>
     </section>
   );
 }
-export function DetailList({ items }: { items: string[] }): React.ReactElement {
-  return <ul className="detail-list">{items.map((item) => <li key={item}>{item}</li>)}</ul>;
-}
-export function ProcessFlow({ items, caption, heading }: {
-  items: Array<{ title: string; detail: string }>; caption?: string; heading?: string;
+
+export function Section({
+  id,
+  title,
+  intro,
+  mist = false,
+  children,
+}: {
+  id: string;
+  title: string;
+  intro?: string;
+  mist?: boolean;
+  children: React.ReactNode;
 }): React.ReactElement {
   return (
-    <figure className="process-figure">
-      <div className="process-figure-heading"><p className="public-eyebrow">HOW THE WORK MOVES</p><h2>{heading || "From first record to operational close."}</h2></div>
-      <ol className="process-flow">
-        {items.map((item, index) => <li className="process-step" key={item.title}>
-          <span className="process-step-number">{String(index + 1).padStart(2, '0')}</span>
-          <div><h3>{item.title}</h3><p>{item.detail}</p></div>
-        </li>)}
-      </ol>
-      {caption ? <figcaption>{caption}</figcaption> : null}
-    </figure>
-  );
-}
-export function ContactBand({ title = 'Put the right operational detail in view.', description = 'Tell us how your fleet, convoys, containers or response teams work today.' }: {
-  title?: string; description?: string;
-}): React.ReactElement {
-  return (
-    <section className="contact-band" aria-labelledby="contact-band-heading">
-      <div><p className="public-eyebrow">THE NEXT CONVERSATION</p><h2 id="contact-band-heading">{title}</h2><p>{description}</p></div>
-      <div className="contact-band-actions">
-        <a className="btn btn-primary" href="/contact">Start a conversation <span aria-hidden="true">↗</span></a>
-        <a className="text-link" href="/login">Platform sign-in</a>
+    <section
+      className={mist ? 's-section s-mist' : 's-section'}
+      id={id}
+      aria-labelledby={`${id}-title`}
+    >
+      <div className="s-wrap">
+        <div className="s-section-head">
+          <h2 id={`${id}-title`}>{title}</h2>
+          {intro ? <p>{intro}</p> : null}
+        </div>
+        {children}
       </div>
     </section>
   );
 }
-export function InlineProductLinks({ links }: { links: Array<{ href: string; label: string }> }): React.ReactElement {
-  return <nav className="inline-product-links" aria-label="Related product areas">
-    {links.map((link) => <a key={link.href} href={link.href}>{link.label} <span aria-hidden="true">↗</span></a>)}
-  </nav>;
+
+/** A heading and short facts beside a screenshot or other evidence. */
+export function FeatureRow({
+  title,
+  text,
+  facts,
+  link,
+  children,
+}: {
+  title: string;
+  text: string;
+  facts?: string[];
+  link?: { href: string; label: string };
+  children?: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <article className="s-row">
+      <div className="s-row-text">
+        <h3>{title}</h3>
+        <p>{text}</p>
+        {facts ? (
+          <ul className="s-facts">
+            {facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        ) : null}
+        {link ? (
+          <a className="s-link" href={link.href}>
+            {link.label}
+          </a>
+        ) : null}
+      </div>
+      {children}
+    </article>
+  );
+}
+
+/** A real sequence of records, drawn left to right (top to bottom on phones). */
+export function Steps({
+  title,
+  items,
+}: {
+  title: string;
+  items: Array<{ name: string; detail: string }>;
+}): React.ReactElement {
+  return (
+    <div className="s-flow">
+      <h3>{title}</h3>
+      <ol className="s-steps">
+        {items.map((item) => (
+          <li key={item.name}>
+            <strong>{item.name}</strong>
+            <span>{item.detail}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Short parallel points: a heading and a sentence each, optionally a link. */
+export function Columns({
+  items,
+  two = false,
+}: {
+  items: Array<{ title: string; text: string; link?: { href: string; label: string } }>;
+  two?: boolean;
+}): React.ReactElement {
+  return (
+    <div className={two ? 's-cols s-cols-2' : 's-cols'}>
+      {items.map((item) => (
+        <div key={item.title}>
+          <h3>{item.title}</h3>
+          <p>{item.text}</p>
+          {item.link ? (
+            <a className="s-link" href={item.link.href}>
+              {item.link.label}
+            </a>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function CtaBand({
+  title = 'Bring your operations into focus.',
+  text = 'Tell us what you move and how you run it today.',
+}: {
+  title?: string;
+  text?: string;
+}): React.ReactElement {
+  return (
+    <section className="s-cta" aria-labelledby="cta-title">
+      <div className="s-wrap s-cta-row">
+        <div>
+          <h2 id="cta-title">{title}</h2>
+          <p>{text}</p>
+        </div>
+        <div className="s-actions">
+          <a className="s-btn s-btn-gold" href="/contact">
+            Contact Sonalit
+          </a>
+          <a className="s-btn s-btn-night" href="/login">
+            Access platform
+          </a>
+        </div>
+      </div>
+    </section>
+  );
 }

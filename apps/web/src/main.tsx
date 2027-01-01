@@ -7,9 +7,11 @@ import '@fontsource/archivo/500.css';
 import '@fontsource/archivo/700.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
-// Statically emitted for prerendered marketing HTML and inert outside this scope.
-import './styles/marketing-redesign.css';
-import './styles/marketing-inner-pages.css';
+// Public website styles, scoped to `.site`. The prerendered pages inline these
+// same files; importing them here covers client-side renders and `pnpm dev`.
+import './styles/site/base.css';
+import './styles/site/chrome.css';
+import './styles/site/pages.css';
 import './i18n/index.js';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
